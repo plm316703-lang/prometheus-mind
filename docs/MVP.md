@@ -48,7 +48,7 @@
 ### 복습 화면 규칙 (AI 없이 확인하기)
 
 - 복습을 시작할 때는 **질문(`questions`)과 과제(`exercise.task`, `exercise.expected`)만** 보여 준다.
-- 지난 설명(`explanation`), 피드백(`feedback`), 풀이 메모(`exercise.note`)는 복습 결과를 입력한 **뒤에** 보여 준다.
+- 지난 설명(`questions[].answer`), 피드백(`questions[].feedback`), 풀이 메모(`exercise.note`)는 복습 결과를 입력한 **뒤에** 보여 준다.
 - 통과 여부는 학습자가 코드를 직접 실행해서 `expected`와 같은지 비교해 판단한다. "오류 없이 끝났다"만으로는 통과가 아니다.
 
 ## 3. 구조
@@ -78,14 +78,22 @@ prometheus-mind/
 | `created_at` | 시간대 포함 ISO 8601 | 자동 |
 | `topic` | 주제 | ① |
 | `source_note` | 참고 자료 메모 | ① |
-| `questions` | 받은 질문 목록 | ② |
-| `explanation` | 내 설명 | ③ |
-| `feedback` | 받은 피드백 | ④ |
+| `questions` | 질문 목록. 한 건 = `question`(질문), `answer`(내 설명), `feedback`(받은 피드백) | ②③④ |
 | `exercise` | `task`(과제), `expected`(통과 기준 한 줄), `result`(pass/fail), `note`(풀이 메모) | ⑤ |
 | `reviews` | 복습 목록. 한 건 = `day`(1·3·7일 차), `done_at`(실제로 한 시각, ISO 8601), `result`(pass/fail) | ⑥ |
 | `open_questions` | 아직 모르는 것 | 언제든 |
 
-- `expected` 예시: "bmi.csv의 평균 BMI가 `22.4`로 출력된다"
+- `expected` 예시: "`검사: 20000`, `맞음: 19676`이 출력된다"
+- `expected`는 수동 모드에서 질문자가 정해 줘도 된다 (학습자는 결과를 미리 모를 수 있음).
+- `exercise.result`를 입력하지 않으면 저장하지 않는다.
+- 복습 기준일은 `created_at`(이 순환을 한 날)이다. 실제로 처음 공부한 날과 달라도 된다.
+
+### M0에서 확인한 것 (2026-12-03, bmi.csv 기록)
+
+- 질문·답·피드백은 질문 번호마다 한 묶음으로 움직였다 → `questions`를 묶음 목록으로 바꿈
+- 주제가 넓으면 질문을 만들 수 없었다 → 기록 하나에 개념 하나
+- 통과 기준(숫자)은 학습자가 미리 알 수 없었다 → 질문자가 정함
+- 안내문을 붙여 넣고 결과를 비워 둔 채 끝났다 → 결과는 필수 입력
 - 기록 사이 연결(`parent_id`)은 v0.1에 넣지 않는다. 필요해지면 `schema_version`을 올리고 추가한다.
 
 ## 5. 성공 조건
