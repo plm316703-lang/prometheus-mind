@@ -20,6 +20,13 @@ def save_record(record, path=DEFAULT_PATH):
 
     #만일 풀더가 없다면 만든다.(이미 있으면 그냥 넘어감)
     path.parent.mkdir(parents=True, exist_ok=True)
+    #임시 파일 경로: records.json -> records.json.tmp(같은 풀더)
+    tmp = path.with_name(path.name + ".tmp")
 
-    with open(path, "w", encoding="utf-8") as f:    #기존 기록을 지우고 새로쓰기 
+    #진짜 파일 대신 임시 파일에 전부 쓴다. 쓰다가 오류가 나도 진짜 파일은 그대로 
+    with open(tmp, "w", encoding="utf-8") as f:    #기존 기록을 지우고 새로쓰기 
         json.dump(records, f, ensure_ascii=False, indent=2)
+
+
+    #끝까지 다 쓴 경우에만 여기 도착 -> 임시 파일을 진짜 파일 자리로 바꿔치기    
+    tmp.replace(path)
