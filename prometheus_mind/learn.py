@@ -18,3 +18,13 @@ def new_record(topic, source_note):
         "reviews" : [],                 #복습 결과 여러개 
         "open_questions" : [],           #아직 모르는 것들 
         }
+
+
+#new_record의 questions에 질문, 설명, 피드백을 한 묶음으로 만들어 붙힌다.
+def add_question(record, question, answer, feedback):
+    item = {
+        "question" : question,  #질문을 담는 칸
+        "answer" : answer,      #내가 쓴 설명 담는칸
+        "feedback" : feedback,   #피드백을 담는칸
+    }
+    record["questions"].append(item) #questions 리스트 끝에 item을 붙인다. 

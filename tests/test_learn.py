@@ -1,7 +1,15 @@
-from prometheus_mind.learn import new_record    #테스트 함수 불러오기 
+from prometheus_mind.learn import new_record , add_question    #테스트 함수 불러오기 
 
 #임시로 값을 넣어 제대로 저장되었는지 테스트 
 def test_new_record_keeps_topic_and_source_note():
     result = new_record("for반복문","점프 투 파이썬")   #시험용 값으로 기록 한건을 만든다 
     assert result["topic"] == "for반복문"           #topic 칸을 꺼내서 넣은 값과 같은지
-    assert result["source_note"] == "점프 투 파이썬"  #source_note 칸을 꺼내서 넣은 값과 같은지 
+    assert result["source_note"] == "점프 투 파이썬"  #source_note 칸을 꺼내서 넣은 값과 같은지
+
+# new_record 에 questions에 값이 제대로 들어갔는지 테스트
+def test_add_question_appends_to_questions():
+    record = new_record("for반목북", "점핑점핑")    #시험용 값으로 기록 한건
+    add_question(record,"질문","설명","피드백")     #기록의 questions 칸에 묶음 하나를 붙인다
+    assert record["questions"] ==  [        #add_question가 제대로 들어갔는지 확인 
+    {"question": "질문", "answer": "설명", "feedback": "피드백"}
+]
