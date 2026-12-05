@@ -1,0 +1,49 @@
+#학습 기록 한건(딕셔너리)를 만들고 다루는 파일(화면 저장은 모름)
+import uuid  #겹치지 않는 고유 번호(uuid)를 만드는 기본 모듈을 가져옴 
+from datetime import datetime #datetime 모듈 안의 datetime 도구만 가져온다 
+
+
+#기록 한 건(딕셔너리)를 만드는 함수 
+def new_record(topic, source_note):
+    record_id = str(uuid.uuid4())   #고유 번호를 만들고-> 문자열로 바꿔서, record_id에 담는다.
+    created_at= datetime.now().astimezone().isoformat() #지금 시각 + 내 컴퓨터의 시간 + 문자열로 변환(json에 저장 가능)
+    return {
+        "id" : record_id,               #기록만의 고유 번호
+        "schema_version" : 1,           #기록에 대한 버전 
+        "created_at" : created_at,      #기록한 시간
+        "topic":topic,                  #공부한 주제
+        "source_note":source_note,      #참고자료 메모
+        "questions" : [],               #질문, 답, 피드백 묶음 여러개 
+        "exercise" : None,              # 과제 한개, 한 개만 들어갈 칸은 None
+        "reviews" : [],                 #복습 결과 여러개 
+        "open_questions" : [],           #아직 모르는 것들 
+        }
+
+
+#new_record의 questions에 질문, 설명, 피드백을 한 묶음으로 만들어 붙힌다.
+def add_question(record, question, answer, feedback):
+    item = {
+        "question" : question,  #질문을 담는 칸
+        "answer" : answer,      #내가 쓴 설명 담는칸
+        "feedback" : feedback,   #피드백을 담는칸
+    }
+    record["questions"].append(item) #questions 리스트 끝에 item을 붙인다. 
+
+#new_record의 exercise에 과제내용, 통과기록 한줄, 직접 시험 결과, 풀이내용 묶음으로 만들어 붙힌다.
+def set_exercise(record, task, expected, result, note):
+    # result 값에 pass와 fail이 없으면 오류를 출력 
+    if result not in("pass","fail"):
+        raise ValueError("결과는 'pass' 또는 'fail' 이어야 합니다.")
+    exercise = {
+            "task" : task,                  #과제내용
+            "expected" : expected,          #통과기준 한줄
+            "result" : result,              #직접 시험결과 
+            "note" : note,                  #풀이 내용 
+    }
+    record["exercise"]=exercise     #exercise칸의 None을 과제 묶음으로 바꾼다
+
+#"아직 모르는 것 한 문장을 기록의 open_questions 칸에 붙인다"
+def add_open_question(record,question):
+    #받은 question 값을 리스트로 하여 붙인다. 
+    record["open_questions"].append(question)
+
