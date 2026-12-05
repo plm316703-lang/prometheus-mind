@@ -28,3 +28,13 @@ def add_question(record, question, answer, feedback):
         "feedback" : feedback,   #피드백을 담는칸
     }
     record["questions"].append(item) #questions 리스트 끝에 item을 붙인다. 
+
+#new_record의 exercise에 과제내용, 통과기록 한줄, 직접 시험 결과, 풀이내용 묶음으로 만들어 붙힌다.
+def set_exercise(record, task, expected, result, note):
+    exercise = {
+            "task" : task,                  #과제내용
+            "expected" : expected,          #통과기준 한줄
+            "result" : result,              #직접 시험결과 
+            "note" : note,                  #풀이 내용 
+    }
+    record["exercise"]=exercise     #exercise칸의 None을 과제 묶음으로 바꾼다
