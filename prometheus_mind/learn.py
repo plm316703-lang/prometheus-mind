@@ -42,3 +42,8 @@ def set_exercise(record, task, expected, result, note):
     }
     record["exercise"]=exercise     #exercise칸의 None을 과제 묶음으로 바꾼다
 
+#"아직 모르는 것 한 문장을 기록의 open_questions 칸에 붙인다"
+def add_open_question(record,question):
+    #받은 question 값을 리스트로 하여 붙인다. 
+    record["open_questions"].append(question)
+

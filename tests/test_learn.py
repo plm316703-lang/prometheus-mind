@@ -1,4 +1,4 @@
-from prometheus_mind.learn import new_record , add_question, set_exercise    #테스트 함수 불러오기 
+from prometheus_mind.learn import new_record , add_question, set_exercise ,add_open_question   #테스트 함수 불러오기 
 import pytest
 
 #임시로 값을 넣어 제대로 저장되었는지 테스트 
@@ -26,3 +26,9 @@ def test_set_exercise_rejects_invalid_result():
     with pytest.raises(ValueError):
             set_exercise(record, "과제", "기준", "통과함", "메모")   # 5개 모두 넘기고, result만 잘못된 값
     assert record["exercise"] is None
+
+
+def test_add_open_question_appends_sentence():
+    record = new_record("for반목북", "점핑점핑")        #시험용 값으로 기록 한건
+    add_open_question(record,"range는 왜 끝 숫자를 빼지?")
+    assert record["open_questions"] == ["range는 왜 끝 숫자를 빼지?"]
