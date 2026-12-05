@@ -31,6 +31,9 @@ def add_question(record, question, answer, feedback):
 
 #new_record의 exercise에 과제내용, 통과기록 한줄, 직접 시험 결과, 풀이내용 묶음으로 만들어 붙힌다.
 def set_exercise(record, task, expected, result, note):
+    # result 값에 pass와 fail이 없으면 오류를 출력 
+    if result not in("pass","fail"):
+        raise ValueError("결과는 'pass' 또는 'fail' 이어야 합니다.")
     exercise = {
             "task" : task,                  #과제내용
             "expected" : expected,          #통과기준 한줄
@@ -38,3 +41,4 @@ def set_exercise(record, task, expected, result, note):
             "note" : note,                  #풀이 내용 
     }
     record["exercise"]=exercise     #exercise칸의 None을 과제 묶음으로 바꾼다
+

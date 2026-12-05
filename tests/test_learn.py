@@ -1,4 +1,5 @@
 from prometheus_mind.learn import new_record , add_question, set_exercise    #테스트 함수 불러오기 
+import pytest
 
 #임시로 값을 넣어 제대로 저장되었는지 테스트 
 def test_new_record_keeps_topic_and_source_note():
@@ -14,8 +15,14 @@ def test_add_question_appends_to_questions():
     {"question": "질문", "answer": "설명", "feedback": "피드백"}
 ]
 
-#new_record에 exercis에 값이 제대로 들어갔는지 테스트
+#new_record에 exercise에 값이 제대로 들어갔는지 테스트
 def test_set_exercise_fills_exercise(): 
     record = new_record("for반목북", "점핑점핑")        #시험용 값으로 기록 한건
     set_exercise(record,"과제","기준", "pass", "메모")      #기록의 exercise 칸에 값을 대입
     assert record["exercise"] =={"task":"과제","expected":"기준","result":"pass","note":"메모"} #값 대입 들어갔는지 확인 
+
+def test_set_exercise_rejects_invalid_result():
+    record = new_record("for반목북", "점핑점핑")        #시험용 값으로 기록 한건
+    with pytest.raises(ValueError):
+            set_exercise(record, "과제", "기준", "통과함", "메모")   # 5개 모두 넘기고, result만 잘못된 값
+    assert record["exercise"] is None
