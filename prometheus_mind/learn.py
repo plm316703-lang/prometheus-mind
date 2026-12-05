@@ -1,0 +1,20 @@
+#학습 기록 한건(딕셔너리)를 만들고 다루는 파일(화면 저장은 모름)
+import uuid  #겹치지 않는 고유 번호(uuid)를 만드는 기본 모듈을 가져옴 
+from datetime import datetime #datetime 모듈 안의 datetime 도구만 가져온다 
+
+
+#기록 한 건(딕셔너리)를 만드는 함수 
+def new_record(topic, source_note):
+    record_id = str(uuid.uuid4())   #고유 번호를 만들고-> 문자열로 바꿔서, record_id에 담는다.
+    created_at= datetime.now().astimezone().isoformat() #지금 시각 + 내 컴퓨터의 시간 + 문자열로 변환(json에 저장 가능)
+    return {
+        "id" : record_id,               #기록만의 고유 번호
+        "schema_version" : 1,           #기록에 대한 버전 
+        "created_at" : created_at,      #기록한 시간
+        "topic":topic,                  #공부한 주제
+        "source_note":source_note,      #참고자료 메모
+        "questions" : [],               #질문, 답, 피드백 묶음 여러개 
+        "exercise" : None,              # 과제 한개, 한 개만 들어갈 칸은 None
+        "reviews" : [],                 #복습 결과 여러개 
+        "open_questions" : [],           #아직 모르는 것들 
+        }
