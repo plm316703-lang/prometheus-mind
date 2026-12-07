@@ -57,3 +57,11 @@ def test_pending_days_returns_days_due_by_today():
     record["created_at"] = "2026-12-07T23:30:00+09:00"  #시험용으로 시각을 고정한다. 
     result = pending_days(record,date(2026,12,11))      #함수에 결과값을 담는다
     assert result ==[1,3]                   #그 값이 정상 되었는지 확인 
+
+# 3일차 복습을 이미 했으면, 12-11에 볼 때 1일차만 나오는지 테스트
+def test_pending_days_skips_done_reviews():
+    record = new_record("for반목북", "점핑점핑")         #시험용 값으로 기록 한건
+    record["created_at"] = "2026-12-07T23:30:00+09:00"  #시험용으로 시각을 고정한다. 
+    record["reviews"].append({"day":3, "done_at":"2026-12-10T20:00:00+09:00", "result": "pass"}) # 3일 차 복습을 이미 한 것으로 만든다
+    result = pending_days(record,date(2026,12,11))  # 12-11을 오늘로 정하고 남은 복습 차수를 받는다
+    assert result ==[1] 	# 3일 차는 빠지고 1일 차만 남아야 통과

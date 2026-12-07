@@ -56,11 +56,15 @@ def review_due_dates(record):
     sevenday = start + timedelta(days= 7) #7일 뒤 
     return [oneday, threeday, sevenday]
 
-# 기록 하나에서 예정일이 오늘이거나 이미 지난 복습 차수(1·3·7)를 찾는다
+#  기록 하나에서 예정일이 오늘이거나 지났고, 아직 하지 않은 복습 차수(1·3·7)를 찾는다
 def pending_days(record, today):
     days =[]                                                    # 찾은 차수를 모을 빈 리스트
+    done = []                                                   # 이미 한 복습 차수를 모을 빈 리스트
+    for review in record["reviews"]:                            # 기록의 복습 묶음을 하나씩 꺼낸다
+        done.append(review["day"])                              # 그 몪음의 차수(1,3,7)를 done에 붙인다.
+
     for day,due  in zip([1, 3, 7], review_due_dates(record)):   # 차수와 예정일을 짝지어 하나씩 꺼낸다
-        if due <= today:                                        # 예정일이 오늘이거나 지났으면
+        if due <= today and day not in done:                    # 예정일이 오늘이거나 지났으면 그리고 done 안에 day가 없으면 
             days.append(day)                                    # 그 차수를 리스트에 붙인다
         
     return days # 반복문 통과후에 값을 돌려줌
