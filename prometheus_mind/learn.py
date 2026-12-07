@@ -31,7 +31,7 @@ def add_question(record, question, answer, feedback):
 
 #new_record의 exercise에 과제내용, 통과기록 한줄, 직접 시험 결과, 풀이내용 묶음으로 만들어 붙힌다.
 def set_exercise(record, task, expected, result, note):
-    # result 값에 pass와 fail이 없으면 오류를 출력 
+    # result 값에 pass와 fail이 없으면 오류를 내고 멈춘다 
     if result not in("pass","fail"):
         raise ValueError("결과는 'pass' 또는 'fail' 이어야 합니다.")
     exercise = {
@@ -44,6 +44,6 @@ def set_exercise(record, task, expected, result, note):
 
 #"아직 모르는 것 한 문장을 기록의 open_questions 칸에 붙인다"
 def add_open_question(record,question):
-    #받은 question 값을 리스트로 하여 붙인다. 
+    #open_questions 리스트 끝에 그대로 붙인다
     record["open_questions"].append(question)
 
