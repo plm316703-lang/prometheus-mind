@@ -1,4 +1,4 @@
-from prometheus_mind.learn import new_record , add_question, set_exercise ,add_open_question,review_due_dates    #테스트 함수 불러오기 
+from prometheus_mind.learn import new_record , add_question, set_exercise ,add_open_question,review_due_dates, pending_days    #테스트 함수 불러오기 
 from datetime import datetime, date # created_at 문자열을 다시 datetime으로 읽을 때 쓴다, date : 기대 날짜 만들기 
 import pytest   # pytest.raises(오류가 나는지 확인)를 쓰기 위해 가져온다
 
@@ -50,4 +50,10 @@ def test_review_due_dates_returns_1_3_7_days_after():
     due = review_due_dates(record)  #1·3·7일 뒤 날짜 3개를 계산해 받아 둔다
 
     assert due ==[date(2026,12,8),date(2026,12,10),date(2026,12,14)]        #고정 된 값 그 이후에 값들을 확인
-    
+
+#12-07에 만든 기록을 12-11에 보면, 지난 1·3일 차만 나오고 7일 차는 안 나오는지 테스트
+def test_pending_days_returns_days_due_by_today():
+    record = new_record("for반목북", "점핑점핑")         #시험용 값으로 기록 한건
+    record["created_at"] = "2026-12-07T23:30:00+09:00"  #시험용으로 시각을 고정한다. 
+    result = pending_days(record,date(2026,12,11))      #함수에 결과값을 담는다
+    assert result ==[1,3]                   #그 값이 정상 되었는지 확인 
