@@ -1,5 +1,6 @@
-#store.py의 load_records, save_record를 테스트를  
-from prometheus_mind.store import load_records, save_record
+#store.py의 load_records, save_record, update_record를 테스트를  
+from prometheus_mind.store import load_records, save_record, update_record
+from prometheus_mind.learn import new_record
 import pytest
 
 
@@ -29,3 +30,19 @@ def test_failed_save_keeps_existing_records(tmp_path):
 
     result = load_records(path)                 #실패한 저장 뒤에 다시 읽기
     assert result ==[record]                    #첫 기록만 그대로 있어야 통과 
+
+# 저장된 기록에 복습 결과를 붙여 다시 저장하면, 새로 추가되지 않고 같은 기록이 바뀌는지 테스트
+def test_update_record_replaces_same_id_instead_of_adding(tmp_path):
+    path = tmp_path / "records.json"          #임시 풀더 안의 파일경로
+    record = new_record("리스트", "점프 투 파이썬")             # 월요일: 기록을 만들고 
+    save_record(record, path)                                 #     파일에 저장
+
+    record["reviews"].append(                                 # 화요일: 1일 차 복습 결과를 붙인다.
+        {"day":1, "done_at":"2026-12-08T20:00:00+09:00","result" : "pass"}
+    )
+    update_record(record,path)                                # 바뀐 기록을 파일에 반영
+    records=load_records(path)                                 # 수요일: 파일을 다시 읽는다.
+    assert len(records) == 1                                  # 기록은 여전히 한건
+    assert records[0]["id"] == record["id"]                   # 같은 기록이어야 한다
+    assert len(records[0]["reviews"]) == 1                    # 복습 결과 한건이 파일에 남아 있어야 한다.
+    

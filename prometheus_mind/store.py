@@ -13,11 +13,9 @@ def load_records(path=DEFAULT_PATH):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 
-# 기록 하나를 파일에 추가로 저장한다. (기존 기록을 읽고 → 끝에 붙이고 → 전체를 다시 쓴다)
-def save_record(record, path=DEFAULT_PATH):
-    records = load_records(path)    #기존 기록 리스트를 불러온다.
-    records.append(record)          #기존 기록 리스트 끝에 새 기록을 붙인다(아직 파일에는 안씀)
 
+# 기록 목록 전체를 파일에 안전하게 쓴다 (임시 파일에 먼저 쓰고 바꿔치기)
+def write_records(records, path):
     #만일 풀더가 없다면 만든다.(이미 있으면 그냥 넘어감)
     path.parent.mkdir(parents=True, exist_ok=True)
     #임시 파일 경로: records.json -> records.json.tmp(같은 풀더)
@@ -26,7 +24,20 @@ def save_record(record, path=DEFAULT_PATH):
     #진짜 파일 대신 임시 파일에 전부 쓴다. 쓰다가 오류가 나도 진짜 파일은 그대로 
     with open(tmp, "w", encoding="utf-8") as f:    #기존 기록을 지우고 새로쓰기 
         json.dump(records, f, ensure_ascii=False, indent=2)
-
-
     #끝까지 다 쓴 경우에만 여기 도착 -> 임시 파일을 진짜 파일 자리로 바꿔치기    
-    tmp.replace(path)
+    tmp.replace(path)                                          
+
+# 기록 하나를 파일에 추가로 저장한다. (기존 기록을 읽고 → 끝에 붙이고 → 전체를 다시 쓴다)
+def save_record(record, path=DEFAULT_PATH):
+    records = load_records(path)    #기존 기록 리스트를 불러온다.
+    records.append(record)          #기존 기록 리스트 끝에 새 기록을 붙인다(아직 파일에는 안씀)
+    write_records(records, path)    # 새 기록이 붙은 목록 전체를 파일에 쓴다
+    
+
+#기록하나를  파일에서 찾아 값을 교환한다. 
+def update_record(record, path = DEFAULT_PATH):
+    records = load_records(path)        #기존 기록 리스트를 불러온다.
+    for i, old in enumerate(records):   #기존에 값을 꺼내 대입하기 위한 찾기
+        if old["id"] == record["id"]:   #파일 속 기록의 ID가 바뀐 기록의 ID와 같으면 
+            records[i] = record         #그자리에 record를 주입한다.
+    write_records(records, path)        # 바꿔 끼운 목록 전체를 파일에 쓴다
