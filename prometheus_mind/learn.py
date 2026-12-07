@@ -1,6 +1,6 @@
 #학습 기록 한건(딕셔너리)를 만들고 다루는 파일(화면 저장은 모름)
 import uuid  #겹치지 않는 고유 번호(uuid)를 만드는 기본 모듈을 가져옴 
-from datetime import datetime #datetime 모듈 안의 datetime 도구만 가져온다 
+from datetime import datetime, timedelta #datetime 모듈 안의 datetime 도구만 가져온다 
 
 
 #기록 한 건(딕셔너리)를 만드는 함수 
@@ -47,3 +47,33 @@ def add_open_question(record,question):
     #open_questions 리스트 끝에 그대로 붙인다
     record["open_questions"].append(question)
 
+#기록 하나의 복습 예정일 3개를 계산 
+def review_due_dates(record):
+    created = datetime.fromisoformat(record["created_at"]) # 문자열 → datetime으로 되돌린다
+    start = created.date()      #시각은 버리고 날짜만 꺼낸다 
+    oneday = start + timedelta(days=1)  #하루 뒤 날짜 
+    threeday = start + timedelta(days=3) #3일 뒤 
+    sevenday = start + timedelta(days= 7) #7일 뒤 
+    return [oneday, threeday, sevenday]
+
+#  기록 하나에서 예정일이 오늘이거나 지났고, 아직 하지 않은 복습 차수(1·3·7)를 찾는다
+def pending_days(record, today):
+    days =[]                                                    # 찾은 차수를 모을 빈 리스트
+    done = []                                                   # 이미 한 복습 차수를 모을 빈 리스트
+    for review in record["reviews"]:                            # 기록의 복습 묶음을 하나씩 꺼낸다
+        done.append(review["day"])                              # 그 몪음의 차수(1,3,7)를 done에 붙인다.
+
+    for day,due  in zip([1, 3, 7], review_due_dates(record)):   # 차수와 예정일을 짝지어 하나씩 꺼낸다
+        if due <= today and day not in done:                    # 예정일이 오늘이거나 지났으면 그리고 done 안에 day가 없으면 
+            days.append(day)                                    # 그 차수를 리스트에 붙인다
+        
+    return days # 반복문 통과후에 값을 돌려줌
+
+#여러 기록 중 오늘 복습할 차수가 있는 기록만 모아 돌려준다
+def due_reviews(records, today):
+    result = []                                                     # 복습할 기록을 모을 빈 리스트 
+    for record in records:                                          # 기록을 하나씩 꺼낸다.
+        days = pending_days(record, today)                          # 그 기록에서 남은 복습 차수를 받는다
+        if days:                                                    # 남은 차수가 하나라도 있으면
+                result.append({"record":record, "days":days})       # 기록과 차수를 묶어서 붙인다.
+    return result                                                   # 모든 결과를 돌려준다 
