@@ -68,3 +68,12 @@ def pending_days(record, today):
             days.append(day)                                    # 그 차수를 리스트에 붙인다
         
     return days # 반복문 통과후에 값을 돌려줌
+
+#여러 기록 중 오늘 복습할 차수가 있는 기록만 모아 돌려준다
+def due_reviews(records, today):
+    result = []                                                     # 복습할 기록을 모을 빈 리스트 
+    for record in records:                                          # 기록을 하나씩 꺼낸다.
+        days = pending_days(record, today)                          # 그 기록에서 남은 복습 차수를 받는다
+        if days:                                                    # 남은 차수가 하나라도 있으면
+                result.append({"record":record, "days":days})       # 기록과 차수를 묶어서 붙인다.
+    return result                                                   # 모든 결과를 돌려준다 

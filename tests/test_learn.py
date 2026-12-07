@@ -1,4 +1,4 @@
-from prometheus_mind.learn import new_record , add_question, set_exercise ,add_open_question,review_due_dates, pending_days    #테스트 함수 불러오기 
+from prometheus_mind.learn import new_record , add_question, set_exercise ,add_open_question,review_due_dates, pending_days, due_reviews    #테스트 함수 불러오기 
 from datetime import datetime, date # created_at 문자열을 다시 datetime으로 읽을 때 쓴다, date : 기대 날짜 만들기 
 import pytest   # pytest.raises(오류가 나는지 확인)를 쓰기 위해 가져온다
 
@@ -65,3 +65,22 @@ def test_pending_days_skips_done_reviews():
     record["reviews"].append({"day":3, "done_at":"2026-12-10T20:00:00+09:00", "result": "pass"}) # 3일 차 복습을 이미 한 것으로 만든다
     result = pending_days(record,date(2026,12,11))  # 12-11을 오늘로 정하고 남은 복습 차수를 받는다
     assert result ==[1] 	# 3일 차는 빠지고 1일 차만 남아야 통과
+
+
+# 복습 차수를 기록 
+def test_due_reviews_collects_only_records_with_pending_days():
+    a = new_record("for반복문", "점프 투 파이썬")          # 기록 a
+    a["created_at"] = "2026-12-07T23:30:00+09:00"         # 12-07 생성 → 12-11 기준 1·3일 차 남음
+
+    b = new_record("while문", "점프 투 파이썬")            # 기록 b
+    b["created_at"] = "2026-12-11T09:00:00+09:00"         # 오늘(12-11) 생성 → 아직 복습할 것 없음
+
+    c = new_record("리스트", "점프 투 파이썬")             # 기록 c
+    c["created_at"] = "2026-12-04T09:00:00+09:00"         # 12-04 생성 → 1·3·7일 차 모두 남음
+
+    result = due_reviews([a,b,c], date(2026, 12, 11))   #12-11을 오늘로 정하고 오늘의 복습을 받는다.
+
+    assert result == [                                    # b는 빠지고 a, c만 차수와 함께 있어야 통과
+        {"record": a, "days": [1, 3]},
+        {"record": c, "days": [1, 3, 7]},
+    ]
