@@ -1,6 +1,6 @@
 #학습 기록 한건(딕셔너리)를 만들고 다루는 파일(화면 저장은 모름)
 import uuid  #겹치지 않는 고유 번호(uuid)를 만드는 기본 모듈을 가져옴 
-from datetime import datetime #datetime 모듈 안의 datetime 도구만 가져온다 
+from datetime import datetime, timedelta #datetime 모듈 안의 datetime 도구만 가져온다 
 
 
 #기록 한 건(딕셔너리)를 만드는 함수 
@@ -47,3 +47,12 @@ def add_open_question(record,question):
     #open_questions 리스트 끝에 그대로 붙인다
     record["open_questions"].append(question)
 
+#기록 하나의 복습 예정일 3개를 계산 
+def review_due_dates(record):
+    created = datetime.fromisoformat(record["created_at"]) # 문자열 → datetime으로 되돌린다
+    start = created.date()      #시각은 버리고 날짜만 꺼낸다 
+    oneday = start + timedelta(days=1)  #하루 뒤 날짜 
+    threeday = start + timedelta(days=3) #3일 뒤 
+    sevenday = start + timedelta(days= 7) #7일 뒤 
+    return [oneday, threeday, sevenday]
+    

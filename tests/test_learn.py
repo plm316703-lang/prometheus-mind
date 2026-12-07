@@ -1,5 +1,5 @@
-from prometheus_mind.learn import new_record , add_question, set_exercise ,add_open_question   #테스트 함수 불러오기 
-from datetime import datetime # created_at 문자열을 다시 datetime으로 읽을 때 쓴다
+from prometheus_mind.learn import new_record , add_question, set_exercise ,add_open_question,review_due_dates    #테스트 함수 불러오기 
+from datetime import datetime, date # created_at 문자열을 다시 datetime으로 읽을 때 쓴다, date : 기대 날짜 만들기 
 import pytest   # pytest.raises(오류가 나는지 확인)를 쓰기 위해 가져온다
 
 
@@ -41,3 +41,13 @@ def test_new_record_created_at_has_timezone():
     record = new_record("for반목북", "점핑점핑")
     created = datetime.fromisoformat(record["created_at"]) # 문자열 → datetime으로 되돌린다
     assert created.tzinfo is not None     # 시간대 정보(+09:00)가 있어야 통과
+
+
+# 복습일자에 맞게 코드가 기록되는지 테스트 
+def test_review_due_dates_returns_1_3_7_days_after():
+    record = new_record("for반목북", "점핑점핑")
+    record["created_at"] = "2026-12-07T23:30:00+09:00"  #시험용으로 시각을 고정한다. 
+    due = review_due_dates(record)  #1·3·7일 뒤 날짜 3개를 계산해 받아 둔다
+
+    assert due ==[date(2026,12,8),date(2026,12,10),date(2026,12,14)]        #고정 된 값 그 이후에 값들을 확인
+    
