@@ -9,7 +9,7 @@ def new_record(topic, source_note):
     created_at= datetime.now().astimezone().isoformat() #지금 시각 + 내 컴퓨터의 시간 + 문자열로 변환(json에 저장 가능)
     return {
         "id" : record_id,               #기록만의 고유 번호
-        "schema_version" : 2,           #기록 형식 버전(2: opend_helps 칸 추가, 0007)
+        "schema_version" : 2,           # 기록 형식 버전 (2: opened_helps·case 칸 추가, 0007)
         "created_at" : created_at,      #기록한 시간
         "topic":topic,                  #공부한 주제
         "source_note":source_note,      #참고자료 메모
@@ -18,7 +18,7 @@ def new_record(topic, source_note):
         "reviews" : [],                 #복습 결과 여러개 
         "open_questions" : [],          #아직 모르는 것들 
         "opened_helps" :[],             # 학습자가 실제로 연 힌트 ID 목록 (연 순서대로)
-        "case" : None ,                 #사례 Id와 버전이 추가 
+        "case" : None ,                 # 푼 사례 Id와 버전(사례 없이 만든 기록이면 None) 
         }
 
 
@@ -97,3 +97,10 @@ def add_review(record, day, result):
 #opened_helps에  question 한줄 추가 
 def open_help(record, help_id):
     record["opened_helps"].append(help_id)
+
+def set_case(record, case_id, version):
+    case = {
+        "id" : case_id,
+        "version" : version
+    }
+    record["case"]=case

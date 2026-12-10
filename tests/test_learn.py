@@ -1,4 +1,4 @@
-from prometheus_mind.learn import new_record , add_review, open_help, add_question, set_exercise ,add_open_question,review_due_dates, pending_days, due_reviews    #테스트 함수 불러오기 
+from prometheus_mind.learn import set_case, new_record , add_review, open_help, add_question, set_exercise ,add_open_question,review_due_dates, pending_days, due_reviews    #테스트 함수 불러오기 
 from datetime import datetime, date # created_at 문자열을 다시 datetime으로 읽을 때 쓴다, date : 기대 날짜 만들기 
 import pytest   # pytest.raises(오류가 나는지 확인)를 쓰기 위해 가져온다
 
@@ -119,3 +119,9 @@ def test_open_help_keeps_opened_order():
 def test_new_record_case_is_none():
     record = new_record("for반복문", "점프 투 파이썬")     #시험용 기록 한 건 만들기
     assert record["case"] is None               #case칸이 None인지 확인
+
+# review-today 사례의 1번째 버전을 풀었다고 기록
+def test_set_case_records_case_id_and_version():
+    record = new_record("for반복문", "점프 투 파이썬")     #시험용 기록 한 건 만들기
+    set_case(record, "review-today", 1)
+    assert record["case"] =={"id": "review-today", "version":1} # case 칸에 ID와 버전이 묶여 들어가야 통과처럼요.
