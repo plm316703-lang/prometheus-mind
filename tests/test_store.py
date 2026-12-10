@@ -46,3 +46,15 @@ def test_update_record_replaces_same_id_instead_of_adding(tmp_path):
     assert records[0]["id"] == record["id"]                   # 같은 기록이어야 한다
     assert len(records[0]["reviews"]) == 1                    # 복습 결과 한건이 파일에 남아 있어야 한다.
     
+#파일에 없는 id의 기록으로 update_record를 부르면 막히고, 파일은 그대로 인지 확인 
+def test_update_record_raises_when_id_not_found(tmp_path):
+    path = tmp_path / "records.json"               #임시 풀더 안의 경로 
+    saved = new_record("리스트", "점프 투 파이썬")   #사물함에 넣은 노트(A)
+    save_record(saved,path)                        #사물함에 넣기
+
+    other = new_record("반복문", "점프 투 파이썬")   #사물함의 넣지 않은 노트(D) 
+    with pytest.raises(ValueError):                # 이 안에서 ValueError 나야 통과
+        update_record(other, path)                 #D를 들고 update_record 심부름 보내기
+
+    records = load_records(path)                   #사물함 줄을 다시 꺼내 보면
+    assert len(records) == 1                       #노트가 여전히 1인지 확인

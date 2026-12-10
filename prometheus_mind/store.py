@@ -37,7 +37,11 @@ def save_record(record, path=DEFAULT_PATH):
 #기록하나를  파일에서 찾아 값을 교환한다. 
 def update_record(record, path = DEFAULT_PATH):
     records = load_records(path)        #기존 기록 리스트를 불러온다.
+    found = False                       #깃발(flag) 변수 · 같은 id를 찾았는지 표시하는 깃발 (출발할 땐 못 찾음)
     for i, old in enumerate(records):   #기존에 값을 꺼내 대입하기 위한 찾기
         if old["id"] == record["id"]:   #파일 속 기록의 ID가 바뀐 기록의 ID와 같으면 
             records[i] = record         #그자리에 record를 주입한다.
+            found = True                # 같은 id를 찾았으니 깃발을 "찾음"으로 바꾼다
+    if not found :                      # 끝까지 봤는데 못 찾았으면 파일을 쓰기 전에 멈춘다
+        raise ValueError("파일에 같은 ID의 기록이 없습니다.")
     write_records(records, path)        # 바꿔 끼운 목록 전체를 파일에 쓴다
