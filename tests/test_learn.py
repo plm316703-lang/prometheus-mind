@@ -96,8 +96,12 @@ def test_add_review_appends_one_review():
 
 #add_review를 실행했을떄, 잘못된 값이면 막히고 reviews에 안 들어가는지 확인
 def test_add_review_rejects_invalid_result():
-    record = new_record("for반복문", "점핑점핑")
-    with pytest.raises(ValueError):
-        add_review(record, 1 , "maybe")
-    assert record["reviews"]  == []
+    record = new_record("for반복문", "점핑점핑")     # 시험용 기록 한 건 만들기
+    with pytest.raises(ValueError):                # 이 안에서 ValueError가 나야 통과
+        add_review(record, 1 , "maybe")              # day는 정상(1), result만 잘못된 값("maybe")
+    assert record["reviews"]  == []                   # 막혔으니 reviews는 여전히 빈 리스트여야 함
 
+# 새로 만든 기록에는 "연 힌트 목록" 칸이 있고, 아직 연 힌트가 없으니 빈 리스트인지 확인
+def test_new_record_has_empty_opened_helps():
+    record = new_record("Len함수", "점프투 파이썬")   # 시험용 기록 한 건 만들기
+    assert record["opened_helps"] == []             # opened_helps 칸이 빈 리스트여야 통과

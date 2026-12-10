@@ -16,7 +16,8 @@ def new_record(topic, source_note):
         "questions" : [],               #질문, 답, 피드백 묶음 여러개 
         "exercise" : None,              # 과제 한개, 한 개만 들어갈 칸은 None
         "reviews" : [],                 #복습 결과 여러개 
-        "open_questions" : [],           #아직 모르는 것들 
+        "open_questions" : [],          #아직 모르는 것들 
+        "opened_helps" :[],             # 학습자가 실제로 연 힌트 ID 목록 (연 순서대로)
         }
 
 
