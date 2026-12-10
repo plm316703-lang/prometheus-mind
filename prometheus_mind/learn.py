@@ -77,3 +77,16 @@ def due_reviews(records, today):
         if days:                                                    # 남은 차수가 하나라도 있으면
                 result.append({"record":record, "days":days})       # 기록과 차수를 묶어서 붙인다.
     return result                                                   # 모든 결과를 돌려준다 
+
+#복습 한번의 차수(day)와 결과(result)를 한 묶음으로 만들어 reviews끝에 붙인다. 
+def add_review(record, day, result):
+    # result의 값이 pass 혹은 fail이 아니면 문구가 출력
+    if result not in("pass", "fail"):    
+        raise ValueError("결과는 'pass' 또는 'fail' 이어야 합니다.")
+    done_at= datetime.now().astimezone().isoformat()    #복습 시간 완료 시간 대입
+    review = {
+        "day" :day,                      # 몇일차 복습인지
+        "done_at" : done_at,             # 복습 완료 시간 입력
+        "result" : result,               # pass 혹은 fail인지
+    }
+    record["reviews"].append(review)     #reviews에 차수와 결과의 몪음을 추가한다. 

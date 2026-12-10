@@ -1,4 +1,4 @@
-from prometheus_mind.learn import new_record , add_question, set_exercise ,add_open_question,review_due_dates, pending_days, due_reviews    #테스트 함수 불러오기 
+from prometheus_mind.learn import new_record , add_review, add_question, set_exercise ,add_open_question,review_due_dates, pending_days, due_reviews    #테스트 함수 불러오기 
 from datetime import datetime, date # created_at 문자열을 다시 datetime으로 읽을 때 쓴다, date : 기대 날짜 만들기 
 import pytest   # pytest.raises(오류가 나는지 확인)를 쓰기 위해 가져온다
 
@@ -84,3 +84,20 @@ def test_due_reviews_collects_only_records_with_pending_days():
         {"record": a, "days": [1, 3]},
         {"record": c, "days": [1, 3, 7]},
     ]
+
+def test_add_review_appends_one_review():
+    record = new_record("for반복문", "점프 투 파이썬")   # 기록 한 건 만들기
+    add_review(record, 1, "pass")                        # 1일차 복습을 pass로 붙이기
+
+    assert len(record["reviews"]) == 1                   # reviews 리스트 안에 묶음이 1개
+    assert record["reviews"][0]["day"] == 1              # 첫 번째 묶음의 day 칸 → 1
+    assert record["reviews"][0]["result"] == "pass"      # 첫 번째 묶음의 result 칸 → "pass"
+    assert "done_at" in record["reviews"][0] 
+
+#add_review를 실행했을떄, 잘못된 값이면 막히고 reviews에 안 들어가는지 확인
+def test_add_review_rejects_invalid_result():
+    record = new_record("for반복문", "점핑점핑")
+    with pytest.raises(ValueError):
+        add_review(record, 1 , "maybe")
+    assert record["reviews"]  == []
+
