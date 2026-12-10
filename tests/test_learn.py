@@ -1,4 +1,4 @@
-from prometheus_mind.learn import new_record , add_review, add_question, set_exercise ,add_open_question,review_due_dates, pending_days, due_reviews    #테스트 함수 불러오기 
+from prometheus_mind.learn import set_case, new_record , add_review, open_help, add_question, set_exercise ,add_open_question,review_due_dates, pending_days, due_reviews    #테스트 함수 불러오기 
 from datetime import datetime, date # created_at 문자열을 다시 datetime으로 읽을 때 쓴다, date : 기대 날짜 만들기 
 import pytest   # pytest.raises(오류가 나는지 확인)를 쓰기 위해 가져온다
 
@@ -96,8 +96,32 @@ def test_add_review_appends_one_review():
 
 #add_review를 실행했을떄, 잘못된 값이면 막히고 reviews에 안 들어가는지 확인
 def test_add_review_rejects_invalid_result():
-    record = new_record("for반복문", "점핑점핑")
-    with pytest.raises(ValueError):
-        add_review(record, 1 , "maybe")
-    assert record["reviews"]  == []
+    record = new_record("for반복문", "점핑점핑")     # 시험용 기록 한 건 만들기
+    with pytest.raises(ValueError):                # 이 안에서 ValueError가 나야 통과
+        add_review(record, 1 , "maybe")              # day는 정상(1), result만 잘못된 값("maybe")
+    assert record["reviews"]  == []                   # 막혔으니 reviews는 여전히 빈 리스트여야 함
 
+# 새로 만든 기록에는 "연 힌트 목록" 칸이 있고, 아직 연 힌트가 없으니 빈 리스트인지 확인
+def test_new_record_has_empty_opened_helps():
+    record = new_record("Len함수", "점프투 파이썬")   # 시험용 기록 한 건 만들기
+    assert record["opened_helps"] == []             # opened_helps 칸이 빈 리스트여야 통과
+    assert record["schema_version"] == 2             #새로 만든 기록의 형식 버전이 2인지
+
+
+# 힌트를 두 개 열면, 연 순서대로 opened_helps에 남는지 확인
+def test_open_help_keeps_opened_order():
+    record = new_record("Len함수", "점프투 파이썬")   # 시험용 기록 한 건 만들기
+    open_help(record, "due-today")             #open_help로 "due-today" 열기 
+    open_help(record, "timedelta")             #open_help로 "due_today" 열고 "timedelta" 열기
+    assert record["opened_helps"] ==["due-today", "timedelta"] # 연 순서 그대로 남아야 통과
+
+# 새로 만든 기록은 아직 어느 사례와도 연결되지 않았으니, case칸이 None인지 확인 
+def test_new_record_case_is_none():
+    record = new_record("for반복문", "점프 투 파이썬")     #시험용 기록 한 건 만들기
+    assert record["case"] is None               #case칸이 None인지 확인
+
+# review-today 사례의 1번째 버전을 풀었다고 기록
+def test_set_case_records_case_id_and_version():
+    record = new_record("for반복문", "점프 투 파이썬")     #시험용 기록 한 건 만들기
+    set_case(record, "review-today", 1)
+    assert record["case"] =={"id": "review-today", "version":1} # case 칸에 ID와 버전이 묶여 들어가야 통과처럼요.
