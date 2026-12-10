@@ -18,6 +18,7 @@ def new_record(topic, source_note):
         "reviews" : [],                 #복습 결과 여러개 
         "open_questions" : [],          #아직 모르는 것들 
         "opened_helps" :[],             # 학습자가 실제로 연 힌트 ID 목록 (연 순서대로)
+        "case" : None ,                 #사례 Id와 버전이 추가 
         }
 
 

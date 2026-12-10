@@ -114,3 +114,8 @@ def test_open_help_keeps_opened_order():
     open_help(record, "due-today")             #open_help로 "due-today" 열기 
     open_help(record, "timedelta")             #open_help로 "due_today" 열고 "timedelta" 열기
     assert record["opened_helps"] ==["due-today", "timedelta"] # 연 순서 그대로 남아야 통과
+
+# 새로 만든 기록은 아직 어느 사례와도 연결되지 않았으니, case칸이 None인지 확인 
+def test_new_record_case_is_none():
+    record = new_record("for반복문", "점프 투 파이썬")     #시험용 기록 한 건 만들기
+    assert record["case"] is None               #case칸이 None인지 확인
