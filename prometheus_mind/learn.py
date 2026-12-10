@@ -91,3 +91,8 @@ def add_review(record, day, result):
         "result" : result,               # pass 혹은 fail인지
     }
     record["reviews"].append(review)     #reviews에 차수와 결과의 몪음을 추가한다. 
+
+
+#opened_helps에  question 한줄 추가 
+def open_help(record, help_id):
+    record["opened_helps"].append(help_id)

@@ -1,4 +1,4 @@
-from prometheus_mind.learn import new_record , add_review, add_question, set_exercise ,add_open_question,review_due_dates, pending_days, due_reviews    #테스트 함수 불러오기 
+from prometheus_mind.learn import new_record , add_review, open_help, add_question, set_exercise ,add_open_question,review_due_dates, pending_days, due_reviews    #테스트 함수 불러오기 
 from datetime import datetime, date # created_at 문자열을 다시 datetime으로 읽을 때 쓴다, date : 기대 날짜 만들기 
 import pytest   # pytest.raises(오류가 나는지 확인)를 쓰기 위해 가져온다
 
@@ -105,4 +105,12 @@ def test_add_review_rejects_invalid_result():
 def test_new_record_has_empty_opened_helps():
     record = new_record("Len함수", "점프투 파이썬")   # 시험용 기록 한 건 만들기
     assert record["opened_helps"] == []             # opened_helps 칸이 빈 리스트여야 통과
-    assert record["schema_version"] == 2             #새로 만든 기록의 형식 버전이 2인지 
+    assert record["schema_version"] == 2             #새로 만든 기록의 형식 버전이 2인지
+
+
+# 힌트를 두 개 열면, 연 순서대로 opened_helps에 남는지 확인
+def test_open_help_keeps_opened_order():
+    record = new_record("Len함수", "점프투 파이썬")   # 시험용 기록 한 건 만들기
+    open_help(record, "due-today")             #open_help로 "due-today" 열기 
+    open_help(record, "timedelta")             #open_help로 "due_today" 열고 "timedelta" 열기
+    assert record["opened_helps"] ==["due-today", "timedelta"] # 연 순서 그대로 남아야 통과
