@@ -105,3 +105,4 @@ def test_add_review_rejects_invalid_result():
 def test_new_record_has_empty_opened_helps():
     record = new_record("Len함수", "점프투 파이썬")   # 시험용 기록 한 건 만들기
     assert record["opened_helps"] == []             # opened_helps 칸이 빈 리스트여야 통과
+    assert record["schema_version"] == 2             #새로 만든 기록의 형식 버전이 2인지 
