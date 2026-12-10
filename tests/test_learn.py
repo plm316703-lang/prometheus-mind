@@ -92,6 +92,7 @@ def test_add_review_appends_one_review():
     assert len(record["reviews"]) == 1                   # reviews 리스트 안에 묶음이 1개
     assert record["reviews"][0]["day"] == 1              # 첫 번째 묶음의 day 칸 → 1
     assert record["reviews"][0]["result"] == "pass"      # 첫 번째 묶음의 result 칸 → "pass"
+    assert "done_at" in record["reviews"][0] 
 
 #add_review를 실행했을떄, 잘못된 값이면 막히고 reviews에 안 들어가는지 확인
 def test_add_review_rejects_invalid_result():

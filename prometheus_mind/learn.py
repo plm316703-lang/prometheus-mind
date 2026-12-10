@@ -83,8 +83,10 @@ def add_review(record, day, result):
     # result의 값이 pass 혹은 fail이 아니면 문구가 출력
     if result not in("pass", "fail"):    
         raise ValueError("결과는 'pass' 또는 'fail' 이어야 합니다.")
+    done_at= datetime.now().astimezone().isoformat()    #복습 시간 완료 시간 대입
     review = {
         "day" :day,                      # 몇일차 복습인지
+        "done_at" : done_at,             # 복습 완료 시간 입력
         "result" : result,               # pass 혹은 fail인지
     }
     record["reviews"].append(review)     #reviews에 차수와 결과의 몪음을 추가한다. 
