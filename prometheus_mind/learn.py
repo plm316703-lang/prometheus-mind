@@ -80,8 +80,11 @@ def due_reviews(records, today):
 
 #복습 한번의 차수(day)와 결과(result)를 한 묶음으로 만들어 reviews끝에 붙인다. 
 def add_review(record, day, result):
+    # result의 값이 pass 혹은 fail이 아니면 문구가 출력
+    if result not in("pass", "fail"):    
+        raise ValueError("결과는 'pass' 또는 'fail' 이어야 합니다.")
     review = {
-        "day" :day,                 # 몇일차 복습인지
-        "result" : result,          # pass 혹은 fail인지
+        "day" :day,                      # 몇일차 복습인지
+        "result" : result,               # pass 혹은 fail인지
     }
-    record["reviews"].append(review)    #reviews에 차수와 결과의 몪음을 추가한다. 
+    record["reviews"].append(review)     #reviews에 차수와 결과의 몪음을 추가한다. 
