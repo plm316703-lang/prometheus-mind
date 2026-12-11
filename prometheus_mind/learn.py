@@ -102,7 +102,12 @@ def add_review(record, day, result):
 
 
 #opened_helps에  question 한줄 추가 
-def open_help(record, help_id):
+def open_help(record, help_id, case):
+    ids = []                                    #사례에 있는 도움 ID를 모을 빈 리스트
+    for item in case["helps"]:
+        ids.append(item["id"])
+    if help_id not in ids:
+        raise ValueError("이 사례에 없는 도움입니다.") 
     record["opened_helps"].append(help_id)
 
 # 기록이 어느 사례의 몇 번째 버전을 푼 것인지 case 칸에 넣는다 (0007 2항)
