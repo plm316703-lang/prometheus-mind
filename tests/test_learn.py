@@ -1,6 +1,7 @@
 from prometheus_mind.learn import set_case, new_record , add_review, open_help, add_question, set_exercise ,add_open_question,review_due_dates, pending_days, due_reviews    #테스트 함수 불러오기 
 from datetime import datetime, date # created_at 문자열을 다시 datetime으로 읽을 때 쓴다, date : 기대 날짜 만들기 
 import pytest   # pytest.raises(오류가 나는지 확인)를 쓰기 위해 가져온다
+import copy #복사 모듈 가져오기
 
 
 #임시로 값을 넣어 제대로 저장되었는지 테스트 
@@ -125,3 +126,12 @@ def test_set_case_records_case_id_and_version():
     record = new_record("for반복문", "점프 투 파이썬")     #시험용 기록 한 건 만들기
     set_case(record, "review-today", 1)
     assert record["case"] =={"id": "review-today", "version":1} # case 칸에 ID와 버전이 묶여 들어가야 통과처럼요.
+
+#같은 복습 차수가 두 번 제출하면 막히고, 첫 결과가 그대로 남는지 테스트
+def test_add_review_rejects_duplicate_day():
+    record = new_record("for반복문", "점핑점핑")     # 시험용 기록 한 건 만들기
+    add_review(record, 1, "fail")                   # 1일차 복습을 fail 붙히기 
+    before = copy.deepcopy(record["reviews"])       # 첫 복습 직후의 reviews를 통째로 떼어 둔다 (안의 딕셔너리까지)
+    with pytest.raises(ValueError):                 # ValueError이 나야 패스
+        add_review(record, 1, "pass")               # 같은 1일 차를 pass로 다시 제출
+    assert record["reviews"] == before              # 기존 reviews와 before의 review가 같은가
