@@ -103,6 +103,8 @@ def add_review(record, day, result):
 
 # 사례에 있는 도움 ID만 opened_helps에 연 순서대로 붙인다 (다시 연 것도 기록, 0007 1항)
 def open_help(record, help_id, case):
+    if record["case"] !={"id": case["id"],"version":case["version"]}:
+        raise ValueError("기록의 사례와 다른 사례입니다.")
     ids = []                                    #사례에 있는 도움 ID를 모을 빈 리스트
     for item in case["helps"]:                  #사례의 도움을 하나씩 꺼낸다
         ids.append(item["id"])                  #그 도움의 id를 ids에 붙인다
