@@ -64,7 +64,7 @@ def pending_days(record, today):
     done = []                                                   # 이미 한 복습 차수를 모을 빈 리스트
     for review in record["reviews"]:                            # 기록의 복습 묶음을 하나씩 꺼낸다
         if review["result"] != "skip":                      # 이 묶음의 result가 skip이 아니면
-            done.append(review["day"])                      # 그 몪음의 차수(1,3,7)를 done에 붙인다.
+            done.append(review["day"])                      # 그 묶음의 차수(1,3,7)를 done에 붙인다.
 
     for day,due  in zip([1, 3, 7], review_due_dates(record)):   # 차수와 예정일을 짝지어 하나씩 꺼낸다
         if due <= today and day not in done:                    # 예정일이 오늘이거나 지났으면 그리고 done 안에 day가 없으면 
@@ -83,7 +83,7 @@ def due_reviews(records, today):
 
 #복습 한번의 차수(day)와 결과(result)를 한 묶음으로 만들어 reviews끝에 붙인다. 
 def add_review(record, day, result):
-    # result의 값이pass, fail, skip 중 하나 문구가 출력
+    # result가 pass, fail, skip 중 하나가 아니면 오류를 내고 멈춘다
     if result not in("pass", "fail","skip"):    
         raise ValueError("결과는 'pass' 또는 'fail' 또는 'skip' 이어야 합니다.")
     done =[]                                #복습 중복 확인을 위한 빈리스트 생성
@@ -96,19 +96,19 @@ def add_review(record, day, result):
     review = {
         "day" :day,                      # 몇일차 복습인지
         "done_at" : done_at,             # 복습 완료 시간 입력
-        "result" : result,               # pass 혹은 fail인지
+        "result" : result,               # pass, fail, skip 중 하나
     }
-    record["reviews"].append(review)     #reviews에 차수와 결과의 몪음을 추가한다. 
+    record["reviews"].append(review)     #reviews에 차수와 결과의 묶음을 추가한다. 
 
 
-#opened_helps에  question 한줄 추가 
+# 사례에 있는 도움 ID만 opened_helps에 연 순서대로 붙인다 (다시 연 것도 기록, 0007 1항)
 def open_help(record, help_id, case):
     ids = []                                    #사례에 있는 도움 ID를 모을 빈 리스트
-    for item in case["helps"]:
-        ids.append(item["id"])
-    if help_id not in ids:
-        raise ValueError("이 사례에 없는 도움입니다.") 
-    record["opened_helps"].append(help_id)
+    for item in case["helps"]:                  #사례의 도움을 하나씩 꺼낸다
+        ids.append(item["id"])                  #그 도움의 id를 ids에 붙인다
+    if help_id not in ids:                      #열려는 ID가 사례에 없으면
+        raise ValueError("이 사례에 없는 도움입니다.")   #막고 멈춘다 (opened_helps는 그대로)
+    record["opened_helps"].append(help_id)      #있는 ID일 때만 연 순서대로 붙인다
 
 # 기록이 어느 사례의 몇 번째 버전을 푼 것인지 case 칸에 넣는다 (0007 2항)
 def set_case(record, case_id, version):
