@@ -63,7 +63,8 @@ def pending_days(record, today):
     days =[]                                                    # 찾은 차수를 모을 빈 리스트
     done = []                                                   # 이미 한 복습 차수를 모을 빈 리스트
     for review in record["reviews"]:                            # 기록의 복습 묶음을 하나씩 꺼낸다
-        done.append(review["day"])                              # 그 몪음의 차수(1,3,7)를 done에 붙인다.
+        if review["result"] != "skip":                      # 이 묶음의 result가 skip이 아니면
+            done.append(review["day"])                      # 그 몪음의 차수(1,3,7)를 done에 붙인다.
 
     for day,due  in zip([1, 3, 7], review_due_dates(record)):   # 차수와 예정일을 짝지어 하나씩 꺼낸다
         if due <= today and day not in done:                    # 예정일이 오늘이거나 지났으면 그리고 done 안에 day가 없으면 
@@ -82,9 +83,15 @@ def due_reviews(records, today):
 
 #복습 한번의 차수(day)와 결과(result)를 한 묶음으로 만들어 reviews끝에 붙인다. 
 def add_review(record, day, result):
-    # result의 값이 pass 혹은 fail이 아니면 문구가 출력
-    if result not in("pass", "fail"):    
-        raise ValueError("결과는 'pass' 또는 'fail' 이어야 합니다.")
+    # result의 값이pass, fail, skip 중 하나 문구가 출력
+    if result not in("pass", "fail","skip"):    
+        raise ValueError("결과는 'pass' 또는 'fail' 또는 'skip' 이어야 합니다.")
+    done =[]                                #복습 중복 확인을 위한 빈리스트 생성
+    for review in record["reviews"]:        #reviews에서 복습 묶음을 하나씩 꺼낸다
+        if review["result"] != "skip":      # 이 묶음의 result가 skip이 아니면
+            done.append(review["day"])          #그 묶음의 차수(day)만 done에 붙인다
+    if day in done:                                     #이미 있는 기록인지 확인하고 ValueError로 보냄
+        raise ValueError("이미 기록된 복습 차수입니다.")
     done_at= datetime.now().astimezone().isoformat()    #복습 시간 완료 시간 대입
     review = {
         "day" :day,                      # 몇일차 복습인지
@@ -98,9 +105,11 @@ def add_review(record, day, result):
 def open_help(record, help_id):
     record["opened_helps"].append(help_id)
 
+# 기록이 어느 사례의 몇 번째 버전을 푼 것인지 case 칸에 넣는다 (0007 2항)
 def set_case(record, case_id, version):
     case = {
-        "id" : case_id,
-        "version" : version
+        "id" : case_id,             # 사례 ID (예: "review-today")
+        "version" : version,        # 사례 버전 (정수, 1부터)
     }
-    record["case"]=case
+    record["case"] = case           # None이던 case 칸을 묶음으로 바꾼다
+
