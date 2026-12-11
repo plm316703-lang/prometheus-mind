@@ -135,3 +135,28 @@ def test_add_review_rejects_duplicate_day():
     with pytest.raises(ValueError):                 # ValueError이 나야 패스
         add_review(record, 1, "pass")               # 같은 1일 차를 pass로 다시 제출
     assert record["reviews"] == before              # 기존 reviews와 before의 review가 같은가
+
+#1일차 복습을 skip이 되는지 확인
+def test_add_review_accepts_skip():
+    record = new_record("for반복문", "점핑점핑")     # 시험용 기록 한 건 만들기
+    add_review(record, 1, "skip")                   # 1일차 복습을 skip 붙히기 
+    assert len(record["reviews"]) == 1              # reviews몪음이 1개인지
+    assert record["reviews"][-1]["result"] =="skip"               # reviews가 skip인지 
+
+
+# 이번에는 skip을 하고 pass가 되는지 
+def test_add_review_allows_result_after_skip():
+    record = new_record("foe반복문", "점핑점핑")
+    add_review(record, 1, "skip")                   # 1일차 복습을 skip 붙히기 
+    add_review(record, 1, "pass")                   # 1일차 복습을 pass 붙히기
+    assert len(record["reviews"]) == 2              # reviews가 2건인지
+    assert record["reviews"][-1]["result"] == "pass" # result의 마지막 묶음이 pass인지 
+
+# 1일 차를 skip해도, 12-11에 볼 때 1일차가 계속 남는지 테스트
+def test_pending_days_keeps_skipped_day():
+    record = new_record("for반목북", "점핑점핑")         #시험용 값으로 기록 한건
+    record["created_at"] = "2026-12-07T23:30:00+09:00"  #시험용으로 시각을 고정한다.
+    record["reviews"].append({"day" : 1 , "done_at":"2026-12-08T20:00:00+09:00","result":"skip"}) #1일 차를 skip한 것으로 만든다. 
+    result = pending_days(record, date(2026,12,11))
+    assert result ==[1,3]
+
