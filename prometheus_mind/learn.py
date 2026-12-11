@@ -49,6 +49,15 @@ def add_open_question(record,question):
     #open_questions 리스트 끝에 그대로 붙인다
     record["open_questions"].append(question)
 
+#완료된(skip이 아닌) 복습 차수 목록을 돌려준다.
+def completed_days(record):
+    done = []
+    for review in record["reviews"]:
+        if review["result"] != "skip":
+            done.append(review["day"])
+    return done
+
+
 #기록 하나의 복습 예정일 3개를 계산 
 def review_due_dates(record):
     created = datetime.fromisoformat(record["created_at"]) # 문자열 → datetime으로 되돌린다
@@ -61,11 +70,7 @@ def review_due_dates(record):
 #  기록 하나에서 예정일이 오늘이거나 지났고, 아직 하지 않은 복습 차수(1·3·7)를 찾는다
 def pending_days(record, today):
     days =[]                                                    # 찾은 차수를 모을 빈 리스트
-    done = []                                                   # 이미 한 복습 차수를 모을 빈 리스트
-    for review in record["reviews"]:                            # 기록의 복습 묶음을 하나씩 꺼낸다
-        if review["result"] != "skip":                      # 이 묶음의 result가 skip이 아니면
-            done.append(review["day"])                      # 그 묶음의 차수(1,3,7)를 done에 붙인다.
-
+    done = completed_days(record)
     for day,due  in zip([1, 3, 7], review_due_dates(record)):   # 차수와 예정일을 짝지어 하나씩 꺼낸다
         if due <= today and day not in done:                    # 예정일이 오늘이거나 지났으면 그리고 done 안에 day가 없으면 
             days.append(day)                                    # 그 차수를 리스트에 붙인다
@@ -86,10 +91,7 @@ def add_review(record, day, result):
     # result가 pass, fail, skip 중 하나가 아니면 오류를 내고 멈춘다
     if result not in("pass", "fail","skip"):    
         raise ValueError("결과는 'pass' 또는 'fail' 또는 'skip' 이어야 합니다.")
-    done =[]                                #복습 중복 확인을 위한 빈리스트 생성
-    for review in record["reviews"]:        #reviews에서 복습 묶음을 하나씩 꺼낸다
-        if review["result"] != "skip":      # 이 묶음의 result가 skip이 아니면
-            done.append(review["day"])          #그 묶음의 차수(day)만 done에 붙인다
+    done = completed_days(record)
     if day in done:                                     #이미 있는 기록인지 확인하고 ValueError로 보냄
         raise ValueError("이미 기록된 복습 차수입니다.")
     done_at= datetime.now().astimezone().isoformat()    #복습 시간 완료 시간 대입
