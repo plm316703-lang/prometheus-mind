@@ -51,11 +51,11 @@ def add_open_question(record,question):
 
 #완료된(skip이 아닌) 복습 차수 목록을 돌려준다.
 def completed_days(record):
-    done = []
-    for review in record["reviews"]:
-        if review["result"] != "skip":
-            done.append(review["day"])
-    return done
+    done = []                               # 완료된 차수를 모을 빈 리스트
+    for review in record["reviews"]:        # 복습 묶음을 하나씩 꺼낸다
+        if review["result"] != "skip":      # skip은 완료가 아니므로 뺀다 (0008 5항)
+            done.append(review["day"])      # 그 묶음의 차수(1·3·7)를 붙인다
+    return done                             # 완료된 차수 목록을 돌려준다
 
 
 #기록 하나의 복습 예정일 3개를 계산 
@@ -70,7 +70,7 @@ def review_due_dates(record):
 #  기록 하나에서 예정일이 오늘이거나 지났고, 아직 하지 않은 복습 차수(1·3·7)를 찾는다
 def pending_days(record, today):
     days =[]                                                    # 찾은 차수를 모을 빈 리스트
-    done = completed_days(record)
+    done = completed_days(record)                               # 이미 완료한 차수 목록 (skip 제외)
     for day,due  in zip([1, 3, 7], review_due_dates(record)):   # 차수와 예정일을 짝지어 하나씩 꺼낸다
         if due <= today and day not in done:                    # 예정일이 오늘이거나 지났으면 그리고 done 안에 day가 없으면 
             days.append(day)                                    # 그 차수를 리스트에 붙인다
@@ -91,7 +91,7 @@ def add_review(record, day, result):
     # result가 pass, fail, skip 중 하나가 아니면 오류를 내고 멈춘다
     if result not in("pass", "fail","skip"):    
         raise ValueError("결과는 'pass' 또는 'fail' 또는 'skip' 이어야 합니다.")
-    done = completed_days(record)
+    done = completed_days(record)                       # 이미 완료한 차수 목록 (skip 제외)
     if day in done:                                     #이미 있는 기록인지 확인하고 ValueError로 보냄
         raise ValueError("이미 기록된 복습 차수입니다.")
     done_at= datetime.now().astimezone().isoformat()    #복습 시간 완료 시간 대입

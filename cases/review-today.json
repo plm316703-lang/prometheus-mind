@@ -30,6 +30,10 @@
       "text": "예정일이 지났다고 그 복습이 사라지지는 않아요. 복습은 혼자서도 할 수 있게 됐는지 확인하는 자리라서, 놓쳤다고 건너뛰면 그 확인을 한 번도 못 하고 지나가게 돼요. 늦어도 괜찮아요, 하면 됩니다.",
       "back_to_case": "그럼 표에서 예정일은 이미 지났는데 아직 하지 않은 복습이 있는지 찾아보세요.",
       "example": null,
+      "written_by": [
+        {"name": "plm316703-lang", "did": "기준과 이유 작성, 선택·확인"},
+        {"name": "Claude", "did": "문장 다듬기, 근거 링크"}
+      ],
       "source": {"title": "PROMETHEUS 설계 docs/MVP.md 2장 '복습 일정'", "url": "docs/MVP.md"}
     },
     {
@@ -38,6 +42,10 @@
       "text": "예정일이 오늘인 복습도 오늘 목록에 들어가요. 오늘을 빼고 지난 것만 보여 주면 1일 차 복습을 실제로는 2일 뒤에 하게 돼서, '1일 뒤에 복습한다'는 규칙이 깨지거든요.",
       "back_to_case": "그럼 표에서 예정일이 정확히 오늘(10일)인 복습이 있는지 찾아보세요.",
       "example": null,
+      "written_by": [
+        {"name": "plm316703-lang", "did": "기준과 이유 작성, 선택·확인"},
+        {"name": "Claude", "did": "문장 다듬기, 근거 링크"}
+      ],
       "source": {"title": "PROMETHEUS 설계 docs/MVP.md 2장 '복습 일정'", "url": "docs/MVP.md"}
     },
     {
@@ -46,6 +54,10 @@
       "text": "날짜에 며칠을 더할 때는 숫자를 직접 더하지 말고 timedelta를 써요. 달이 바뀌거나 해가 바뀌는 것까지 알아서 계산해 줘요.",
       "back_to_case": "그럼 사례에서 공부한 날에 몇 일을 더하면 각 복습의 예정일이 되는지 써 보세요.",
       "example": "from datetime import date, timedelta\ndate(2026, 12, 30) + timedelta(days=3)   # → 2027-01-02",
+      "written_by": [
+        {"name": "plm316703-lang", "did": "선택·확인"},
+        {"name": "Claude", "did": "후보 제시, 문장, 예시 코드, 근거 링크"}
+      ],
       "source": {"title": "Python 공식 문서 — timedelta", "url": "https://docs.python.org/3/library/datetime.html#timedelta-objects"}
     },
     {
@@ -54,6 +66,10 @@
       "text": "같은 순서로 놓인 목록 두 개를 짝지어 하나씩 보고 싶으면 zip을 써요. 같은 자리에 있는 값끼리 묶어서 꺼내 줘요.",
       "back_to_case": "그럼 사례에서 복습 차수와 예정일을 짝지어 하나씩 보려면 어떻게 쓰면 될지 생각해 보세요.",
       "example": "names = [\"민혁\", \"지수\", \"현우\"]\nscores = [90, 75, 82]\nfor name, score in zip(names, scores):\n    print(name, score)   # 민혁 90 / 지수 75 / 현우 82",
+      "written_by": [
+        {"name": "plm316703-lang", "did": "선택·확인"},
+        {"name": "Claude", "did": "후보 제시, 문장, 예시 코드, 근거 링크"}
+      ],
       "source": {"title": "Python 공식 문서 — zip", "url": "https://docs.python.org/3/library/functions.html#zip"}
     }
   ]

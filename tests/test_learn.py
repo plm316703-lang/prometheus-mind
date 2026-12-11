@@ -1,7 +1,9 @@
 from prometheus_mind.learn import set_case, new_record , add_review, open_help, add_question, set_exercise ,add_open_question,review_due_dates, pending_days, due_reviews    #테스트 함수 불러오기 
 from datetime import datetime, date # created_at 문자열을 다시 datetime으로 읽을 때 쓴다, date : 기대 날짜 만들기 
+from pathlib import Path #파일 위치 다루기 
 import pytest   # pytest.raises(오류가 나는지 확인)를 쓰기 위해 가져온다
 import copy #복사 모듈 가져오기
+import json  #사례 json 파일을 파이썬 딕셔너리로 읽기 
 
 
 #임시로 값을 넣어 제대로 저장되었는지 테스트 
@@ -204,10 +206,56 @@ def test_open_help_rejects_other_case():
     record = new_record("for반복문", "점핑점핑")
     set_case(record, "review-today", 1)        # 기록은 review-today v1
     case = {
-        "id": "review_yesterday",                        # ← 빈칸: 기록과 "다른" 사례 ID
+        "id": "review_yesterday",            # 기록과 다른 사례 ID
         "version": 1,
         "helps": [{"id": "zip"}],              # zip은 이 사례에 "있음"
     }
     with pytest.raises(ValueError):
         open_help(record, "zip", case)         # 도움 ID는 정상인데, 사례가 다름
+    assert record["opened_helps"] == []
+
+
+# 사례 파일의 모든 힌트에 작성 주체(written_by)가 있고, 그 이름이 사례authors에 있는지 
+def test_case_helps_have_written_by():
+    path = Path(__file__).parent.parent / "cases" / "review-today.json"          # 사례 파일 위치
+    with open(path, encoding="utf-8") as f:             # 파일 열기
+        case = json.load(f)                             # json을 읽어 딕셔너리로 
+    names = []                                          # 작성자 이름을 모을 빈 리스트
+    for author in case["authors"]:                      # 작성자를 하나씩 꺼낸다.
+        if author["type"] == "human":                   # author이 사람이면 
+            names.append(author["name"])                # 이름으로 저장
+        else :                                          # 그외 author이면 
+            names.append(author["service"])             # 서비스로 저장 
+    for item in case["helps"]:                          # 힌트를 하나씩 꺼낸다
+        assert "written_by" in item                     # 그 힌트에 written_by 칸이 있어야 함
+        assert len(item["written_by"]) > 0              # 최소 한 명은 있어야 함
+        for writer in item["written_by"]:               # 그 힌트를 쓴 사람을 하나씩 꺼낸다
+            assert writer["name"] in names              # 이 힌트를 쓴 "한 명"의 이름이 names 안에 있나
+            assert "did" in writer                      # writer에 did 가 있는지 
+            assert writer["did"].strip() !=""           # did가 비어 있거나 공백만 있으면 실패
+
+ # 사례 ID는 같고 버전만 다르면 막히는지 테스트
+def test_open_help_rejects_other_version():
+    record = new_record("for반복문", "점핑점핑")
+    set_case(record, "review-today", 1)        # 기록은 review-today v1
+    case = {
+        "id": "review-today",                  # ID는 같음
+        "version": 2,                          # 버전만 다름
+        "helps": [{"id": "zip"}],
+    }
+    with pytest.raises(ValueError):
+        open_help(record, "zip", case)
+    assert record["opened_helps"] == []
+
+
+# 사례가 연결되지 않은 기록(case = None)에서 도움을 열면 막히는지 테스트
+def test_open_help_rejects_record_without_case():
+    record = new_record("for반복문", "점핑점핑")   # set_case 안 부름 → case는 None
+    case = {
+        "id": "review-today",
+        "version": 1,
+        "helps": [{"id": "zip"}],
+    }
+    with pytest.raises(ValueError):
+        open_help(record, "zip", case)
     assert record["opened_helps"] == []
