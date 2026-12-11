@@ -160,3 +160,15 @@ def test_pending_days_keeps_skipped_day():
     result = pending_days(record, date(2026,12,11))
     assert result ==[1,3]
 
+# 같은 차수에 skip은 여러번 되고, fail로 닫힌뒤에는 skip도 막히는지 
+def test_add_review_skip_sequence():
+    record = new_record("foe반복문", "점핑점핑")
+    add_review(record, 1, "skip")                   # 1일차 복습을 skip 붙히기 
+    add_review(record, 1, "skip")                   # skip 여러번 되니까 막히면 안됨
+    add_review(record, 1, "fail")                   # skip은 완료가 아니니까 막히면 안됨 -> 여기서 1일차가 닫힘
+    before = copy.deepcopy(record["reviews"])       # skip, skip, fail 세 건을 통째로 떼어 둔다 (done_at까지)
+    with pytest.raises(ValueError):                 # 이 안에서 ValueError가 나야 통과
+        add_review(record, 1, "skip")               # fail로 닫힌 1일 차에 skip 제출 (막혀야 함)
+    assert record["reviews"] == before              # 막힌 뒤에도 이력 세 건이 그대로인지
+
+
