@@ -231,8 +231,10 @@ def test_case_helps_have_written_by():
         assert len(item["written_by"]) > 0              # 최소 한 명은 있어야 함
         for writer in item["written_by"]:               # 그 힌트를 쓴 사람을 하나씩 꺼낸다
             assert writer["name"] in names              # 이 힌트를 쓴 "한 명"의 이름이 names 안에 있나
+            assert "did" in writer                      # writer에 did 가 있는지 
+            assert writer["did"].strip() !=""           # did가 비어 있거나 공백만 있으면 실패
 
-            # 사례 ID는 같고 버전만 다르면 막히는지 테스트
+ # 사례 ID는 같고 버전만 다르면 막히는지 테스트
 def test_open_help_rejects_other_version():
     record = new_record("for반복문", "점핑점핑")
     set_case(record, "review-today", 1)        # 기록은 review-today v1
