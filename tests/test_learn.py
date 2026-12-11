@@ -112,7 +112,8 @@ def test_new_record_has_empty_opened_helps():
 # 힌트를 두 개 열면, 연 순서대로 opened_helps에 남는지 확인
 def test_open_help_keeps_opened_order():
     record = new_record("Len함수", "점프투 파이썬")   # 시험용 기록 한 건 만들기
-    case = {                                         # ← 새로: 테스트용 가짜 사례
+    set_case(record, "review-today", 1)              # 기록을 review-today v1에 연결
+    case = {                                         # 테스트용 가짜 사례 (검사에 필요한 칸만)
         "id": "review-today",
         "version": 1,
         "helps": [
@@ -121,7 +122,7 @@ def test_open_help_keeps_opened_order():
         ],
     }
     open_help(record, "due-today", case)             #open_help로 "due-today" 열기 
-    open_help(record, "timedelta", case)             #open_help로 "due_today" 열고 "timedelta" 열기
+    open_help(record, "timedelta", case)             #open_help로 "timedelta" 열기
     assert record["opened_helps"] ==["due-today", "timedelta"] # 연 순서 그대로 남아야 통과
 
 # 새로 만든 기록은 아직 어느 사례와도 연결되지 않았으니, case칸이 None인지 확인 
@@ -133,7 +134,7 @@ def test_new_record_case_is_none():
 def test_set_case_records_case_id_and_version():
     record = new_record("for반복문", "점프 투 파이썬")     #시험용 기록 한 건 만들기
     set_case(record, "review-today", 1)
-    assert record["case"] =={"id": "review-today", "version":1} # case 칸에 ID와 버전이 묶여 들어가야 통과처럼요.
+    assert record["case"] =={"id": "review-today", "version":1} # case 칸에 ID와 버전이 묶여 들어가야 통과
 
 #같은 복습 차수가 두 번 제출하면 막히고, 첫 결과가 그대로 남는지 테스트
 def test_add_review_rejects_duplicate_day():
@@ -195,4 +196,18 @@ def test_open_help_rejects_unknown_help_id():
     }
     with pytest.raises(ValueError):
         open_help(record, "like", case)
+    assert record["opened_helps"] == []
+
+
+# 기록과 다른 사례를 넘기면 막히고, opened_helps는 그대로인지 테스트
+def test_open_help_rejects_other_case():
+    record = new_record("for반복문", "점핑점핑")
+    set_case(record, "review-today", 1)        # 기록은 review-today v1
+    case = {
+        "id": "review_yesterday",                        # ← 빈칸: 기록과 "다른" 사례 ID
+        "version": 1,
+        "helps": [{"id": "zip"}],              # zip은 이 사례에 "있음"
+    }
+    with pytest.raises(ValueError):
+        open_help(record, "zip", case)         # 도움 ID는 정상인데, 사례가 다름
     assert record["opened_helps"] == []
