@@ -259,3 +259,31 @@ def test_open_help_rejects_record_without_case():
     with pytest.raises(ValueError):
         open_help(record, "zip", case)
     assert record["opened_helps"] == []
+
+
+#힌트를 연 뒤에는 다른 사례로 바꿀 수 없다(기존 사례 그대로 유지)
+def test_set_case_rehects_other_case_after_help():
+    record = new_record("주제", "메모")
+    case = {"id": "review-today", "version": 1, "helps": [{"id": "zip"}]}  # 테스트용 작은 사례
+    set_case(record, "review-today", 1)      # 사례 연결
+    open_help(record, "zip", case)           # 힌트 하나 열기
+
+    with pytest.raises(ValueError):               
+        set_case(record, "other-case", 1)    # 다른 사례로 바꾸려고 함
+    assert record["case"] == {"id": "review-today", "version": 1}          
+
+    # 힌트를 열기 전에는 다른 사례를 허용하는지 테스트 
+def test_set_case_allows_other_case_before_help():
+    record = new_record("주제", "메모")
+    set_case(record, "review-today", 1)      # 사례 연결
+    set_case(record, "other-case", 1)   #다른 사례로 연결하기
+    assert record["case"] == {"id": "other-case", "version": 1}  
+
+#힌트를 열었더라고, 같은 사례로 다시 연결 되는지 테스트
+def test_set_case_allows_same_case_after_help():
+    record = new_record("주제", "메모")
+    case = {"id": "review-today", "version": 1, "helps": [{"id": "zip"}]}  # 테스트용 작은 사례
+    set_case(record, "review-today", 1)      # 사례 연결
+    open_help(record, "zip", case)          #힌트 하나 연결
+    set_case(record, "review-today", 1)      # 같은 사례 재 연결
+    assert record["case"] == {"id": "review-today", "version": 1}   #case 칸이 그대로 인지,.      
