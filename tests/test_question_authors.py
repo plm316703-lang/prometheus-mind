@@ -7,7 +7,7 @@ from prometheus_mind.learn import add_question, new_record  # 질문을 기록�
 from prometheus_mind.store import load_records, save_record  # 실제 저장과 읽기를 검사한다.
 
 
-def test_case_questions_keep_claude_credit(tmp_path):  # 두 질문의 출처가 저장 뒤에도 남아야 한다.
+def test_save_record_preserves_claude_credit_for_case_questions(tmp_path):  # 두 질문의 출처가 저장 뒤에도 남아야 한다.
     path = Path(__file__).parents[1] / "cases" / "review-today.json"  # 공개 사례를 찾는다.
     case = json.loads(path.read_text(encoding="utf-8"))  # 한글 질문을 읽는다.
     questions = case["problem"]["questions"]  # 질문 목록을 가져온다.
@@ -25,7 +25,7 @@ def test_case_questions_keep_claude_credit(tmp_path):  # 두 질문의 출처가
     assert saved["opened_helps"] == []  # AI 작성 자체는 도움 사용이 아니다.
 
 
-def test_copy_contributors():  # 공동 작성자 목록과 그 안의 값도 복사해야 한다.
+def test_add_question_copies_writers():  # 공동 작성자 목록과 그 안의 값도 복사해야 한다.
     record = new_record("복습", "공동 작업")  # 빈 기록을 만든다.
     human = {"type": "human", "name": "learner", "did": "초안"}  # 사람이 초안을 썼다.
     ai = {"type": "ai", "service": "Claude", "model": "test-model", "did": "교정"}  # 모델을 아는 경우다.
@@ -37,7 +37,7 @@ def test_copy_contributors():  # 공동 작성자 목록과 그 안의 값도 �
     assert record["questions"][0]["written_by"] == expected  # 개인 기록에는 당시 정보가 남는다.
 
 
-def test_missing_model_is_unknown():  # 모델 이름은 생략해도 된다.
+def test_add_question_stores_none_when_model_is_missing():  # 모델 이름은 생략해도 된다.
     record = new_record("복습", "서비스만 확인")  # 새 기록을 준비한다.
     writer = {"type": "ai", "service": "Claude", "did": "초안"}  # 확인된 정보만 입력한다.
     add_question(record, "질문", "답", "평가", [writer])  # 모델 없이 저장한다.
@@ -53,7 +53,7 @@ def test_missing_model_is_unknown():  # 모델 이름은 생략해도 된다.
     [{"type": "ai", "service": "Claude", "did": " "}],  # 역할이 비어 있다.
     [{"type": "ai", "service": "Claude", "did": "교정", "model": 1}],  # 모델은 문자열이어야 한다.
 ])  # 잘못된 입력 목록을 닫는다.
-def test_invalid_writers_leave_record_unchanged(writers):  # 실패한 질문은 남기지 않는다.
+def test_add_question_leaves_record_unchanged_for_invalid_writers(writers):  # 실패한 질문은 남기지 않는다.
     record = new_record("복습", "검증")  # 새 기록을 만든다.
     with pytest.raises(ValueError):  # 입력 오류를 예상한다.
         add_question(record, "질문", "답", "평가", writers)  # 잘못된 작성자를 전달한다.
@@ -61,7 +61,7 @@ def test_invalid_writers_leave_record_unchanged(writers):  # 실패한 질문은
 
 
 @pytest.mark.parametrize("version", [1, 2])  # 이전 두 형식을 확인한다.
-def test_legacy_question_is_untouched(tmp_path, version):  # 읽을 때 출처를 만들어 내지 않는다.
+def test_load_records_preserves_legacy_questions_without_writers(tmp_path, version):  # 읽을 때 출처를 만들어 내지 않는다.
     target = tmp_path / "records.json"  # 테스트 전용 경로다.
     old = {"schema_version": version, "questions": [{"question": "질문", "answer": "답", "feedback": "평가"}]}  # 옛 질문이다.
     original = json.dumps([old]).encode()  # 읽기 전 내용을 보관한다.

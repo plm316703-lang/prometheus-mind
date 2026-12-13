@@ -53,6 +53,7 @@ def _copy_writers(written_by):  # 검사를 마친 작성자만 새 목록에 �
     return writers  # 모든 작성자가 유효할 때만 목록을 돌려준다.
 
 
+# 질문과 작성자 정보, 학습자의 설명, 받은 피드백을 한 묶음으로 기록에 추가한다.
 def add_question(record, question, answer, feedback, written_by=None):  # 기존 호출은 작성자 미상으로 받는다.
     item = {
         "written_by": _copy_writers(written_by),  # 질문을 붙이기 전에 작성자를 검사하고 복사한다.
