@@ -48,11 +48,17 @@ def _write_records(records, path):  # 잠금을 잡은 저장 함수에서만 �
     #끝까지 다 쓴 경우에만 여기 도착 -> 임시 파일을 진짜 파일 자리로 바꿔치기    
     tmp.replace(path)                                          
 
+def _matching_indices(records, record_id):  # 같은 ID를 가진 기록의 위치를 모두 찾는다.
+    return [i for i, saved in enumerate(records) if saved.get("id") == record_id]  # 첫 건 뒤에 숨은 중복도 확인한다.
+
+
 def save_record(record, path=None):  # 새 기록 한 건을 목록 끝에 추가한다.
     if path is None:  # 따로 지정한 경로가 없으면
         path = default_path()  # 설정된 기록 파일을 사용한다.
     with _file_lock:  # 읽기부터 파일 교체까지 다른 저장을 기다리게 한다.
         records = _read_records(path)  # 직전 요청이 저장한 목록을 읽는다.
+        if "id" in record and _matching_indices(records, record["id"]):  # 잠금 안에서 이미 저장된 ID인지 확인한다.
+            raise ValueError("중복 ID입니다. 이미 저장된 기록입니다.")  # 파일과 제출한 기록을 그대로 둔다.
         records.append({**record, "revision": 1})  # 첫 번호를 붙인 사본으로 저장을 준비한다.
         _write_records(records, path)  # 쓰기가 실패하면 다음 줄로 넘어가지 않는다.
         record["revision"] = 1  # 성공한 뒤에만 호출자가 가진 기록에도 번호를 붙인다.
@@ -63,18 +69,19 @@ def update_record(record, path=None):  # 읽었던 번호가 아직 최신일 �
         path = default_path()  # 설정된 기록 파일을 사용한다.
     with _file_lock:  # 번호 비교와 쓰기 사이에 다른 요청이 끼어들지 못하게 한다.
         records = _read_records(path)  # 잠금을 얻은 다음 최신 목록을 읽는다.
-        for index, saved in enumerate(records):  # 저장된 기록과 위치를 함께 확인한다.
-            if saved["id"] != record["id"]:  # 다른 학습 기록이면
-                continue  # 다음 기록을 확인한다.
-            current = _revision(saved)  # 파일에 있는 최신 번호를 확인한다.
-            if _revision(record) != current:  # 수정하려는 사본과 최신 번호가 다르면
-                raise RecordConflictError("기록이 변경되었습니다. 최신 기록을 다시 읽어 주세요.")  # 덮어쓰기를 막는다.
-            next_number = current + 1  # 성공할 경우에 사용할 번호를 계산한다.
-            records[index] = {**record, "revision": next_number}  # 새 번호가 붙은 사본을 준비한다.
-            _write_records(records, path)  # 기존 파일을 새 목록으로 교체한다.
-            record["revision"] = next_number  # 성공한 뒤에만 호출자의 번호도 갱신한다.
-            return  # 같은 기록을 한 번만 수정한다.
-        raise ValueError("파일에 같은 ID의 기록이 없습니다.")  # 대상을 찾지 못하면 쓰지 않는다.
+        matches = _matching_indices(records, record["id"])  # 요청한 ID의 개수부터 확인한다.
+        if not matches:  # 없는 ID는 새로 추가하지 않는다.
+            raise ValueError("파일에 같은 ID의 기록이 없습니다.")  # 기존 오류를 유지한다.
+        if len(matches) > 1:  # 수정 번호가 일치해도 대상을 확정할 수 없다.
+            raise ValueError("중복 ID가 있어 수정할 기록을 정할 수 없습니다.")  # 원본을 보존한다.
+        index = matches[0]  # 한 건만 있을 때 그 위치를 사용한다.
+        current = _revision(records[index])  # 파일에 있는 최신 번호를 확인한다.
+        if _revision(record) != current:  # 수정하려는 사본과 최신 번호가 다르면
+            raise RecordConflictError("기록이 변경되었습니다. 최신 기록을 다시 읽어 주세요.")  # 덮어쓰기를 막는다.
+        next_number = current + 1  # 성공할 경우에 사용할 번호를 계산한다.
+        records[index] = {**record, "revision": next_number}  # 새 번호가 붙은 사본을 준비한다.
+        _write_records(records, path)  # 기존 파일을 새 목록으로 교체한다.
+        record["revision"] = next_number  # 성공한 뒤에만 호출자의 번호도 갱신한다.
 
 
 # 기록 파일 위치를 돌려준다 (환경 변수가 있으면 그 폴더, 없으면 저장소의 my_data)
