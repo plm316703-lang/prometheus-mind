@@ -120,7 +120,9 @@ def set_case(record, case_id, version):
         "id" : case_id,             # 사례 ID (예: "review-today")
         "version" : version,        # 사례 버전 (정수, 1부터)
     }
-    if record["opened_helps"] and record["case"] != case:
+    # 힌트를 연 뒤에는 다른 사례로 바꿀 수 없다 (연 힌트가 다른 사례 것처럼 남지 않게)
+    # 옛 기록(schema 1)에는 opened_helps 칸이 없으므로 .get으로 꺼낸다 (없으면 None = 연 힌트 없음)
+    if record.get("opened_helps") and record["case"] != case:
         raise ValueError("힌트를 연 뒤에는 다른 사례로 바꿀 수 없습니다.")
     record["case"] = case           # None이던 case 칸을 묶음으로 바꾼다
 
