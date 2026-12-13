@@ -108,7 +108,7 @@ def test_add_review_rejects_invalid_result():
 def test_new_record_has_empty_opened_helps():
     record = new_record("Len함수", "점프투 파이썬")   # 시험용 기록 한 건 만들기
     assert record["opened_helps"] == []             # opened_helps 칸이 빈 리스트여야 통과
-    assert record["schema_version"] == 3  # 질문 작성자를 담는 새 기록의 버전이다.
+    assert record["schema_version"] == 4  # 수정 번호를 사용하는 새 기록이다.
 
 
 # 힌트를 두 개 열면, 연 순서대로 opened_helps에 남는지 확인
