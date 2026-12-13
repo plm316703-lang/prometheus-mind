@@ -91,8 +91,10 @@ def add_review(record, day, result):
     # result가 pass, fail, skip 중 하나가 아니면 오류를 내고 멈춘다
     if result not in("pass", "fail","skip"):    
         raise ValueError("결과는 'pass' 또는 'fail' 또는 'skip' 이어야 합니다.")
+    # 복습 차수는 int만 허용 (True·1.0·"1"은 값 비교로는 1과 같아 보여서 종류로 막는다)
     if type(day) != int:
         raise ValueError("복습 차수는 int값만 들어갈 수 있습니다.")
+    # 복습 차수는 1·3·7일차만 있다
     if day not in(1, 3, 7):
         raise ValueError("복습 차수는 1, 3, 7 중 하나여야 합니다")
     done = completed_days(record)                       # 이미 완료한 차수 목록 (skip 제외)
