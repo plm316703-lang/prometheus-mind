@@ -287,3 +287,10 @@ def test_set_case_allows_same_case_after_help():
     open_help(record, "zip", case)          #힌트 하나 열기
     set_case(record, "review-today", 1)      # 같은 사례 재 연결
     assert record["case"] == {"id": "review-today", "version": 1}   #case 칸이 그대로 인지,.      
+
+# 옛 기록(schema 1, opened_helps 칸 없음)에도 사례를 연결할 수 있다
+def test_set_case_allows_old_record_without_helps():
+    record = new_record("주제", "메모")
+    del record["opened_helps"]               # 옛 기록처럼 연 힌트 칸을 없앤다
+    set_case(record, "review-today", 1)      # 사례 연결 (KeyError 없이 되어야 함)
+    assert record["case"] == {"id": "review-today", "version": 1}
