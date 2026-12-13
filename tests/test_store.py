@@ -1,6 +1,7 @@
 #store.py의 load_records, save_record, update_record를 테스트를  
-from prometheus_mind.store import load_records, save_record, update_record
+from prometheus_mind.store import load_records, save_record, update_record, default_path
 from prometheus_mind.learn import new_record
+from pathlib import Path
 import pytest
 
 
@@ -58,3 +59,25 @@ def test_update_record_raises_when_id_not_found(tmp_path):
 
     records = load_records(path)                   #사물함 줄을 다시 꺼내 보면
     assert len(records) == 1                       #노트가 여전히 1인지 확인
+
+
+#환경 변수가 없으면, 저장소에 my_data/records.json에 저장
+def test_default_path_without_env(monkeypatch):
+    monkeypatch.delenv("PROMETHEUS_DATA_DIR", raising=False) # 이 테스트 동안만 MY_VAR 없애기,  raising=False: 원래 없어도 오류 내지 말라는 뜻
+    result = default_path()          # 실행: 기록 위치를 받는다
+    assert result == Path(__file__).parent.parent / "my_data" / "records.json"   # 확인: 저장소/my_data/records.json 인가
+
+
+# 환경 변수가 있으면, 그 폴더의 records.json을 기록 위치로 쓴다
+def test_default_path_with_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("PROMETHEUS_DATA_DIR", str(tmp_path))   # 준비: 환경 변수에 임시 폴더 주소를 넣는다
+    result = default_path()                                    # 실행: 기록 위치를 받는다
+    assert result == tmp_path / "records.json"                 # 확인: 임시 폴더/records.json 인가
+
+
+# 환경 변수를 임시 폴더로 정해 두고, save_record(record)를 경로 없이 부르면 그 임시 폴더에 저장되는가
+def test_save_record_without_path_uses_env_dir(monkeypatch, tmp_path):
+    monkeypatch.setenv("PROMETHEUS_DATA_DIR", str(tmp_path))   # 준비: 기록 위치를 임시 폴더로
+    record = new_record("dkdk", "fkfk")                        # 준비: 기록 하나
+    save_record(record)                                        # 실행: 경로 없이 저장
+    assert (tmp_path / "records.json").exists()                # 확인: 임시 폴더에 파일이 생겼나

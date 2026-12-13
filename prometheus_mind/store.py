@@ -1,12 +1,13 @@
 #pathlib에서 Path만 사용한다
 from pathlib import Path
 import json
+import os #환경 변수를 읽는 기본 모듈
 
-#학습 기록을 저장할 파일 위치(my_data 풀더 안 records.json)
-DEFAULT_PATH = Path("my_data") / "records.json"
 
 # 기록 파일을 읽어 리스트로 돌려준다. 파일이 없으면 빈 리스트.
-def load_records(path=DEFAULT_PATH):
+def load_records(path=None):
+    if path is None :
+        path = default_path()
     if not path.exists() :
         return []
     # 파일이 있으면 JSON을 읽어 파이썬 리스트로 돌려준다
@@ -28,14 +29,18 @@ def write_records(records, path):
     tmp.replace(path)                                          
 
 # 기록 하나를 파일에 추가로 저장한다. (기존 기록을 읽고 → 끝에 붙이고 → 전체를 다시 쓴다)
-def save_record(record, path=DEFAULT_PATH):
+def save_record(record, path=None):
+    if path is None :
+        path = default_path()
     records = load_records(path)    #기존 기록 리스트를 불러온다.
     records.append(record)          #기존 기록 리스트 끝에 새 기록을 붙인다(아직 파일에는 안씀)
     write_records(records, path)    # 새 기록이 붙은 목록 전체를 파일에 쓴다
     
 
 #기록하나를  파일에서 찾아 값을 교환한다. 
-def update_record(record, path = DEFAULT_PATH):
+def update_record(record, path = None):
+    if path is None :
+        path = default_path()
     records = load_records(path)        #기존 기록 리스트를 불러온다.
     found = False                       #깃발(flag) 변수 · 같은 id를 찾았는지 표시하는 깃발 (출발할 땐 못 찾음)
     for i, old in enumerate(records):   #기존에 값을 꺼내 대입하기 위한 찾기
@@ -45,3 +50,11 @@ def update_record(record, path = DEFAULT_PATH):
     if not found :                      # 끝까지 봤는데 못 찾았으면 파일을 쓰기 전에 멈춘다
         raise ValueError("파일에 같은 ID의 기록이 없습니다.")
     write_records(records, path)        # 바꿔 끼운 목록 전체를 파일에 쓴다
+
+
+# 기록 파일 위치를 돌려준다 (환경 변수가 있으면 그 폴더, 없으면 저장소의 my_data)
+def default_path():
+    data_dir = os.environ.get("PROMETHEUS_DATA_DIR")              # 환경 변수를 읽는다 (없으면 None)
+    if data_dir:                                                   # 값이 있으면
+        return Path(data_dir) / "records.json"                    # 그 폴더 / records.json
+    return Path(__file__).parent.parent / "my_data" / "records.json"   # 없으면 저장소 / my_data / records.json
