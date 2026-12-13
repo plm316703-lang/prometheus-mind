@@ -270,7 +270,8 @@ def test_set_case_rehects_other_case_after_help():
 
     with pytest.raises(ValueError):               
         set_case(record, "other-case", 1)    # 다른 사례로 바꾸려고 함
-    assert record["case"] == {"id": "review-today", "version": 1}          
+    assert record["case"] == {"id": "review-today", "version": 1} 
+    assert record["opened_helps"] == ["zip"]         
 
     # 힌트를 열기 전에는 다른 사례를 허용하는지 테스트 
 def test_set_case_allows_other_case_before_help():
@@ -286,7 +287,8 @@ def test_set_case_allows_same_case_after_help():
     set_case(record, "review-today", 1)      # 사례 연결
     open_help(record, "zip", case)          #힌트 하나 열기
     set_case(record, "review-today", 1)      # 같은 사례 재 연결
-    assert record["case"] == {"id": "review-today", "version": 1}   #case 칸이 그대로 인지,.      
+    assert record["case"] == {"id": "review-today", "version": 1}   #case 칸이 그대로 인지,.   
+    assert record["opened_helps"] == ["zip"]   
 
 # 옛 기록(schema 1, opened_helps 칸 없음)에도 사례를 연결할 수 있다
 def test_set_case_allows_old_record_without_helps():
@@ -294,3 +296,15 @@ def test_set_case_allows_old_record_without_helps():
     del record["opened_helps"]               # 옛 기록처럼 연 힌트 칸을 없앤다
     set_case(record, "review-today", 1)      # 사례 연결 (KeyError 없이 되어야 함)
     assert record["case"] == {"id": "review-today", "version": 1}
+
+
+#힌트를 연 뒤 같은 ID의 다른 버전으로 바꿀려 하면 거부된다.
+def test_set_case_rejects_other_version_after_help(): 
+    record = new_record("주제", "메모")
+    case = {"id": "review-today", "version": 1, "helps": [{"id": "zip"}]}  # 테스트용 작은 사례
+    set_case(record, "review-today", 1)      # 사례 연결
+    open_help(record, "zip", case)          #힌트 하나 열기
+    with pytest.raises(ValueError):
+        set_case(record, "review-today", 2) #다른 버전으로 변경
+    assert record["case"] == {"id": "review-today", "version": 1}
+    assert record["opened_helps"] == ["zip"]
