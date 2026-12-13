@@ -81,3 +81,12 @@ def test_save_record_without_path_uses_env_dir(monkeypatch, tmp_path):
     record = new_record("dkdk", "fkfk")                        # 준비: 기록 하나
     save_record(record)                                        # 실행: 경로 없이 저장
     assert (tmp_path / "records.json").exists()                # 확인: 임시 폴더에 파일이 생겼나
+
+def test_default_path_uses_repo_base_relative_env(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)                                  # 실행 위치를 저장소 밖의 임시 폴더로 옮김
+    monkeypatch.setenv("PROMETHEUS_DATA_DIR", "./custom_data")   # 환경 변수에 상대 경로를 넣음
+
+    repo_root = Path(__file__).parent.parent                     # 이 테스트 파일에서 두 번 위로 = 저장소 폴더
+    expected = repo_root / "custom_data" / "records.json"        # 저장소 기준의 올바른 기록 위치
+
+    assert default_path() == expected                            # 실제 결과가 기대 위치와 같아야 통과
