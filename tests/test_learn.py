@@ -215,24 +215,39 @@ def test_open_help_rejects_other_case():
     assert record["opened_helps"] == []
 
 
-# 사례 파일의 모든 힌트에 작성 주체(written_by)가 있고, 그 이름이 사례authors에 있는지 
-def test_case_helps_have_written_by():
-    path = Path(__file__).parent.parent / "cases" / "review-today.json"          # 사례 파일 위치
-    with open(path, encoding="utf-8") as f:             # 파일 열기
-        case = json.load(f)                             # json을 읽어 딕셔너리로 
-    names = []                                          # 작성자 이름을 모을 빈 리스트
-    for author in case["authors"]:                      # 작성자를 하나씩 꺼낸다.
-        if author["type"] == "human":                   # author이 사람이면 
-            names.append(author["name"])                # 이름으로 저장
-        else :                                          # 그외 author이면 
-            names.append(author["service"])             # 서비스로 저장 
-    for item in case["helps"]:                          # 힌트를 하나씩 꺼낸다
-        assert "written_by" in item                     # 그 힌트에 written_by 칸이 있어야 함
-        assert len(item["written_by"]) > 0              # 최소 한 명은 있어야 함
-        for writer in item["written_by"]:               # 그 힌트를 쓴 사람을 하나씩 꺼낸다
-            assert writer["name"] in names              # 이 힌트를 쓴 "한 명"의 이름이 names 안에 있나
-            assert "did" in writer                      # writer에 did 가 있는지 
-            assert writer["did"].strip() !=""           # did가 비어 있거나 공백만 있으면 실패
+@pytest.fixture  # 두 테스트가 실제 사례 파일을 각각 새로 읽는다.
+def review_today_case():  # 테스트용 공개 사례를 준비한다.
+    path = Path(__file__).parents[1] / "cases" / "review-today.json"  # 실행 위치와 무관하게 파일을 찾는다.
+    return json.loads(path.read_text(encoding="utf-8"))  # 한글 JSON을 읽는다.
+
+
+def test_review_today_case_uses_uniform_author_format(review_today_case):  # 세 위치의 형식을 검사한다.
+    from prometheus_mind.learn import _copy_writers  # 기존 작성자 검증 규칙을 테스트에서만 가져온다.
+
+    case = review_today_case  # 공개 사례의 원본 값을 확인한다.
+    assert case["version"] == 1  # 작성자 형식만 바꾸므로 사례 버전을 유지한다.
+    assert len(case["helps"]) == 4  # 기존 힌트가 빠지지 않았는지 확인한다.
+    items = case["problem"]["questions"] + case["helps"]  # 질문과 힌트를 함께 검사한다.
+    groups = [case["authors"]] + [item["written_by"] for item in items]  # 전체 작성자도 포함한다.
+    for writers in groups:  # 작성자 목록을 하나씩 확인한다.
+        assert writers  # 이 사례에는 작성자 정보가 반드시 있어야 한다.
+        assert _copy_writers(writers) == writers  # 검증과 복사 후에도 칸과 값이 같아야 한다.
+        for writer in writers:  # 작성자별로 모델 출처를 확인한다.
+            if writer["type"] == "ai" and writer["service"] == "Claude":  # 이 사례의 모델은 확인되지 않았다.
+                assert writer["model"] is None  # 임의의 모델 이름을 넣지 않는다.
+
+
+def test_review_today_case_lists_question_and_help_writers_in_authors(review_today_case):  # 작성자 명단을 대조한다.
+    case = review_today_case  # 검사할 사례를 가져온다.
+    names = {a["name"] for a in case["authors"] if a["type"] == "human"}  # 사람 이름만 모은다.
+    services = {a["service"] for a in case["authors"] if a["type"] == "ai"}  # AI 서비스만 모은다.
+    for item in case["problem"]["questions"] + case["helps"]:  # 질문과 힌트를 한 번에 확인한다.
+        for writer in item["written_by"]:  # 각 기여자가 명단에 있는지 확인한다.
+            if writer["type"] == "human":  # 사람은 이름을 비교한다.
+                assert writer["name"] in names  # 등록된 사람이어야 한다.
+            else:  # AI는 서비스 이름을 비교한다.
+                assert writer["service"] in services  # 등록된 서비스여야 한다.
+
 
  # 사례 ID는 같고 버전만 다르면 막히는지 테스트
 def test_open_help_rejects_other_version():

@@ -3,8 +3,8 @@
   "version": 1,
   "title": "오늘 복습할 기록 고르기",
   "authors": [
-    {"type": "human", "name": "plm316703-lang", "role": "사례·정답·기준과 이유 작성, 힌트 선택, 최종 확인"},
-    {"type": "ai", "service": "Claude", "role": "질문 작성, 힌트 후보 제시, 힌트 문장 다듬기, 예시 코드, 근거 링크"}
+    {"type": "human", "name": "plm316703-lang", "did": "사례·정답·기준과 이유 작성, 힌트 선택, 최종 확인"},
+    {"type": "ai", "service": "Claude", "model": null, "did": "질문 작성, 힌트 후보 제시, 힌트 문장 다듬기, 예시 코드, 근거 링크"}
   ],
   "problem": {
     "today": "2026-12-10",
@@ -41,8 +41,8 @@
       "back_to_case": "그럼 표에서 예정일은 이미 지났는데 아직 하지 않은 복습이 있는지 찾아보세요.",
       "example": null,
       "written_by": [
-        {"name": "plm316703-lang", "did": "기준과 이유 작성, 선택·확인"},
-        {"name": "Claude", "did": "문장 다듬기, 근거 링크"}
+        {"type": "human", "name": "plm316703-lang", "did": "기준과 이유 작성, 선택·확인"},
+        {"type": "ai", "service": "Claude", "model": null, "did": "문장 다듬기, 근거 링크"}
       ],
       "source": {"title": "PROMETHEUS 설계 docs/MVP.md 2장 '복습 일정'", "url": "docs/MVP.md"}
     },
@@ -53,8 +53,8 @@
       "back_to_case": "그럼 표에서 예정일이 정확히 오늘(10일)인 복습이 있는지 찾아보세요.",
       "example": null,
       "written_by": [
-        {"name": "plm316703-lang", "did": "기준과 이유 작성, 선택·확인"},
-        {"name": "Claude", "did": "문장 다듬기, 근거 링크"}
+        {"type": "human", "name": "plm316703-lang", "did": "기준과 이유 작성, 선택·확인"},
+        {"type": "ai", "service": "Claude", "model": null, "did": "문장 다듬기, 근거 링크"}
       ],
       "source": {"title": "PROMETHEUS 설계 docs/MVP.md 2장 '복습 일정'", "url": "docs/MVP.md"}
     },
@@ -65,8 +65,8 @@
       "back_to_case": "그럼 사례에서 공부한 날에 몇 일을 더하면 각 복습의 예정일이 되는지 써 보세요.",
       "example": "from datetime import date, timedelta\ndate(2026, 12, 30) + timedelta(days=3)   # → 2027-01-02",
       "written_by": [
-        {"name": "plm316703-lang", "did": "선택·확인"},
-        {"name": "Claude", "did": "후보 제시, 문장, 예시 코드, 근거 링크"}
+        {"type": "human", "name": "plm316703-lang", "did": "선택·확인"},
+        {"type": "ai", "service": "Claude", "model": null, "did": "후보 제시, 문장, 예시 코드, 근거 링크"}
       ],
       "source": {"title": "Python 공식 문서 — timedelta", "url": "https://docs.python.org/3/library/datetime.html#timedelta-objects"}
     },
@@ -77,8 +77,8 @@
       "back_to_case": "그럼 사례에서 복습 차수와 예정일을 짝지어 하나씩 보려면 어떻게 쓰면 될지 생각해 보세요.",
       "example": "names = [\"민혁\", \"지수\", \"현우\"]\nscores = [90, 75, 82]\nfor name, score in zip(names, scores):\n    print(name, score)   # 민혁 90 / 지수 75 / 현우 82",
       "written_by": [
-        {"name": "plm316703-lang", "did": "선택·확인"},
-        {"name": "Claude", "did": "후보 제시, 문장, 예시 코드, 근거 링크"}
+        {"type": "human", "name": "plm316703-lang", "did": "선택·확인"},
+        {"type": "ai", "service": "Claude", "model": null, "did": "후보 제시, 문장, 예시 코드, 근거 링크"}
       ],
       "source": {"title": "Python 공식 문서 — zip", "url": "https://docs.python.org/3/library/functions.html#zip"}
     }
