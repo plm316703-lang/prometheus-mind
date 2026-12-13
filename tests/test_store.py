@@ -63,7 +63,7 @@ def test_update_record_raises_when_id_not_found(tmp_path):
 
 #환경 변수가 없으면, 저장소에 my_data/records.json에 저장
 def test_default_path_without_env(monkeypatch):
-    monkeypatch.delenv("PROMETHEUS_DATA_DIR", raising=False) # 이 테스트 동안만 MY_VAR 없애기,  raising=False: 원래 없어도 오류 내지 말라는 뜻
+    monkeypatch.delenv("PROMETHEUS_DATA_DIR", raising=False) # 이 테스트 동안만 PROMETHEUS_DATA_DIR 없애기,  raising=False: 원래 없어도 오류 내지 말라는 뜻
     result = default_path()          # 실행: 기록 위치를 받는다
     assert result == Path(__file__).parent.parent / "my_data" / "records.json"   # 확인: 저장소/my_data/records.json 인가
 
@@ -82,6 +82,7 @@ def test_save_record_without_path_uses_env_dir(monkeypatch, tmp_path):
     save_record(record)                                        # 실행: 경로 없이 저장
     assert (tmp_path / "records.json").exists()                # 확인: 임시 폴더에 파일이 생겼나
 
+# 환경 변수가 상대 경로면, 어디서 실행하든 저장소 기준으로 해석한다
 def test_default_path_uses_repo_base_relative_env(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)                                  # 실행 위치를 저장소 밖의 임시 폴더로 옮김
     monkeypatch.setenv("PROMETHEUS_DATA_DIR", "./custom_data")   # 환경 변수에 상대 경로를 넣음
@@ -90,3 +91,10 @@ def test_default_path_uses_repo_base_relative_env(monkeypatch, tmp_path):
     expected = repo_root / "custom_data" / "records.json"        # 저장소 기준의 올바른 기록 위치
 
     assert default_path() == expected                            # 실제 결과가 기대 위치와 같아야 통과
+
+
+# 환경 변수가 빈 문자열이면, 없을 때처럼 저장소의 my_data를 쓴다 (저장소 맨 위에 records.json이 생기지 않게)
+def test_default_path_empty_env_uses_my_data(monkeypatch):
+    monkeypatch.setenv("PROMETHEUS_DATA_DIR", "")                # 준비: 환경 변수를 빈 문자열로
+    result = default_path()                                      # 실행: 기록 위치를 받는다
+    assert result == Path(__file__).parent.parent / "my_data" / "records.json"   # 확인: 저장소/my_data/records.json 인가

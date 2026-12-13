@@ -56,8 +56,8 @@ def update_record(record, path = None):
 def default_path():
     data_dir = os.environ.get("PROMETHEUS_DATA_DIR")              # 환경 변수를 읽는다 (없으면 None)
     if data_dir:                                                   # 값이 있으면
-        path = Path(data_dir)
-        if not path.is_absolute():
-           path = Path(__file__).parent.parent / path
-        return  path / "records.json"                    # 그 폴더 / records.json
+        path = Path(data_dir)                                      # 글자를 Path로 바꿔 담아 둔다 (아직 돌려주지 않음)
+        if not path.is_absolute():                                 # 상대 경로면 (예: ./custom_data)
+            path = Path(__file__).parent.parent / path             # 실행 위치가 아니라 저장소 폴더 기준으로 바꾼다
+        return path / "records.json"                               # 그 폴더 / records.json
     return Path(__file__).parent.parent / "my_data" / "records.json"   # 없으면 저장소 / my_data / records.json

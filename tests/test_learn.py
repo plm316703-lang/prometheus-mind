@@ -262,7 +262,7 @@ def test_open_help_rejects_record_without_case():
 
 
 #힌트를 연 뒤에는 다른 사례로 바꿀 수 없다(기존 사례 그대로 유지)
-def test_set_case_rehects_other_case_after_help():
+def test_set_case_rejects_other_case_after_help():
     record = new_record("주제", "메모")
     case = {"id": "review-today", "version": 1, "helps": [{"id": "zip"}]}  # 테스트용 작은 사례
     set_case(record, "review-today", 1)      # 사례 연결
