@@ -9,7 +9,7 @@ def new_record(topic, source_note):
     created_at= datetime.now().astimezone().isoformat() #지금 시각 + 내 컴퓨터의 시간 + 문자열로 변환(json에 저장 가능)
     return {
         "id" : record_id,               #기록만의 고유 번호
-        "schema_version" : 3,           # 질문 작성자 칸을 추가한 형식이다 (0009).
+        "schema_version" : 4,           # 저장 시 수정 번호를 받는 형식이다 (0011).
         "created_at" : created_at,      #기록한 시간
         "topic":topic,                  #공부한 주제
         "source_note":source_note,      #참고자료 메모
