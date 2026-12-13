@@ -91,12 +91,16 @@ def add_review(record, day, result):
     # result가 pass, fail, skip 중 하나가 아니면 오류를 내고 멈춘다
     if result not in("pass", "fail","skip"):    
         raise ValueError("결과는 'pass' 또는 'fail' 또는 'skip' 이어야 합니다.")
+    if type(day) != int:
+        raise ValueError("복습 차수는 int값만 들어갈 수 있습니다.")
+    if day not in(1, 3, 7):
+        raise ValueError("복습 차수는 1, 3, 7 중 하나여야 합니다")
     done = completed_days(record)                       # 이미 완료한 차수 목록 (skip 제외)
     if day in done:                                     #이미 있는 기록인지 확인하고 ValueError로 보냄
         raise ValueError("이미 기록된 복습 차수입니다.")
     done_at= datetime.now().astimezone().isoformat()    #복습 시간 완료 시간 대입
     review = {
-        "day" :day,                      # 몇일차 복습인지
+        "day" : day,                      # 몇일차 복습인지
         "done_at" : done_at,             # 복습 완료 시간 입력
         "result" : result,               # pass, fail, skip 중 하나
     }
