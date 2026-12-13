@@ -120,5 +120,7 @@ def set_case(record, case_id, version):
         "id" : case_id,             # 사례 ID (예: "review-today")
         "version" : version,        # 사례 버전 (정수, 1부터)
     }
+    if record["opened_helps"] and record["case"] != case:
+        raise ValueError("힌트를 연 뒤에는 다른 사례로 바꿀 수 없습니다.")
     record["case"] = case           # None이던 case 칸을 묶음으로 바꾼다
 
