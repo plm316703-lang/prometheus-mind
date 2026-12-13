@@ -17,7 +17,7 @@ def test_add_question_appends_to_questions():
     record = new_record("for반목북", "점핑점핑")    #시험용 값으로 기록 한건
     add_question(record,"질문","설명","피드백")     #기록의 questions 칸에 묶음 하나를 붙인다
     assert record["questions"] ==  [        #add_question가 제대로 들어갔는지 확인 
-    {"question": "질문", "answer": "설명", "feedback": "피드백"}
+    {"question": "질문", "answer": "설명", "feedback": "피드백", "written_by": None}  # 작성자를 모르면 미상으로 남긴다.
 ]
 
 #new_record에 exercise에 값이 제대로 들어갔는지 테스트
@@ -108,7 +108,7 @@ def test_add_review_rejects_invalid_result():
 def test_new_record_has_empty_opened_helps():
     record = new_record("Len함수", "점프투 파이썬")   # 시험용 기록 한 건 만들기
     assert record["opened_helps"] == []             # opened_helps 칸이 빈 리스트여야 통과
-    assert record["schema_version"] == 2             #새로 만든 기록의 형식 버전이 2인지
+    assert record["schema_version"] == 3  # 질문 작성자를 담는 새 기록의 버전이다.
 
 
 # 힌트를 두 개 열면, 연 순서대로 opened_helps에 남는지 확인
