@@ -279,11 +279,11 @@ def test_set_case_allows_other_case_before_help():
     set_case(record, "other-case", 1)   #다른 사례로 연결하기
     assert record["case"] == {"id": "other-case", "version": 1}  
 
-#힌트를 열었더라고, 같은 사례로 다시 연결 되는지 테스트
+#힌트를 열었더라도, 같은 사례로 다시 연결 되는지 테스트
 def test_set_case_allows_same_case_after_help():
     record = new_record("주제", "메모")
     case = {"id": "review-today", "version": 1, "helps": [{"id": "zip"}]}  # 테스트용 작은 사례
     set_case(record, "review-today", 1)      # 사례 연결
-    open_help(record, "zip", case)          #힌트 하나 연결
+    open_help(record, "zip", case)          #힌트 하나 열기
     set_case(record, "review-today", 1)      # 같은 사례 재 연결
     assert record["case"] == {"id": "review-today", "version": 1}   #case 칸이 그대로 인지,.      
