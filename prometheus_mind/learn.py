@@ -142,14 +142,19 @@ def add_review(record, day, result):
 
 # 사례에 있는 도움 ID만 opened_helps에 연 순서대로 붙인다 (다시 연 것도 기록, 0007 1항)
 def open_help(record, help_id, case):
-    if record["case"] !={"id": case["id"],"version":case["version"]}:
+    opened = record.get("opened_helps")  # 옛 기록은 도움 이력 칸이 없으므로 안전하게 조회한다.
+    if not isinstance(opened, list):  # 정상적인 빈 목록과 이력을 알 수 없는 상태를 구분한다.
+        raise ValueError("도움 이력을 기록할 수 없습니다. 새 학습 기록에서 도움을 열어 주세요.")  # 원본을 유지한다.
+    if record.get("case") is None:  # 사례 칸이 없거나 아직 연결하지 않은 경우다.
+        raise ValueError("기록에 연결된 사례가 없습니다.")  # 어떤 정보가 필요한지 알린다.
+    if record["case"] != {"id": case["id"], "version": case["version"]}:  # 연결된 사례와 버전을 확인한다.
         raise ValueError("기록의 사례와 다른 사례입니다.")
     ids = []                                    #사례에 있는 도움 ID를 모을 빈 리스트
     for item in case["helps"]:                  #사례의 도움을 하나씩 꺼낸다
         ids.append(item["id"])                  #그 도움의 id를 ids에 붙인다
     if help_id not in ids:                      #열려는 ID가 사례에 없으면
         raise ValueError("이 사례에 없는 도움입니다.")   #막고 멈춘다 (opened_helps는 그대로)
-    record["opened_helps"].append(help_id)      #있는 ID일 때만 연 순서대로 붙인다
+    opened.append(help_id)  # 모든 검사를 통과한 도움만 원래 목록에 붙인다.
 
 # 기록이 어느 사례의 몇 번째 버전을 푼 것인지 case 칸에 넣는다 (0007 2항)
 def set_case(record, case_id, version):

@@ -81,6 +81,7 @@
 - `store.py`: 기록 위치를 `default_path()`로 정함. 환경 변수 `PROMETHEUS_DATA_DIR`가 있으면 그 폴더의 `records.json`, 없으면 저장소의 `my_data/records.json` (실행 위치와 무관). `load_records`·`save_record`·`update_record`는 경로를 안 주면 `default_path()` 사용. 테스트 3개 (2026-12-13, 브랜치 feature/data-dir)
 - 배포(설치 프로그램) 단계 계획: 기록 위치는 ① 환경 변수 → ② 설정 파일에 저장된 사용자 선택 경로 → ③ 사용자 데이터 폴더(예: Windows `AppData\Local\prometheus-mind`) 순으로 정한다. 설치 폴더에는 쓰기 권한이 없을 수 있고, 업데이트·재설치 때 함께 지워지기 때문. `default_path()` 안쪽만 바꾸면 된다
 - 환경 변수 값이 상대 경로이면 저장소 최상위 폴더 기준으로 해석한다. 절대 경로이면 그대로 쓴다. 환경 변수가 없거나 빈 문자열이면 기본 경로(저장소 my_data)를 쓴다. 테스트 2개 (2026-12-13, 브랜치 fix/relative-data-dir, chore/cleanup)
+- 2026-12-13 (codex/legacy-open-help) `open_help`는 도움 이력 칸이 없는 옛 기록이나 연결된 사례가 없는 기록에 `ValueError`로 이유를 알린다. 당시 미기록을 빈 목록으로 바꾸지 않는다 (0007 4항).
 
 ## 이 결정으로 정해지지 않은 것
 

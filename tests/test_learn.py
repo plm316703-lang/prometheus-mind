@@ -338,3 +338,23 @@ def test_add_review_rejects_str_invalid_day():
     with pytest.raises(ValueError):
         add_review(record, "1", "pass")
     assert record["reviews"] ==[]
+
+
+@pytest.mark.parametrize("linked", [False, True])  # 원래 상태와 사례만 나중에 연결한 상태를 확인한다.
+def test_open_help_rejects_legacy_record_without_history(linked):  # 도움 이력이 없는 옛 기록은 보존한다.
+    record = {"schema_version": 1, "reviews": []}  # 버전 1에는 사례와 도움 이력 칸이 없었다.
+    case = {"id": "review-today", "version": 1, "helps": [{"id": "zip"}]}  # 실제로 열 수 있는 도움을 준비한다.
+    if linked:  # 사례를 연결해도 과거의 도움 이력은 알 수 없다.
+        set_case(record, case["id"], case["version"])  # 사례만 연결된 상황을 만든다.
+    before = copy.deepcopy(record)  # 도움을 열기 직전의 상태를 보관한다.
+    with pytest.raises(ValueError, match="도움 이력"):  # 누락된 칸의 의미를 설명해야 한다.
+        open_help(record, "zip", case)  # 유효한 도움을 요청한다.
+    assert record == before  # 빈 목록이나 새 이력을 덧붙이지 않는다.
+
+
+def test_open_help_rejects_missing_case_with_history_field():  # 도움 목록만 남은 기록도 안전하게 처리한다.
+    record = {"opened_helps": []}  # 사례 칸이 누락된 상태를 만든다.
+    case = {"id": "review-today", "version": 1, "helps": [{"id": "zip"}]}  # 유효한 사례를 준비한다.
+    with pytest.raises(ValueError, match="사례"):  # 연결된 사례가 없음을 알린다.
+        open_help(record, "zip", case)  # 사례 칸을 직접 읽어 키 오류가 나면 실패한다.
+    assert record == {"opened_helps": []}  # 연결 정보와 이력을 임의로 바꾸지 않는다.
