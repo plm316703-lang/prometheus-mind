@@ -308,3 +308,33 @@ def test_set_case_rejects_other_version_after_help():
         set_case(record, "review-today", 2) #다른 버전으로 변경
     assert record["case"] == {"id": "review-today", "version": 1}
     assert record["opened_helps"] == ["zip"]
+
+
+#add_review를 실행했을떄, 복습 차수(1,3,7)을 제외한 다른 숫자가 들어가는지
+def test_add_review_rejects_invalid_day():
+    record = new_record("주제", "메모")  #시험용 기록 한건
+    with pytest.raises(ValueError):
+        add_review(record, 2, "pass")   #복습 차수가 "2"가 들어가면 오류
+    assert record["reviews"] ==[]
+
+#add_review를 실행했을때, day에 true를 넣으면 넘어가는지를 테스트 
+def test_add_review_rejects_bool_invalid_day():
+    record = new_record("주제", "메모")
+    with pytest.raises(ValueError):
+        add_review(record, True, "pass")
+    assert record["reviews"] ==[]
+
+
+#add_review를 실행했을때, day에 floatr값를 넣으면 넘어가는지를 테스트 
+def test_add_review_rejects_float_invalid_day():
+    record = new_record("주제", "메모")
+    with pytest.raises(ValueError):
+        add_review(record, 1.0, "pass")
+    assert record["reviews"] ==[]
+
+#add_review를 실행했을때, day에 str값을 넣으면 넘어가는지를 테스트 
+def test_add_review_rejects_str_invalid_day():
+    record = new_record("주제", "메모")
+    with pytest.raises(ValueError):
+        add_review(record, "1", "pass")
+    assert record["reviews"] ==[]
