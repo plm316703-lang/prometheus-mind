@@ -80,6 +80,8 @@
  - `add_review`: 복습 차수는 `int`이면서 1·3·7만 허용 (`True`·`1.0`·`"1"`·`2` 거부). 테스트 4개 (2026-12-13, 브랜치 fix/review-day-check)
 - `store.py`: 기록 위치를 `default_path()`로 정함. 환경 변수 `PROMETHEUS_DATA_DIR`가 있으면 그 폴더의 `records.json`, 없으면 저장소의 `my_data/records.json` (실행 위치와 무관). `load_records`·`save_record`·`update_record`는 경로를 안 주면 `default_path()` 사용. 테스트 3개 (2026-12-13, 브랜치 feature/data-dir)
 - 배포(설치 프로그램) 단계 계획: 기록 위치는 ① 환경 변수 → ② 설정 파일에 저장된 사용자 선택 경로 → ③ 사용자 데이터 폴더(예: Windows `AppData\Local\prometheus-mind`) 순으로 정한다. 설치 폴더에는 쓰기 권한이 없을 수 있고, 업데이트·재설치 때 함께 지워지기 때문. `default_path()` 안쪽만 바꾸면 된다
+- 환경 변수 값이 상대 경로이면 저장소 최상위 폴더 기준으로 해석한다. 절대 경로이면 그대로 쓴다. 환경 변수가 없거나 빈 문자열이면 기본 경로(저장소 my_data)를 쓴다.
+
 
 ## 이 결정으로 정해지지 않은 것
 
@@ -88,5 +90,3 @@
 - 질문별 작성 주체의 **저장 형식과 구현** (남기는 것 자체는 0007 1항에서 확정, 1항 참고)
 - 옛 기록(`schema_version` 1)에 `open_help`를 부르면 `KeyError` — 사례 일치 검사로 대부분 먼저 막히지만, 알아보기 쉬운 오류로 바꿀지
 - 0007에서 남긴 것: `done_at` 형식 검증, 같은 id 중복 저장 막기
-
-
