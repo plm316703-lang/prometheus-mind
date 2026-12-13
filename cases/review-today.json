@@ -4,7 +4,7 @@
   "title": "오늘 복습할 기록 고르기",
   "authors": [
     {"type": "human", "name": "plm316703-lang", "role": "사례·정답·기준과 이유 작성, 힌트 선택, 최종 확인"},
-    {"type": "ai", "service": "Claude", "role": "힌트 후보 제시, 힌트 문장 다듬기, 예시 코드, 근거 링크"}
+    {"type": "ai", "service": "Claude", "role": "질문 작성, 힌트 후보 제시, 힌트 문장 다듬기, 예시 코드, 근거 링크"}
   ],
   "problem": {
     "today": "2026-12-10",
@@ -15,8 +15,18 @@
       {"name": "C", "studied_on": "2026-12-09", "done_days": []}
     ],
     "questions": [
-      "오늘 복습 목록에는 어떤 기록의 몇 일 차가 나와야 할까요?",
-      "그렇게 판단한 이유를 기록마다 한 줄씩 자기 말로 써 보세요."
+      {
+        "question": "오늘 복습 목록에는 어떤 기록의 몇 일 차가 나와야 할까요?",
+        "written_by": [
+          {"type": "ai", "service": "Claude", "model": null, "did": "질문 작성"}
+        ]
+      },
+      {
+        "question": "그렇게 판단한 이유를 기록마다 한 줄씩 자기 말로 써 보세요.",
+        "written_by": [
+          {"type": "ai", "service": "Claude", "model": null, "did": "질문 작성"}
+        ]
+      }
     ]
   },
   "answer": [

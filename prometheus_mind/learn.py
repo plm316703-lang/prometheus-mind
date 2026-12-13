@@ -9,7 +9,7 @@ def new_record(topic, source_note):
     created_at= datetime.now().astimezone().isoformat() #지금 시각 + 내 컴퓨터의 시간 + 문자열로 변환(json에 저장 가능)
     return {
         "id" : record_id,               #기록만의 고유 번호
-        "schema_version" : 2,           # 기록 형식 버전 (2: opened_helps·case 칸 추가, 0007)
+        "schema_version" : 3,           # 질문 작성자 칸을 추가한 형식이다 (0009).
         "created_at" : created_at,      #기록한 시간
         "topic":topic,                  #공부한 주제
         "source_note":source_note,      #참고자료 메모
@@ -22,9 +22,40 @@ def new_record(topic, source_note):
         }
 
 
-#new_record의 questions에 질문, 설명, 피드백을 한 묶음으로 만들어 붙힌다.
-def add_question(record, question, answer, feedback):
+def _require_text(value, field):  # 작성자 정보의 필수 문자열을 검사한다.
+    if not isinstance(value, str) or not value.strip():  # 글자가 없거나 공백뿐이면 거부한다.
+        raise ValueError(f"작성자의 {field} 칸에 내용을 입력하세요.")  # 문제가 된 칸을 알려 준다.
+
+
+def _copy_writers(written_by):  # 검사를 마친 작성자만 새 목록에 복사한다.
+    if written_by is None:  # 작성자를 모르는 질문도 저장할 수 있다.
+        return None  # 출처를 추측하지 않는다.
+    if not isinstance(written_by, list) or not written_by:  # 알려진 작성자는 한 명 이상이어야 한다.
+        raise ValueError("작성자는 한 명 이상의 목록으로 입력하세요.")  # 미상과 빈 목록을 구분한다.
+    writers = []  # 원본과 분리된 목록을 만든다.
+    for writer in written_by:  # 입력한 순서대로 검사한다.
+        if not isinstance(writer, dict):  # 한 명의 정보는 딕셔너리로 받는다.
+            raise ValueError("작성자 한 명의 정보는 딕셔너리여야 합니다.")  # 잘못된 형식을 알린다.
+        kind = writer.get("type")  # 사람인지 AI인지 확인한다.
+        did = writer.get("did")  # 질문 작성에 기여한 내용을 읽는다.
+        _require_text(did, "did")  # 역할은 공통 필수 항목이다.
+        if kind == "human":  # 사람은 이름으로 구분한다.
+            _require_text(writer.get("name"), "name")  # 이름이 있는지 검사한다.
+            writers.append({"type": kind, "name": writer["name"], "did": did})  # 새 사전에 사람 정보를 담는다.
+        elif kind == "ai":  # AI는 서비스와 모델을 구분한다.
+            _require_text(writer.get("service"), "service")  # 서비스 이름은 필수다.
+            model = writer.get("model")  # 모델을 모르면 None으로 둔다.
+            if model is not None:  # 입력한 모델만 검사한다.
+                _require_text(model, "model")  # 빈 모델 이름은 거부한다.
+            writers.append({"type": kind, "service": writer["service"], "model": model, "did": did})  # 당시 AI 정보를 복사한다.
+        else:  # 지원하는 두 유형에 해당하지 않는다.
+            raise ValueError("작성자 유형은 human 또는 ai여야 합니다.")  # 허용하는 유형을 알려 준다.
+    return writers  # 모든 작성자가 유효할 때만 목록을 돌려준다.
+
+
+def add_question(record, question, answer, feedback, written_by=None):  # 기존 호출은 작성자 미상으로 받는다.
     item = {
+        "written_by": _copy_writers(written_by),  # 질문을 붙이기 전에 작성자를 검사하고 복사한다.
         "question" : question,  #질문을 담는 칸
         "answer" : answer,      #내가 쓴 설명 담는칸
         "feedback" : feedback,   #피드백을 담는칸
