@@ -26,11 +26,16 @@ license-files = ["LICENSE"]
 # 실행에 필요한 외부 라이브러리 목록
 # 지금은 0개. JSON은 Python 기본 기능으로 충분하다.
 # 필요해질 때 `uv add 라이브러리이름`으로 추가하면 자동으로 여기 적힌다.
-dependencies = []
+dependencies = [
+    "fastapi>=0.168.0",
+    "python-dotenv>=1.2.4",
+    "uvicorn>=0.56.0",
+]
 
 [dependency-groups]
 # 개발할 때만 필요한 도구 (사용자에게는 설치되지 않음)
 dev = [
+    "httpx>=0.29.0",
     "pytest",   # 테스트 도구
 ]
 
