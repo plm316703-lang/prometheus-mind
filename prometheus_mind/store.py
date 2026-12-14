@@ -76,7 +76,7 @@ def update_record(record, path=None):  # 읽었던 번호가 아직 최신일 �
         if not matches:  # 없는 ID는 새로 추가하지 않는다.
             raise ValueError("파일에 같은 ID의 기록이 없습니다.")  # 기존 오류를 유지한다.
         if len(matches) > 1:  # 수정 번호가 일치해도 대상을 확정할 수 없다.
-            raise ValueError("중복 ID가 있어 수정할 기록을 정할 수 없습니다.")  # 원본을 보존한다.
+            raise DuplicateRecordError("중복 ID가 있어 수정할 기록을 정할 수 없습니다.")  # 원본을 보존한다.
         index = matches[0]  # 한 건만 있을 때 그 위치를 사용한다.
         current = _revision(records[index])  # 파일에 있는 최신 번호를 확인한다.
         if _revision(record) != current:  # 수정하려는 사본과 최신 번호가 다르면

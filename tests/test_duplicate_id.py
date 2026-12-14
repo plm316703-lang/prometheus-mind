@@ -49,7 +49,7 @@ def test_update_record_rejects_ambiguous_id(tmp_path, count):  # 대상이 여�
     original = json.dumps(copies).encode()  # 손상된 파일의 원래 내용을 보관한다.
     path.write_bytes(original)  # 과거에 생긴 중복을 재현한다.
     record["topic"] = "수정 시도"  # 첫 번째 사본에만 반영되는 오류를 확인한다.
-    with pytest.raises(ValueError, match="중복"):  # 번호가 맞아도 대상이 모호하면 거부한다.
+    with pytest.raises(DuplicateRecordError, match="중복"):  # 번호가 맞아도 대상이 모호하면 거부한다.
         update_record(record, path)  # 중복 ID로 갱신한다.
     assert path.read_bytes() == original  # 자동으로 삭제하거나 덮어쓰지 않는다.
     assert record["revision"] == 1  # 실패한 갱신은 수정 번호를 올리지 않는다.
