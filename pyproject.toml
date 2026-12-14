@@ -35,7 +35,7 @@ dependencies = [
 [dependency-groups]
 # 개발할 때만 필요한 도구 (사용자에게는 설치되지 않음)
 dev = [
-    "httpx>=0.29.0",
+    "httpx2>=2.18.1",
     "pytest",   # 테스트 도구
 ]
 
