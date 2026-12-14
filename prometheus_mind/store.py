@@ -11,6 +11,9 @@ _file_lock = Lock()  # 읽기와 두 저장 함수가 같은 잠금을 사용한
 class RecordConflictError(ValueError):  # 오래된 사본은 다른 입력 오류와 구분한다.
     """다른 사본이 먼저 저장되어 최신 기록을 다시 읽어야 한다."""
 
+class DuplicateRecordError(ValueError):
+    """같은 ID의 기록이 이미 저장되어 있다."""
+
 
 def _revision(record):  # 기록 형식 버전과 수정 번호를 구분한다.
     number = record.get("revision", 0)  # 번호가 없는 옛 기록은 0으로 비교한다.
@@ -58,7 +61,7 @@ def save_record(record, path=None):  # 새 기록 한 건을 목록 끝에 추�
     with _file_lock:  # 읽기부터 파일 교체까지 다른 저장을 기다리게 한다.
         records = _read_records(path)  # 직전 요청이 저장한 목록을 읽는다.
         if "id" in record and _matching_indices(records, record["id"]):  # 잠금 안에서 이미 저장된 ID인지 확인한다.
-            raise ValueError("중복 ID입니다. 이미 저장된 기록입니다.")  # 파일과 제출한 기록을 그대로 둔다.
+            raise DuplicateRecordError("중복 ID입니다. 이미 저장된 기록입니다.")  # 파일과 제출한 기록을 그대로 둔다.
         records.append({**record, "revision": 1})  # 첫 번호를 붙인 사본으로 저장을 준비한다.
         _write_records(records, path)  # 쓰기가 실패하면 다음 줄로 넘어가지 않는다.
         record["revision"] = 1  # 성공한 뒤에만 호출자가 가진 기록에도 번호를 붙인다.

@@ -5,7 +5,7 @@ from threading import Barrier  # 두 요청을 같은 시점에 출발시킨다.
 import pytest  # 중복 오류를 확인한다.
 
 from prometheus_mind.learn import new_record  # 실제 형식의 기록을 만든다.
-from prometheus_mind.store import load_records, save_record, update_record  # 저장 결과를 검사한다.
+from prometheus_mind.store import load_records, save_record, update_record, DuplicateRecordError  # 저장 결과를 검사한다.
 
 
 def test_save_record_rejects_same_id_twice(tmp_path):  # 같은 기록을 두 번 저장하는 문제를 재현한다.
@@ -64,3 +64,15 @@ def test_update_record_allows_unique_id_among_other_duplicates(tmp_path):  # 무
     update_record(target, path)  # 해당 ID의 갱신도 허용한다.
     assert target["revision"] == 2  # 정상 갱신은 번호를 올린다.
     assert load_records(path) == [other, other, target]  # 기존 중복은 그대로 보존한다.
+
+
+# 같은 기록을 두번 저장하면 DuplicateRecordError가 나는지 
+def test_save_record_raises_duplicate_error_for_same_id(tmp_path):
+    path = tmp_path / "records.json"  # 개인 파일을 건드리지 않는다.
+    record = new_record("복습", "원본")  # 새 ID를 만든다.
+    save_record(record, path)  # 첫 저장은 성공한다.
+    before = path.read_bytes()  # 첫 저장 결과를 보관한다.
+    with pytest.raises(DuplicateRecordError, match="중복"):  # 동일한 ID의 두 번째 저장은 거부한다.
+        save_record(record, path)  # 같은 객체를 다시 보낸다.
+    assert path.read_bytes() == before  # 파일은 한 건인 상태 그대로다.
+    assert record["revision"] == 1  # 제출한 기록의 번호도 유지한다.
