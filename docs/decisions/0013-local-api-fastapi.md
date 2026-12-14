@@ -6,7 +6,7 @@
 ## 결정
 
 - 로컬 API는 FastAPI로 만들고 uvicorn으로 실행한다.
-- 화면에서 들어오는 값은 Pydantic 모델로 검사한다. 엔진(`learn.py`, `store.py`) 안의 데이터는 딕셔너리 그대로 둔다.
+- 화면에서 들어오는 값과 공개 사례 파일(`cases/`)의 형식은 Pydantic 모델로 검사한다. 엔진(`learn.py`, `store.py`) 안의 데이터는 딕셔너리 그대로 둔다.
 - `.env`는 앱이 시작할 때 `python-dotenv`의 `load_dotenv()`로 한 번 읽는다. 이미 설정된 환경 변수가 우선한다.
   `store.py`는 지금처럼 `os.environ`을 읽으므로 바꾸지 않는다.
 - React(Vite) 개발 서버는 `/api` 요청을 Vite proxy로 FastAPI에 넘긴다. FastAPI에는 CORS 설정을 두지 않는다.
@@ -27,7 +27,10 @@
 - 워커는 1개로 실행한다. 0011의 잠금은 한 프로세스 안에서만 동작한다.
 - 기록 전체를 바꾸는 API를 만들지 않는다. "복습 결과 추가", "도움 열기"처럼 동작 단위로 만든다.
   `update_record`는 수정 번호만 맞으면 기록 전체를 바꿀 수 있어서, 화면이 복습 이력을 지우거나 바꿀 수 있다.
-- 화면은 읽었던 `revision`을 그대로 제출하고, 409를 받으면 최신 기록을 다시 읽는다.
+- 화면은 읽었던 `revision`을 그대로 제출한다. 409는 원인에 따라 다르게 처리한다.
+  - `RecordConflictError`: 최신 기록을 다시 읽고 바뀐 내용을 보여 준다.
+  - `DuplicateRecordError`: 중복 사실을 알리고 그 작업을 멈춘다. 다시 읽어도 해결되지 않는다.
+  화면이 두 원인을 구분할 수 있게 409 응답 본문에 원인을 담는다. 형식은 첫 엔드포인트를 만들 때 정한다.
 - 첫 학습을 저장할 때 `exercise.result`가 있는지 API에서 확인한다. `save_record`는 과제 없이도 저장한다.
 - API는 `127.0.0.1`에서만 실행한다. 로그인이 없으므로 외부 네트워크 공개는 범위에서 제외한다.
 - `revision`과 복습 차수 `day`는 Pydantic의 엄격한 검사(`strict=True`)를 쓴다.
@@ -44,6 +47,7 @@
   | Pydantic 검사 실패 | 422 (FastAPI 기본) |
 
   중복 ID는 `store.py`에 `ValueError`의 자식인 `DuplicateRecordError`를 추가해 구분한다.
+  새 기록 저장(`save_record`)과 기존 기록 갱신(`update_record`) 모두 이 오류를 쓴다.
   `RecordConflictError`, `DuplicateRecordError`, `json.JSONDecodeError`는 모두 `ValueError`의 자식이므로
   이 순서로 `ValueError`보다 먼저 잡는다. 파일 손상을 사용자 입력 오류(400)로 돌려주지 않기 위해서다.
 
