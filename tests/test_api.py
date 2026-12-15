@@ -1,9 +1,15 @@
+import inspect  # 엔드포인트가 async def가 아닌지 확인한다
+import json  # 옛 기록과 이상한 기록을 파일에 직접 쓴다
 import os  # 환경 변수(메모장)를 읽는다
+
+import pytest  # 여러 손상 파일을 반복 시험한다
 
 from fastapi.testclient import TestClient  # 서버를 띄우지 않고 app에 요청을 보내는 도구
 
 import prometheus_mind.api  # api 파일을 통째로 가져온다 (ENV_PATH를 바꿔치기하려고)
 from prometheus_mind.api import app, load_env  # 시험할 API와 .env 읽기 함수
+from prometheus_mind.learn import new_record  # 정상 기록을 만든다
+from prometheus_mind.store import save_record  # 정상 기록을 저장한다
 
 
 client = TestClient(app)  # 문을 열지 않는 시험용 클라이언트 (lifespan이 실행되지 않아 진짜 .env를 읽지 않는다)
@@ -44,3 +50,81 @@ def test_lifespan_loads_env_file_on_startup(tmp_path, monkeypatch):
     monkeypatch.delenv("PROMETHEUS_DATA_DIR")  # 2. 그다음 환경 변수를 지운다
     with TestClient(app):  # 3. 문을 연다 → FastAPI가 lifespan을 실행해 가짜 .env를 읽는다
         assert os.environ["PROMETHEUS_DATA_DIR"] == "from_file"  # 4. 문이 열린 동안 from_file이 들어왔는지 확인한다
+
+# ---------------------------------------------------------------
+# GET /api/records: 저장된 학습 기록 목록 (0013, 0014)
+# 모든 테스트는 PROMETHEUS_DATA_DIR를 임시 폴더로 바꿔서 진짜 my_data를 건드리지 않는다.
+# client는 lifespan을 열지 않으므로 진짜 .env도 읽지 않는다.
+# ---------------------------------------------------------------
+DAMAGED_DETAIL = "기록 파일이 손상되어 읽을 수 없습니다. 원본 파일은 바꾸지 않았습니다."  # 500 응답의 정해 둔 문구
+
+
+@pytest.fixture
+def records_path(tmp_path, monkeypatch):  # 테스트 전용 기록 위치를 돌려준다
+    monkeypatch.setenv("PROMETHEUS_DATA_DIR", str(tmp_path))  # store.default_path()가 임시 폴더를 보게 한다
+    return tmp_path / "records.json"
+
+
+# 기록 파일이 없으면 빈 목록
+def test_get_records_returns_empty_list_when_file_missing(records_path):
+    response = client.get("/api/records")
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+# 저장한 기록을 저장된 순서 그대로 돌려준다
+def test_get_records_returns_saved_records_in_order(records_path):
+    first = new_record("리스트", "점프 투 파이썬")  # 먼저 저장할 기록
+    second = new_record("반복문", "점프 투 파이썬")  # 나중에 저장할 기록
+    save_record(first, records_path)
+    save_record(second, records_path)
+    response = client.get("/api/records")
+    assert response.status_code == 200
+    assert response.json() == [first, second]  # 내용과 순서가 모두 같다
+
+
+# 옛 기록은 빈 칸을 채우지 않고 그대로 돌려주고, 파일도 바꾸지 않는다 (0007 4항)
+def test_get_records_returns_legacy_record_unchanged(records_path):
+    legacy = {"id": "old-1", "schema_version": 1, "topic": "옛 기록", "questions": [], "reviews": []}  # opened_helps·revision 없음
+    records_path.write_text(json.dumps([legacy], ensure_ascii=False), encoding="utf-8")
+    before = records_path.read_bytes()  # 요청 전 원본
+    response = client.get("/api/records")
+    assert response.status_code == 200
+    assert response.json() == [legacy]  # opened_helps, revision 칸이 생기지 않았다
+    assert records_path.read_bytes() == before  # 파일도 그대로다
+
+
+# 기록 한 건의 구조가 이상해도 걸러내지 않고 저장된 전체를 돌려준다 (일부만 골라 내보내지 않음, 0014)
+def test_get_records_does_not_filter_odd_records(records_path):
+    odd = [{"topic": "필수 칸 없음"}, "글자 기록"]  # 기록 한 건의 구조 이상은 손상이 아니다
+    records_path.write_text(json.dumps(odd, ensure_ascii=False), encoding="utf-8")
+    response = client.get("/api/records")
+    assert response.status_code == 200
+    assert response.json() == odd
+
+
+# 기록 파일이 손상되면 500과 정해 둔 문구. 경로·예외 메시지·기록 내용은 응답에 없고, 원본은 그대로 (0014)
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(b'[{"answer": "secret-note",}]', id="syntax-error"),
+        pytest.param('[{"answer": "secret-note"}]'.encode("cp949") + b"\xff", id="not-utf8"),
+        pytest.param(b'{"answer": "secret-note"}', id="dict"),
+        pytest.param(b"null", id="null"),
+        pytest.param(b"true", id="true"),
+    ],
+)
+def test_get_records_returns_500_when_file_damaged(records_path, data):
+    records_path.write_bytes(data)  # 손상된 파일을 만든다
+    response = client.get("/api/records")
+    assert response.status_code == 500
+    assert response.json() == {"detail": DAMAGED_DETAIL}  # 빈 목록이나 일부 기록이 아니라 정해 둔 문구만
+    assert str(records_path.parent) not in response.text  # 파일 경로가 없다
+    assert "secret-note" not in response.text  # 기록 내용이 없다
+    assert "JSONDecodeError" not in response.text and "codec" not in response.text  # 내부 예외 메시지가 없다
+    assert records_path.read_bytes() == data  # 원본은 그대로다
+
+
+# 엔드포인트는 async def가 아니라 def다 (store.py가 파일을 기다리는 함수라서, 0013)
+def test_list_records_is_not_async():
+    assert not inspect.iscoroutinefunction(prometheus_mind.api.list_records)
