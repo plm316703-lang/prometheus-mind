@@ -42,14 +42,16 @@
   | 요청한 기록이 없음 (API가 먼저 찾아서 판단) | 404 |
   | `RecordConflictError` | 409 |
   | 중복 ID (`DuplicateRecordError`) | 409 |
-  | 저장 파일 손상 (`json.JSONDecodeError`) | 500 |
+  | 기록 파일 손상 (`RecordFileError`, 0014) | 500 |
   | 그 밖의 `ValueError` (학습 규칙 위반) | 400 |
   | Pydantic 검사 실패 | 422 (FastAPI 기본) |
 
   중복 ID는 `store.py`에 `ValueError`의 자식인 `DuplicateRecordError`를 추가해 구분한다.
   새 기록 저장(`save_record`)과 기존 기록 갱신(`update_record`) 모두 이 오류를 쓴다.
-  `RecordConflictError`, `DuplicateRecordError`, `json.JSONDecodeError`는 모두 `ValueError`의 자식이므로
-  이 순서로 `ValueError`보다 먼저 잡는다. 파일 손상을 사용자 입력 오류(400)로 돌려주지 않기 위해서다.
+  `RecordConflictError`, `DuplicateRecordError`는 `ValueError`의 자식이므로 `ValueError`보다 먼저 잡는다.
+  2026-12-15 보완(0014): 파일 손상은 `store.py`가 `RecordFileError`로 알린다. 이 오류는 `ValueError`의 자식이 아니므로
+  잡는 순서와 관계없이 400(사용자 입력 오류)으로 빠지지 않는다. 처음 표의 `json.JSONDecodeError`만으로는
+  `UnicodeDecodeError`(400으로 빠짐)와 최상위가 목록이 아닌 파일(200으로 빠짐)을 놓쳤다.
 
 ## 이번에 하지 않는 것
 

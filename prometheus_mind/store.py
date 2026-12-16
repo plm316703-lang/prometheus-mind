@@ -14,6 +14,8 @@ class RecordConflictError(ValueError):  # 오래된 사본은 다른 입력 오�
 class DuplicateRecordError(ValueError):
     """같은 ID의 기록이 이미 저장되어 있다."""
 
+class RecordFileError(Exception):  # 파일 손상은 요청 쪽 잘못(4xx)이 아니라 서버 쪽 문제(500)라서 ValueError가 아닌 Exception의 자식으로 둔다 (0014)
+    """기록 파일 전체를 기록 목록으로 읽을 수 없다."""  # 몸통 = 설명 한 줄. 기능은 Exception에게 물려받는다
 
 def _revision(record):  # 기록 형식 버전과 수정 번호를 구분한다.
     number = record.get("revision", 0)  # 번호가 없는 옛 기록은 0으로 비교한다.
@@ -34,8 +36,14 @@ def _read_records(path):  # 이미 잠금을 잡은 함수끼리 공유하므로
     if not path.exists() :
         return []
     # 파일이 있으면 JSON을 읽어 파이썬 리스트로 돌려준다
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        with open(path, encoding="utf-8") as f:
+            records = json.load(f)
+    except(UnicodeDecodeError, json.JSONDecodeError) as e:      # 두 오류를 잡아 e에 담는다
+        raise RecordFileError("문법, 인코딩 오류가 발생하였습니다.") from e # 손상 오류로 바꿔 알리고 원래 오류를 연결한다
+    if not isinstance(records, list):
+        raise RecordFileError("records는 리스트여야 합니다.")
+    return records
 
 
 # 기록 목록 전체를 파일에 안전하게 쓴다 (임시 파일에 먼저 쓰고 바꿔치기)
