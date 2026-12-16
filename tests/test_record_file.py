@@ -103,6 +103,7 @@ def test_update_record_keeps_damaged_file(tmp_path, data):
         update_record(record, path)
     assert path.read_bytes() == data  # 원본을 덮어쓰지 않았다
     assert record["revision"] == 1  # 실패했으니 번호도 그대로다
+    assert not (tmp_path / "records.json.tmp").exists()  # 임시 파일도 만들지 않았다
 
 
 # 손상이 아닌 경우는 지금처럼 동작한다: 빈 목록 파일은 빈 목록

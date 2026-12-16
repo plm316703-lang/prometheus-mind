@@ -112,6 +112,8 @@ def test_get_records_does_not_filter_odd_records(records_path):
         pytest.param(b'{"answer": "secret-note"}', id="dict"),
         pytest.param(b"null", id="null"),
         pytest.param(b"true", id="true"),
+        pytest.param(b"", id="empty-file"),                          # 빈 파일
+        pytest.param(b'\xef\xbb\xbf[{"answer": "secret-note"}]', id="utf8-bom"),   # BOM 뒤에 기록 내용을 넣어 노출 검사까지 받게 한다
     ],
 )
 def test_get_records_returns_500_when_file_damaged(records_path, data):
