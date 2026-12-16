@@ -1,6 +1,7 @@
 import inspect  # 엔드포인트가 async def가 아닌지 확인한다
 import json  # 옛 기록과 이상한 기록을 파일에 직접 쓴다
 import os  # 환경 변수(메모장)를 읽는다
+from datetime import date  # 오늘 날짜를 고정해서 시험한다
 
 import pytest  # 여러 손상 파일을 반복 시험한다
 
@@ -130,3 +131,87 @@ def test_get_records_returns_500_when_file_damaged(records_path, data):
 # 엔드포인트는 async def가 아니라 def다 (store.py가 파일을 기다리는 함수라서, 0013)
 def test_list_records_is_not_async():
     assert not inspect.iscoroutinefunction(prometheus_mind.api.list_records)
+
+
+# ---------------------------------------------------------------
+# GET /api/reviews/today: 오늘의 복습 (밀린 복습 포함)
+# 오늘 날짜는 서버 시계(api._today)로 정한다. 테스트는 _today를 고정 날짜로 바꿔치기한다.
+# 응답은 엔진 due_reviews 결과 그대로 [{"record": 기록 전체, "days": [...]}]
+# 지난 설명·피드백 숨기기는 화면(M5)의 일이다.
+# ---------------------------------------------------------------
+TODAY = date(2026, 12, 11)  # 테스트에서 "오늘"로 쓸 날짜
+
+
+@pytest.fixture
+def fixed_today(monkeypatch):  # 서버 시계 대신 TODAY를 쓰게 한다
+    monkeypatch.setattr(prometheus_mind.api, "_today", lambda: TODAY)
+
+
+def _record_created_at(topic, created_at):  # 만든 시각을 고정한 정상 기록
+    record = new_record(topic, "점프 투 파이썬")
+    record["created_at"] = created_at
+    return record
+
+
+# _today는 서버 컴퓨터의 오늘 날짜를 돌려준다
+def test_today_returns_server_date():
+    assert prometheus_mind.api._today() == date.today()
+
+
+# 기록 파일이 없으면 빈 목록
+def test_get_reviews_today_returns_empty_list_when_file_missing(records_path, fixed_today):
+    response = client.get("/api/reviews/today")
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+# 복습할 차수가 있는 기록만, 저장된 순서대로, 기록 전체와 차수를 묶어 돌려준다. 파일은 바꾸지 않는다
+def test_get_reviews_today_returns_due_records_with_days(records_path, fixed_today):
+    a = _record_created_at("for반복문", "2026-12-07T23:30:00+09:00")  # 12-11 기준 1·3일 차 남음
+    b = _record_created_at("while문", "2026-12-11T09:00:00+09:00")  # 오늘 만듦 → 복습할 것 없음
+    c = _record_created_at("리스트", "2026-12-04T09:00:00+09:00")  # 1·3·7일 차 모두 남음 (밀린 복습)
+    for record in (a, b, c):
+        save_record(record, records_path)
+    before = records_path.read_bytes()  # 요청 전 파일
+    response = client.get("/api/reviews/today")
+    assert response.status_code == 200
+    assert response.json() == [
+        {"record": a, "days": [1, 3]},
+        {"record": c, "days": [1, 3, 7]},
+    ]  # b는 빠지고, 기록은 지난 답까지 전체 그대로
+    assert records_path.read_bytes() == before  # 읽기만 했다
+
+
+# 완료한 차수는 빠지고, skip한 차수는 남는다 (0008)
+def test_get_reviews_today_keeps_skipped_day(records_path, fixed_today):
+    record = _record_created_at("딕셔너리", "2026-12-07T23:30:00+09:00")  # 1·3일 차가 예정
+    record["reviews"] = [
+        {"day": 1, "done_at": "2026-12-08T20:00:00+09:00", "result": "pass"},  # 1일 차 완료
+        {"day": 3, "done_at": "2026-12-10T20:00:00+09:00", "result": "skip"},  # 3일 차는 건너뜀
+    ]
+    save_record(record, records_path)
+    response = client.get("/api/reviews/today")
+    assert response.status_code == 200
+    assert response.json() == [{"record": record, "days": [3]}]
+
+
+# 기록 파일이 손상되면 /api/records와 같은 500과 정해 둔 문구 (0014)
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(b'[{"answer": "secret-note",}]', id="syntax-error"),
+        pytest.param(b'{"answer": "secret-note"}', id="dict"),
+    ],
+)
+def test_get_reviews_today_returns_500_when_file_damaged(records_path, fixed_today, data):
+    records_path.write_bytes(data)
+    response = client.get("/api/reviews/today")
+    assert response.status_code == 500
+    assert response.json() == {"detail": DAMAGED_DETAIL}
+    assert "secret-note" not in response.text  # 기록 내용이 없다
+    assert records_path.read_bytes() == data  # 원본은 그대로다
+
+
+# 엔드포인트는 def다 (0013)
+def test_today_reviews_is_not_async():
+    assert not inspect.iscoroutinefunction(prometheus_mind.api.today_reviews)
