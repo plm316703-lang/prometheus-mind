@@ -1,12 +1,19 @@
+from datetime import date
 from contextlib import asynccontextmanager  # "열고 → 멈춤 → 닫기" 모양의 함수를 만들어 주는 도구
 from pathlib import Path  # 파일 위치를 다루는 도구
-
 from dotenv import load_dotenv  # .env 파일을 읽어 환경 변수(os.environ)에 넣어 주는 도구
 from fastapi import FastAPI, HTTPException  # API를 만드는 도구
 from prometheus_mind.store import load_records, RecordFileError
+from prometheus_mind.learn import due_reviews
 
 ENV_PATH = Path(__file__).parent.parent / ".env"  # 저장소 폴더의 .env 위치 (실행 위치와 관계없이 같은 파일)
+DAMAGED_DETAIL = "기록 파일이 손상되어 읽을 수 없습니다. 원본 파일은 바꾸지 않았습니다."
 
+# 서버 컴퓨터의 오늘 날짜를 돌려준다
+# 변수가 아니라 함수인 이유: 부를 때마다 다시 계산해서 서버를 켠 채 자정이 지나도 맞는 날짜가 나온다
+# 테스트는 이 함수를 고정 날짜로 바꿔치기한다 (monkeypatch)
+def _today():
+    return date.today()
 
 # .env 파일을 읽어 환경 변수에 넣는다. 이미 있는 환경 변수는 덮어쓰지 않는다 (0013)
 def load_env(path):
@@ -32,4 +39,13 @@ def list_records():     # 테스트가 prometheus_mind.api.list_records라는 �
     try:
         return load_records()       #load_records를 그대로 호출한다.
     except RecordFileError:
-        raise HTTPException(status_code=500, detail="기록 파일이 손상되어 읽을 수 없습니다. 원본 파일은 바꾸지 않았습니다." )
+        raise HTTPException(status_code=500, detail=DAMAGED_DETAIL)
+
+@app.get("/api/reviews/today")   # GET /api/reviews/today 요청이 오면 아래 함수를 부른다
+def today_reviews():    # 오늘의 복습(밀린 복습 포함). store.py가 파일을 기다리는 함수라서 async 없이 def (0013)
+    try:
+        # 기록 전체와 남은 차수를 묶어 [{"record": ..., "days": [...]}]로 돌려준다
+        # 지난 설명·피드백 숨기기는 화면(M5)의 일이라 여기서는 그대로 보낸다 (2026-12-16 결정)
+        return due_reviews(load_records(), _today())
+    except RecordFileError:      # 기록 파일이 손상되어 읽을 수 없을 때 (0014)
+        raise HTTPException(status_code=500, detail=DAMAGED_DETAIL)  # list_records와 같은 500, 경로·내용은 내보내지 않는다
