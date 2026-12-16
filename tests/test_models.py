@@ -1,6 +1,7 @@
-from prometheus_mind.models import HumanWriter, AiWriter #시험할 사람 작성자 모델
+from prometheus_mind.models import AiWriter, CaseQuestion, HumanWriter  # 시험할 모델들
 from pydantic import ValidationError
 import pytest
+
 
 
 # 0010 형식에 맞는 사람 작성자는 모델이 받아들인다
@@ -20,3 +21,13 @@ def test_ai_writer_accepts_null_model():
     writer = AiWriter.model_validate(data)
     assert writer.service == data["service"]
     assert writer.model is None
+
+# 사람과 AI 작성자가 섞인 질문을 받아들이고, 작성자마다 맞는 모델로 만든다
+def test_case_question_accepts_mixed_writers():
+    human = {"type": "human", "name": "plm316703-lang", "did": "질문 확인"}  # 사람 작성자: name이 있고 service·model은 없다
+    ai = {"type": "ai", "service": "Claude", "model": None, "did": "질문 작성"}  # AI 작성자: JSON의 null은 파이썬에서 None
+    data = {"question": "오늘 복습 목록에는 어떤 기록의 몇 일 차가 나와야 할까요?", "written_by": [human, ai]}  # 질문 하나 = 질문 글 + 작성자 목록
+    question = CaseQuestion.model_validate(data)  # 질문 전체를 한 번에 검사한다 (안쪽 작성자들도 같이 검사됨)
+    assert question.question == data["question"]  # 질문 글이 그대로 들어갔다
+    assert isinstance(question.written_by[0], HumanWriter)  # 첫 번째 작성자는 type이 human이라 HumanWriter가 됐다
+    assert isinstance(question.written_by[1], AiWriter)  # 두 번째 작성자는 type이 ai라 AiWriter가 됐다
