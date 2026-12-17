@@ -1,4 +1,6 @@
-from prometheus_mind.models import AiWriter, CaseAnswer, CaseProblem, CaseQuestion, CaseRecord, HumanWriter, CaseSource, CaseHelp # 시험할 모델들
+from prometheus_mind.models import AiWriter, Case, CaseAnswer, CaseProblem, CaseQuestion, CaseRecord, HumanWriter, CaseSource, CaseHelp # 시험할 모델들
+from pathlib import Path  # 실행 위치와 무관하게 사례 파일을 찾는다
+import json  # 사례 파일(JSON)을 딕셔너리로 읽는다
 from pydantic import ValidationError
 from datetime import date
 import pytest
@@ -128,3 +130,30 @@ def test_case_help_rejects_unknown_kind():
         CaseHelp.model_validate(data)
 
 
+# 실제 공개 사례 파일을 딕셔너리로 읽어 돌려준다 (테스트마다 새로 읽어서 서로 영향을 주지 않는다)
+def load_case_data():
+    path = Path(__file__).parents[1] / "cases" / "review-today.json"  # tests 폴더의 한 단계 위 = 저장소 맨 위
+    return json.loads(path.read_text(encoding="utf-8"))  # Windows에서 한글이 깨지지 않게 utf-8로 읽는다
+
+# 실제 사례 파일 전체를 받아들이고, 안쪽 조각들도 각자 맞는 모델로 만든다
+def test_case_accepts_real_case_file():
+    case = Case.model_validate(load_case_data())  # 사례 전체를 한 번에 검사한다 (지금까지 만든 모든 모델이 함께 검사됨)
+    assert case.id == "review-today"
+    assert case.problem.today == date(2026, 12, 10)  # 문제 속 오늘이 날짜 값으로 바뀌었다
+    assert len(case.answer) == 2  # 정답 칸 2개
+    assert len(case.helps) == 4  # 힌트 4개
+    assert isinstance(case.helps[0].source, CaseSource)  # 가장 안쪽 조각까지 모델로 바뀌었다
+
+# 사례 버전이 1보다 작으면 거부한다 (Field(ge=1))
+def test_case_rejects_version_below_one():
+    data = load_case_data()
+    data["version"] = 0  # 버전 0: 이것만 잘못됐다
+    with pytest.raises(ValidationError):  # 이 블록 안에서 ValidationError가 나야 통과
+        Case.model_validate(data)
+
+# 작성자 명단이 비어 있는 사례는 거부한다 (Field(min_length=1))
+def test_case_rejects_empty_authors():
+    data = load_case_data()
+    data["authors"] = []  # 빈 작성자 명단: 이것만 잘못됐다
+    with pytest.raises(ValidationError):
+        Case.model_validate(data)
