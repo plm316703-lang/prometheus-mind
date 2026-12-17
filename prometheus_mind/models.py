@@ -28,3 +28,7 @@ class CaseProblem(BaseModel):    # 사례의 문제 부분
     rule : str                   # 복습 규칙 설명 글
     records : list[CaseRecord] = Field(min_length=1)   # 기록 목록. 기록이 하나도 없으면 풀 문제가 없으므로 거부한다
     questions : list[CaseQuestion]                     # 질문 목록. 한 개 한 개는 CaseQuestion 모양이어야 한다
+
+class CaseAnswer(BaseModel):    # 정답 한칸 : 어떤 기록의 몇 일차를 오늘 복습해야 하는지 
+    record : str                                  # 기록 이름 (problem.records의 name과 같은 값, 예: "A")
+    days : list[int] = Field(min_length=1)        # 오늘 해야 할 복습 일차 목록. 하나도 없으면 정답 칸의 의미가 없으므로 거부한다

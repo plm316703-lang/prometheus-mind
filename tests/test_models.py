@@ -1,4 +1,4 @@
-from prometheus_mind.models import AiWriter, CaseProblem, CaseQuestion, CaseRecord, HumanWriter  # 시험할 모델들
+from prometheus_mind.models import AiWriter, CaseAnswer, CaseProblem, CaseQuestion, CaseRecord, HumanWriter  # 시험할 모델들
 from pydantic import ValidationError
 from datetime import date
 import pytest
@@ -80,3 +80,16 @@ def test_case_problem_rejects_empty_records():
     }
     with pytest.raises(ValidationError):  # 이 블록 안에서 ValidationError가 나야 통과
         CaseProblem.model_validate(data)
+
+# 올바른 정답 한 칸을 받아들인다
+def test_case_answer_accepts_valid_data():
+    data = {"record": "A", "days": [1]}  # 정답 목록 전체가 아니라 그 안의 한 칸
+    answer = CaseAnswer.model_validate(data)
+    assert answer.record == data["record"]  # 기록 이름이 그대로 들어갔다
+    assert answer.days == data["days"]  # 복습 일차 목록이 그대로 들어갔다
+
+# 복습할 일차가 하나도 없는 정답 칸은 거부한다 (Field(min_length=1))
+def test_case_answer_rejects_empty_days():
+    data = {"record": "A", "days": []}  # 빈 일차 목록: 이것만 잘못됐다
+    with pytest.raises(ValidationError):  # 이 블록 안에서 ValidationError가 나야 통과
+        CaseAnswer.model_validate(data)
