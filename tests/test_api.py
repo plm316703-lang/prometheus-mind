@@ -218,26 +218,43 @@ def test_today_reviews_is_not_async():
     assert not inspect.iscoroutinefunction(prometheus_mind.api.today_reviews)
 
 
-# 있는 사례를 요청하면 200과 그 사례 내용을 돌려준다
+# 있는 사례를 요청하면 200과 그 사례 "전체"를 돌려준다 (#44: 숨기기는 화면 M5의 일)
 def test_get_case_returns_case():
     response = client.get("/api/cases/review-today")    # 실제 사례 파일 cases/review-today.json을 요청한다
     assert response.status_code == 200      # 200 = 성공
-    assert response.json()["id"] == "review-today"      # 요청한 바로 그 사례가 왔는지 id로 확인한다
+    case_file = prometheus_mind.cases.CASES_DIR / "review-today.json"
+    expected = json.loads(case_file.read_text(encoding="utf-8"))   # 파일 내용 그대로
+    assert response.json() == expected      # id만이 아니라 정답·힌트까지 전체가 같은지 비교한다 (PR #46 리뷰 R9)
 
 # 없는 사례를 요청하면 404를 돌려준다
 def test_get_case_returns_404_for_missing_case():
     response = client.get("/api/cases/no-such-case")    # 형식은 맞지만 cases/ 폴더에 없는 이름
     assert response.status_code == 404      # 404 = 찾는 것이 없음
 
-#잘못된 id를 요청하면 422를 돌려준다
-def test_get_case_returns_422_for_bad_id():
-    response = client.get("/api/cases/Review_Today")
+# id 형식(소문자·숫자·하이픈)이 틀리면 422를 돌려준다
+# 입력마다 틀린 곳은 하나씩만 둔다 (R7: 둘이 섞이면 한쪽 검사가 망가져도 다른 쪽 때문에 통과해 버린다)
+@pytest.mark.parametrize("bad_id", [
+    "Review-today",   # 대문자만 틀림
+    "review_today",   # 밑줄만 틀림
+    "review.today",   # 마침표만 틀림
+])
+def test_get_case_returns_422_for_bad_id(bad_id):
+    response = client.get(f"/api/cases/{bad_id}")
     assert response.status_code == 422
 
-# 사례 파일이 깨졌으면 500과 정해 둔 문구만 돌려준다
-def test_get_case_returns_500_for_broken_case(tmp_path, monkeypatch):
+# 사례 파일이 깨졌거나(JSON 문법) 모델 검사에 실패하면 500과 정해 둔 문구"만" 돌려준다 (R6)
+@pytest.mark.parametrize("content", [
+    "{깨진",                                  # JSON 문법이 깨진 파일
+    '{"id": "broken", "version": 0}',         # JSON은 맞지만 사례 모델 검사에 실패하는 파일
+])
+def test_get_case_returns_500_for_broken_case(tmp_path, monkeypatch, content):
     monkeypatch.setattr(prometheus_mind.cases, "CASES_DIR", tmp_path)   # 진짜 cases/ 대신 빈 임시 폴더를 보게 한다
-    (tmp_path / "broken.json").write_text("{깨진", encoding="utf-8")     # JSON으로 읽을 수 없는 파일을 만든다
+    (tmp_path / "broken.json").write_text(content, encoding="utf-8")
     response = client.get("/api/cases/broken")
     assert response.status_code == 500      # 500 = 서버 쪽 문제
-    assert response.json()["detail"] == prometheus_mind.api.CASE_DAMAGED_DETAIL   # 내부 오류 대신 정해 둔 문구만 왔는지 확인한다
+    # 응답 JSON "전체"를 문구를 직접 적어 비교한다: 경로·오류 이름 같은 칸이 더 붙거나, 상수 문구가 바뀌면 실패한다
+    assert response.json() == {"detail": "사례 파일을 읽을 수 없습니다."}
+
+# 엔드포인트는 def다 (0013): load_case가 파일을 기다리는 함수다
+def test_get_case_is_not_async():
+    assert not inspect.iscoroutinefunction(prometheus_mind.api.get_case)
