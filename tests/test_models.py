@@ -1,4 +1,4 @@
-from prometheus_mind.models import AiWriter, CaseAnswer, CaseProblem, CaseQuestion, CaseRecord, HumanWriter  # 시험할 모델들
+from prometheus_mind.models import AiWriter, CaseAnswer, CaseProblem, CaseQuestion, CaseRecord, HumanWriter, CaseSource, CaseHelp # 시험할 모델들
 from pydantic import ValidationError
 from datetime import date
 import pytest
@@ -93,3 +93,38 @@ def test_case_answer_rejects_empty_days():
     data = {"record": "A", "days": []}  # 빈 일차 목록: 이것만 잘못됐다
     with pytest.raises(ValidationError):  # 이 블록 안에서 ValidationError가 나야 통과
         CaseAnswer.model_validate(data)
+
+# 올바른 힌트 한칸을 받아들이고, source는 CaseSource가 된다. 
+def test_case_help_accepts_valid_data():
+    ai = {"type": "ai", "service": "Claude", "model": None, "did": "질문 작성"}
+    source = {"title" : "네이버", "url": "https://www.naver.com"}
+    data = {
+        "id": "timedelta",
+        "kind": "syntax",
+        "text": "…설명…",
+        "back_to_case": "…다시 사례로 돌아가게 하는 질문…",
+        "example": "from datetime import date, timedelta\n…",
+        "written_by": [ai],
+        "source": source
+    }
+    help_ = CaseHelp.model_validate(data)
+    assert isinstance(help_.source, CaseSource)
+
+    
+# 올바르지 않은 힌트 한칸을 받아들이고, ValidationError를 발생 시킴 
+def test_case_help_rejects_unknown_kind():
+    ai = {"type": "ai", "service": "Claude", "model": None, "did": "질문 작성"}
+    source = {"title" : "네이버", "url": "https://www.naver.com"}
+    data = {
+        "id": "timedelta",
+        "kind": "joke",
+        "text": "…설명…",
+        "back_to_case": "…다시 사례로 돌아가게 하는 질문…",
+        "example": "from datetime import date, timedelta\n…",
+        "written_by": [ai],
+        "source": source
+    }
+    with pytest.raises(ValidationError):
+        CaseHelp.model_validate(data)
+
+

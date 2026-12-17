@@ -32,3 +32,16 @@ class CaseProblem(BaseModel):    # 사례의 문제 부분
 class CaseAnswer(BaseModel):    # 정답 한칸 : 어떤 기록의 몇 일차를 오늘 복습해야 하는지 
     record : str                                  # 기록 이름 (problem.records의 name과 같은 값, 예: "A")
     days : list[int] = Field(min_length=1)        # 오늘 해야 할 복습 일차 목록. 하나도 없으면 정답 칸의 의미가 없으므로 거부한다
+
+class CaseSource(BaseModel):
+    title : str
+    url : str
+
+class CaseHelp(BaseModel):
+    id : str
+    kind : Literal["criterion", "syntax"]
+    text : str
+    back_to_case : str
+    example : str | None
+    written_by : list[HumanWriter | AiWriter]
+    source : CaseSource
