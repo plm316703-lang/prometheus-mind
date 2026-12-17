@@ -45,3 +45,14 @@ class CaseHelp(BaseModel):
     example : str | None
     written_by : list[HumanWriter | AiWriter]
     source : CaseSource
+
+
+#공개 사례 파일 하나 전체 (0007, 0010)
+class Case(BaseModel):
+    id : str                                   # 사례 이름 (예: "review-today")
+    version : int = Field(ge=1)                # 사례 버전. 1부터 시작하므로 0이나 음수는 거부한다
+    title : str                                # 화면에 보여 줄 사례 제목
+    authors : list[HumanWriter | AiWriter] = Field(min_length=1)   # 사례 전체의 작성자 명단. 작성자 없는 공개 사례는 거부한다
+    problem : CaseProblem                      # 문제 "하나"
+    answer : list[CaseAnswer]                  # 정답 칸 목록. 오늘 복습할 것이 없는 사례도 있을 수 있어 빈 목록은 허용한다
+    helps : list[CaseHelp]                     # 힌트 목록
