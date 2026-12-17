@@ -1,5 +1,6 @@
 from prometheus_mind.models import AiWriter, CaseQuestion, HumanWriter, CaseRecord# 시험할 모델들
 from pydantic import ValidationError
+from datetime import date
 import pytest
 
 
@@ -37,9 +38,16 @@ def test_case_record_accepts_valid_data():
     data = { "name": "B", "studied_on": "2026-12-08", "done_days": [1] }
     record = CaseRecord.model_validate(data)
     assert record.name == data["name"]
+    assert record.studied_on == date(2026,12,8)
 
 # done_days에 None이 섞인 기록은 거부한다.
 def test_case_record_rejects_none_in_done_days():
     data = { "name": "B", "studied_on": "2026-12-08", "done_days": [1, None] }
+    with pytest.raises(ValidationError):
+        CaseRecord.model_validate(data)
+
+#studied_on에 존재할수 없는 날짜 값을 넣어 거부하는지 테스트
+def test_case_record_rejects_impossible_date():
+    data = { "name": "B", "studied_on": "2026-13-45", "done_days": [1] }
     with pytest.raises(ValidationError):
         CaseRecord.model_validate(data)

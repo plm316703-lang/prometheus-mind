@@ -1,6 +1,7 @@
 #바깥에서 들어오는 데이터를 검사하는 pydantic모델모음(0013)
 from pydantic import BaseModel
 from typing import Literal
+from datetime import date
 
 class HumanWriter(BaseModel): #사람 작성자(0010 형식: type, name, did)
     type : Literal["human"]   #human값만 허용 됨
@@ -19,5 +20,5 @@ class CaseQuestion(BaseModel):
 
 class CaseRecord(BaseModel):    #사례 문제 속 학습 기록 한 건 
     name : str
-    studied_on : str
+    studied_on : date
     done_days : list[int]
