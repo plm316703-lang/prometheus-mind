@@ -1,5 +1,5 @@
 #바깥에서 들어오는 데이터를 검사하는 pydantic모델모음(0013)
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Literal
 from datetime import date
 
@@ -22,3 +22,9 @@ class CaseRecord(BaseModel):    #사례 문제 속 학습 기록 한 건
     name : str
     studied_on : date
     done_days : list[int]
+
+class CaseProblem(BaseModel):    # 사례의 문제 부분
+    today : date                 # 문제 속 "오늘". 기록의 studied_on과 같은 날짜 형식으로 검사한다
+    rule : str                   # 복습 규칙 설명 글
+    records : list[CaseRecord] = Field(min_length=1)   # 기록 목록. 기록이 하나도 없으면 풀 문제가 없으므로 거부한다
+    questions : list[CaseQuestion]                     # 질문 목록. 한 개 한 개는 CaseQuestion 모양이어야 한다

@@ -1,4 +1,4 @@
-from prometheus_mind.models import AiWriter, CaseQuestion, HumanWriter, CaseRecord# 시험할 모델들
+from prometheus_mind.models import AiWriter, CaseProblem, CaseQuestion, CaseRecord, HumanWriter  # 시험할 모델들
 from pydantic import ValidationError
 from datetime import date
 import pytest
@@ -51,3 +51,19 @@ def test_case_record_rejects_impossible_date():
     data = { "name": "B", "studied_on": "2026-13-45", "done_days": [1] }
     with pytest.raises(ValidationError):
         CaseRecord.model_validate(data)
+
+# 올바른 문제를 받아들이고, 안쪽 조각들도 각자 맞는 모델로 만든다
+def test_case_problem_accepts_valid_data():
+    record = {"name": "B", "studied_on": "2026-12-08", "done_days": [1]}  # 기록 한 건
+    ai = {"type": "ai", "service": "Claude", "model": None, "did": "질문 작성"}  # 질문 작성자
+    question = {"question": "오늘 복습 목록에는 무엇이 나와야 할까요?", "written_by": [ai]}  # 질문 하나
+    data = {
+        "today": "2026-12-10",
+        "rule": "복습은 공부한 날로부터 1일·3일·7일 뒤에 한다.",
+        "records": [record],      # 기록 목록 (하나 이상)
+        "questions": [question],  # 질문 목록
+    }
+    problem = CaseProblem.model_validate(data)  # 문제 전체를 검사한다 (안쪽 기록·질문·작성자도 같이 검사됨)
+    assert problem.today == date(2026, 12, 10)  # today는 글자가 아니라 날짜 값으로 바뀌었다
+    assert isinstance(problem.records[0], CaseRecord)  # 기록은 CaseRecord가 됐다
+    assert isinstance(problem.questions[0], CaseQuestion)  # 질문은 CaseQuestion이 됐다
