@@ -67,3 +67,16 @@ def test_case_problem_accepts_valid_data():
     assert problem.today == date(2026, 12, 10)  # today는 글자가 아니라 날짜 값으로 바뀌었다
     assert isinstance(problem.records[0], CaseRecord)  # 기록은 CaseRecord가 됐다
     assert isinstance(problem.questions[0], CaseQuestion)  # 질문은 CaseQuestion이 됐다
+
+# 기록이 하나도 없는 문제는 풀 것이 없으므로 거부한다 (Field(min_length=1))
+def test_case_problem_rejects_empty_records():
+    ai = {"type": "ai", "service": "Claude", "model": None, "did": "질문 작성"}
+    question = {"question": "오늘 복습 목록에는 무엇이 나와야 할까요?", "written_by": [ai]}
+    data = {
+        "today": "2026-12-10",
+        "rule": "복습은 공부한 날로부터 1일·3일·7일 뒤에 한다.",
+        "records": [],            # 빈 기록 목록: 이것만 잘못됐다
+        "questions": [question],
+    }
+    with pytest.raises(ValidationError):  # 이 블록 안에서 ValidationError가 나야 통과
+        CaseProblem.model_validate(data)
