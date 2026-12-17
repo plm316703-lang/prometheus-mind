@@ -1,4 +1,4 @@
-from prometheus_mind.models import AiWriter, CaseQuestion, HumanWriter  # 시험할 모델들
+from prometheus_mind.models import AiWriter, CaseQuestion, HumanWriter, CaseRecord# 시험할 모델들
 from pydantic import ValidationError
 import pytest
 
@@ -31,3 +31,15 @@ def test_case_question_accepts_mixed_writers():
     assert question.question == data["question"]  # 질문 글이 그대로 들어갔다
     assert isinstance(question.written_by[0], HumanWriter)  # 첫 번째 작성자는 type이 human이라 HumanWriter가 됐다
     assert isinstance(question.written_by[1], AiWriter)  # 두 번째 작성자는 type이 ai라 AiWriter가 됐다
+
+# 올바른 기록 한 건을 넣으면, 모델이 거부하지 않고 받아들인다.
+def test_case_record_accepts_valid_data():
+    data = { "name": "B", "studied_on": "2026-12-08", "done_days": [1] }
+    record = CaseRecord.model_validate(data)
+    assert record.name == data["name"]
+
+# done_days에 None이 섞인 기록은 거부한다.
+def test_case_record_rejects_none_in_done_days():
+    data = { "name": "B", "studied_on": "2026-12-08", "done_days": [1, None] }
+    with pytest.raises(ValidationError):
+        CaseRecord.model_validate(data)

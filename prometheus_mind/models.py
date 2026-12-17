@@ -16,3 +16,8 @@ class AiWriter(BaseModel): #AI 작성자
 class CaseQuestion(BaseModel):
     question : str                              #질문글
     written_by : list[HumanWriter | AiWriter]   # 작성자 목록, 사람또는 AI인지 구분
+
+class CaseRecord(BaseModel):    #사례 문제 속 학습 기록 한 건 
+    name : str
+    studied_on : str
+    done_days : list[int]
