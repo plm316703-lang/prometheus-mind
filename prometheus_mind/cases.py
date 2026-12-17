@@ -18,7 +18,11 @@ def load_case(case_id):
         raise CaseNotFoundError(case_id)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))     #읽기
-    except(UnicodeDecodeError, json.JSONDecodeError) as e:
+    except FileNotFoundError as e:      # exists() 확인 직후 파일이 지워진 경우: 결과적으로 없는 사례라서 404 쪽 (PR #46 리뷰 R1)
+        raise CaseNotFoundError(case_id) from e
+    except OSError as e:                # 권한 없음, 같은 이름의 폴더 등 파일을 열 수 없는 경우 (R1)
+        raise CaseFileError(case_id) from e
+    except(UnicodeDecodeError, json.JSONDecodeError, RecursionError) as e:   # 글자·JSON이 깨졌거나 너무 깊게 중첩된 경우
         raise CaseFileError(case_id) from e
     try:
         Case.model_validate(data)                               #검사
