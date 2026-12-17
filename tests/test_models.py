@@ -157,3 +157,34 @@ def test_case_rejects_empty_authors():
     data["authors"] = []  # 빈 작성자 명단: 이것만 잘못됐다
     with pytest.raises(ValidationError):
         Case.model_validate(data)
+
+# help_writer 과 authors를 대조하여 확인
+def test_case_rejects_help_writer_not_in_authors():
+    data = load_case_data()
+    stranger = {"type": "human", "name": "stranger", "did": "힌트 작성"} 
+    data["helps"][0]["written_by"].append(stranger)
+    with pytest.raises(ValidationError):
+        Case.model_validate(data)
+# 질문 작성자도 전체 명단과 대조한다: 명단에 없는 사람이 쓴 질문은 거부한다
+def test_case_rejects_question_writer_not_in_authors():
+    data = load_case_data()
+    stranger = {"type": "human", "name": "stranger", "did": "질문 작성"}  # 명단(authors)에 없는 사람
+    data["problem"]["questions"][0]["written_by"].append(stranger)  # 첫 번째 질문의 작성자 목록에만 넣는다
+    with pytest.raises(ValidationError):
+        Case.model_validate(data)
+
+# AI는 서비스명으로 대조한다: 명단에 없는 서비스(Codex)가 쓴 힌트는 거부한다
+def test_case_rejects_ai_service_not_in_authors():
+    data = load_case_data()
+    codex = {"type": "ai", "service": "Codex", "model": None, "did": "힌트 작성"}  # 명단의 AI는 Claude뿐이다
+    data["helps"][0]["written_by"].append(codex)
+    with pytest.raises(ValidationError):
+        Case.model_validate(data)
+
+# 명단에 있는 작성자라면 did·model이 명단과 달라도 받아들인다 (0010: 사람은 이름만, AI는 서비스명만 대조)
+def test_case_accepts_writer_with_different_did_and_model():
+    data = load_case_data()
+    claude = {"type": "ai", "service": "Claude", "model": "claude-opus-5-5", "did": "힌트 예시 추가"}  # 서비스명은 명단과 같다
+    data["helps"][0]["written_by"].append(claude)
+    case = Case.model_validate(data)
+    assert len(case.helps[0].written_by) == 3  # 원래 2명 + 추가한 1명

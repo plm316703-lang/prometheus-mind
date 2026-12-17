@@ -1,7 +1,9 @@
 #바깥에서 들어오는 데이터를 검사하는 pydantic모델모음(0013)
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Literal
 from datetime import date
+
+
 
 class HumanWriter(BaseModel): #사람 작성자(0010 형식: type, name, did)
     type : Literal["human"]   #human값만 허용 됨
@@ -56,3 +58,30 @@ class Case(BaseModel):
     problem : CaseProblem                      # 문제 "하나"
     answer : list[CaseAnswer]                  # 정답 칸 목록. 오늘 복습할 것이 없는 사례도 있을 수 있어 빈 목록은 허용한다
     helps : list[CaseHelp]                     # 힌트 목록
+
+    @model_validator(mode="after")      # 칸 검사가 모두 끝난 뒤, 칸끼리 대조하는 검사 (0010)
+    def check_writers_in_authors(self):  # 질문·힌트의 작성자는 모두 전체 명단(authors)에 있어야 한다
+        # [3·4번] 명단 정리: 사람은 이름만, AI는 서비스명만 대조하므로 그 값만 모은다 (did·model은 위치마다 달라도 된다)
+        human_names = []    #명단에 있는 사람 목록
+        ai_services = []    #명단에 있는 AI서비스명
+        for writer in self.authors:
+            if isinstance(writer, HumanWriter):
+                human_names.append(writer.name)
+            elif isinstance(writer, AiWriter):
+                ai_services.append(writer.service)
+
+        # [5번] 대조할 작성자 모으기: 질문마다, 힌트마다 그 작성자 목록을 (어디의 작성자인지 설명과 함께) 모은다
+        places = []   # (위치 설명, 작성자 목록) 쌍의 목록
+        for number, question in enumerate(self.problem.questions):   # enumerate: 몇 번째 질문인지 번호도 함께 꺼낸다
+            places.append((f"질문 {number}", question.written_by))
+        for help_ in self.helps:
+            places.append((f"힌트 '{help_.id}'", help_.written_by))
+
+        # [6·7번] 한 명씩 명단과 대조: 없으면 ValueError (Pydantic이 ValidationError로 바꿔 알린다)
+        for place, writers in places:
+            for writer in writers:
+                if isinstance(writer, HumanWriter) and writer.name not in human_names:
+                    raise ValueError(f"{place}의 작성자 '{writer.name}'이(가) 전체 명단(authors)에 없다")
+                if isinstance(writer, AiWriter) and writer.service not in ai_services:
+                    raise ValueError(f"{place}의 AI 작성자 '{writer.service}'이(가) 전체 명단(authors)에 없다")
+        return self
