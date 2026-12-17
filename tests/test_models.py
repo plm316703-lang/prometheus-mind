@@ -188,3 +188,40 @@ def test_case_accepts_writer_with_different_did_and_model():
     data["helps"][0]["written_by"].append(claude)
     case = Case.model_validate(data)
     assert len(case.helps[0].written_by) == 3  # 원래 2명 + 추가한 1명
+
+
+# 정수 칸은 "1"·True처럼 정수로 바꿀 수 있는 값도 거부한다 (PR #46 리뷰 R2)
+# 검사는 바꿔서 통과시키는데 load_case는 원본을 돌려주므로, 바꿔 주면 "1"이 그대로 API로 나간다
+@pytest.mark.parametrize("bad_version", ["1", True, 1.0])   # 문자열, 불리언, 실수: 하나씩 따로 시험한다
+def test_case_rejects_non_int_version(bad_version):
+    data = load_case_data()
+    data["version"] = bad_version   # version 한 곳만 바꾼다
+    with pytest.raises(ValidationError):
+        Case.model_validate(data)
+
+@pytest.mark.parametrize("bad_day", ["1", True, 1.0])
+def test_case_rejects_non_int_answer_day(bad_day):
+    data = load_case_data()
+    data["answer"][0]["days"] = [bad_day]   # 첫 정답 칸의 일차 한 곳만 바꾼다
+    with pytest.raises(ValidationError):
+        Case.model_validate(data)
+
+@pytest.mark.parametrize("bad_day", ["1", True, 1.0])
+def test_case_rejects_non_int_done_day(bad_day):
+    data = load_case_data()
+    data["problem"]["records"][0]["done_days"] = [bad_day]   # 첫 기록의 이미 한 일차 한 곳만 바꾼다
+    with pytest.raises(ValidationError):
+        Case.model_validate(data)
+
+# 질문·힌트에는 작성자가 한 명 이상 있어야 한다 (R4). 빈 목록이면 명단 대조를 0번 하고 통과해 버린다
+def test_case_rejects_question_without_writer():
+    data = load_case_data()
+    data["problem"]["questions"][0]["written_by"] = []   # 첫 질문의 작성자만 비운다
+    with pytest.raises(ValidationError):
+        Case.model_validate(data)
+
+def test_case_rejects_help_without_writer():
+    data = load_case_data()
+    data["helps"][0]["written_by"] = []   # 첫 힌트의 작성자만 비운다
+    with pytest.raises(ValidationError):
+        Case.model_validate(data)
