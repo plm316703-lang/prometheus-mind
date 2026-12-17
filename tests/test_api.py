@@ -8,6 +8,7 @@ import pytest  # 여러 손상 파일을 반복 시험한다
 from fastapi.testclient import TestClient  # 서버를 띄우지 않고 app에 요청을 보내는 도구
 
 import prometheus_mind.api  # api 파일을 통째로 가져온다 (ENV_PATH를 바꿔치기하려고)
+import prometheus_mind.cases  # cases 파일을 통째로 가져온다 (CASES_DIR을 바꿔치기하려고)
 from prometheus_mind.api import app, load_env  # 시험할 API와 .env 읽기 함수
 from prometheus_mind.learn import new_record  # 정상 기록을 만든다
 from prometheus_mind.store import save_record  # 정상 기록을 저장한다
@@ -215,3 +216,28 @@ def test_get_reviews_today_returns_500_when_file_damaged(records_path, fixed_tod
 # 엔드포인트는 def다 (0013)
 def test_today_reviews_is_not_async():
     assert not inspect.iscoroutinefunction(prometheus_mind.api.today_reviews)
+
+
+# 있는 사례를 요청하면 200과 그 사례 내용을 돌려준다
+def test_get_case_returns_case():
+    response = client.get("/api/cases/review-today")    # 실제 사례 파일 cases/review-today.json을 요청한다
+    assert response.status_code == 200      # 200 = 성공
+    assert response.json()["id"] == "review-today"      # 요청한 바로 그 사례가 왔는지 id로 확인한다
+
+# 없는 사례를 요청하면 404를 돌려준다
+def test_get_case_returns_404_for_missing_case():
+    response = client.get("/api/cases/no-such-case")    # 형식은 맞지만 cases/ 폴더에 없는 이름
+    assert response.status_code == 404      # 404 = 찾는 것이 없음
+
+#잘못된 id를 요청하면 422를 돌려준다
+def test_get_case_returns_422_for_bad_id():
+    response = client.get("/api/cases/Review_Today")
+    assert response.status_code == 422
+
+# 사례 파일이 깨졌으면 500과 정해 둔 문구만 돌려준다
+def test_get_case_returns_500_for_broken_case(tmp_path, monkeypatch):
+    monkeypatch.setattr(prometheus_mind.cases, "CASES_DIR", tmp_path)   # 진짜 cases/ 대신 빈 임시 폴더를 보게 한다
+    (tmp_path / "broken.json").write_text("{깨진", encoding="utf-8")     # JSON으로 읽을 수 없는 파일을 만든다
+    response = client.get("/api/cases/broken")
+    assert response.status_code == 500      # 500 = 서버 쪽 문제
+    assert response.json()["detail"] == prometheus_mind.api.CASE_DAMAGED_DETAIL   # 내부 오류 대신 정해 둔 문구만 왔는지 확인한다
