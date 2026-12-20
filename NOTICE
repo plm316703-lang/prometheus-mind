@@ -10,3 +10,6 @@ unless otherwise noted: https://creativecommons.org/licenses/by/4.0/
 
 The name "PROMETHEUS" and any project logos are not licensed under the
 Apache License, Version 2.0 (see Section 6 of the License).
+
+React Flow (@xyflow/react) and its dependencies are distributed with their
+license notices in web/public/diagram-licenses.txt (served at /diagram-licenses.txt).
