@@ -99,12 +99,12 @@ def test_local(monkeypatch, role, caplog):
         calls.append((endpoint, json))
         assert not self.follow_redirects and not self.trust_env
         payload = ({"model_info": {"size": 8}} if endpoint.endswith("/show") else
-                   {"message": {"content": "답"}, "done": True, "model": ollama.MODEL})
+                   {"message": {"content": "‘입력’은 무엇인가요?"}, "done": True, "model": ollama.MODEL})
         return ollama.httpx2.Response(200, json=payload, request=ollama.httpx2.Request("POST", endpoint))
 
     monkeypatch.setattr(ollama.httpx2.AsyncClient, "post", post)
-    assert ask(role=role).json() == dict(source="ollama", text="답", model="qwen3:8b")
-    assert [c[0] for c in calls] == ["http://127.0.0.1:11434/api/" + x for x in ("show", "chat")]
+    assert ask(role=role).json() == dict(source="ollama", text="‘입력’은 무엇인가요?", model="qwen3:8b")
+    assert [c[0] for c in calls] == ["http://127.0.0.1:21567/api/" + x for x in ("show", "chat")]
     assert calls[0][1] == {"model": "qwen3:8b"}
     payload = calls[1][1]
     assert payload["messages"] == [{"role": "system", "content": ollama.ROLES[role]},
@@ -134,3 +134,13 @@ def test_timeout_and_remote(monkeypatch):
 
     monkeypatch.setattr(ollama, "_post", remote)
     assert ask(role="student").json() == dict(source="hint", model=None, text="왜?")
+
+
+@pytest.mark.parametrize("bad", [
+    "일본어です?", "print(name)?", "정답은 민인가요?", "질문 없음", "왜? 어떻게?",
+    "‘없는 말’은 무엇인가요?", "다른 설명인가요?",
+])
+def test_student_filter(bad):
+    body = practice.TutorRequest(**(question | {"role": "student"}))
+    assert not ollama.suitable(bad, body)
+    assert ollama.suitable("‘입력’은 무엇인가요?", body)
