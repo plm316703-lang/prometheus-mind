@@ -20,10 +20,14 @@ question = dict(role="tutor", lesson_id="variables", independent=False, input="�
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
-    monkeypatch.setattr(practice, "UNITS", tmp_path)
-    (tmp_path / "variables.json").write_text(json.dumps(unit))
     monkeypatch.setenv("PROMETHEUS_DATA_DIR", str(tmp_path / "normal"))
     monkeypatch.setattr(ollama.httpx2.AsyncClient, "post", forbidden)
+
+
+@pytest.fixture
+def fake_unit(tmp_path, monkeypatch):
+    monkeypatch.setattr(practice, "UNITS", tmp_path)
+    (tmp_path / "variables.json").write_text(json.dumps(unit))
 
 
 async def forbidden(*args, **kwargs):
@@ -39,7 +43,7 @@ def attempt():
                 independent_result="pass", open_questions=["다음은?"])
 
 
-def test_lesson(tmp_path):
+def test_lesson(fake_unit, tmp_path):
     path = "/api/lessons/variables"
     assert client.get(path).json() == unit
     assert client.get("/api/lessons/unknown").status_code == 404
@@ -48,7 +52,7 @@ def test_lesson(tmp_path):
         assert client.get(path).status_code == 500
 
 
-def test_save(tmp_path, monkeypatch):
+def test_save(fake_unit, tmp_path, monkeypatch):
     body = attempt()
     with ThreadPoolExecutor(4) as pool:
         results = list(pool.map(lambda _: client.post(url, json=body).json(), range(8)))
@@ -65,7 +69,7 @@ def test_save(tmp_path, monkeypatch):
     assert {k: row[k] for k in body} == body
 
 
-def test_corrupt_and_replace_failure(tmp_path, monkeypatch):
+def test_corrupt_and_replace_failure(fake_unit, tmp_path, monkeypatch):
     assert client.post(url, json=attempt()).is_success
     path = tmp_path / "normal/attempts.json"
     original = path.read_bytes()
@@ -92,7 +96,7 @@ def test_blocked():
 
 
 @pytest.mark.parametrize("role", ["student", "tutor"])
-def test_local(monkeypatch, role, caplog):
+def test_local(fake_unit, monkeypatch, role, caplog):
     calls = []
 
     async def post(self, endpoint, json):
@@ -113,7 +117,7 @@ def test_local(monkeypatch, role, caplog):
     assert question["input"] not in caplog.text
 
 
-def test_timeout_and_remote(monkeypatch):
+def test_timeout_and_remote(fake_unit, monkeypatch):
     cancelled = []
 
     async def slow(*args, **kwargs):
@@ -144,3 +148,43 @@ def test_student_filter(bad):
     body = practice.TutorRequest(**(question | {"role": "student"}))
     assert not ollama.suitable(bad, body)
     assert ollama.suitable("‘입력’은 무엇인가요?", body)
+
+
+def test_repository_lesson_and_attempt():
+    # 실제 배포할 파일을 읽는다. 저장 위치만 임시 폴더로 격리한다.
+    response = client.get("/api/lessons/variables")
+    assert response.status_code == 200
+    lesson = response.json()
+    assert lesson["id"] == "variables"
+    body = attempt() | {"lesson_version": lesson["version"], "first_code": "print("}
+    saved = client.post(url, json=body)
+    assert saved.status_code == 200
+    row = saved.json()
+    assert row["first_code"] == "print(" and row["code"] == "print(1)"
+    assert client.post(url, json=body).json() == row
+    assert client.post(url, json=body | {"first_code": ""}).status_code == 409
+    assert client.get(url).json() == [row]
+
+
+def test_legacy_attempt_omits_first_code(fake_unit, tmp_path):
+    body = attempt()
+    row = client.post(url, json=body).json()
+    assert "first_code" not in row
+    assert client.post(url, json=body).json() == row
+    assert client.post(url, json=body | {"first_code": ""}).status_code == 409
+    assert client.post(url, json=attempt() | {"first_code": None}).status_code == 422
+    assert client.post(url, json=attempt() | {"first_code": ""}).json()["first_code"] == ""
+    assert client.get(url).json()[0] == row
+    assert json.loads((tmp_path / "normal/attempts.json").read_bytes())[0] == row
+
+
+def test_missing_required_unit(fake_unit, tmp_path):
+    (tmp_path / "variables.json").unlink()
+    for response in [client.get("/api/lessons/variables"), ask()]:
+        assert response.status_code == 500
+        assert response.json() == {"detail": "단원 파일을 확인해 주세요."}
+    response = client.post(url, json=attempt())
+    assert response.status_code == 500
+    assert response.json() == {"detail": "단원 또는 학습 시도 파일을 확인해 주세요."}
+    assert client.post(url, json=attempt() | {"lesson_id": "unknown"}).status_code == 404
+    assert client.get(url).json() == []

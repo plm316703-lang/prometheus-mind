@@ -12,7 +12,7 @@ router = APIRouter(prefix="/api")
 def lesson(id: practice.LessonId) -> Lesson:
     try:
         return practice.load_lesson(id)
-    except FileNotFoundError:
+    except practice.UnknownLesson:
         raise HTTPException(404, "단원을 찾을 수 없습니다.")
     except (OSError, ValueError):
         raise HTTPException(500, "단원 파일을 확인해 주세요.")
@@ -50,7 +50,7 @@ def save(body: AttemptRequest) -> Attempt:
         return practice.save_attempt(body)
     except practice.Conflict as exc:
         raise HTTPException(409, str(exc))
-    except FileNotFoundError:
+    except practice.UnknownLesson:
         raise HTTPException(404, "단원을 찾을 수 없습니다.")
     except (ValueError, OSError):
         raise HTTPException(500, "단원 또는 학습 시도 파일을 확인해 주세요.")

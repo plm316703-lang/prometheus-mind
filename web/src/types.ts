@@ -151,7 +151,8 @@ export interface AttemptRequest {
   id: string;
   lesson_id: string;
   lesson_version: number;
-  code: string;
+  first_code?: string; // 실패를 포함한 최초 실습 실행 코드
+  code: string; // 최종 실습 코드
   failures: string[];
   output: string;
   explanation_before: string;

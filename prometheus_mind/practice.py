@@ -41,9 +41,13 @@ class Lesson(Strict):
     independent_expected_output: Text
 
 
+class UnknownLesson(Exception):
+    """등록되지 않은 단원이다. 필수 파일 누락과 구분한다."""
+
+
 def load_lesson(lesson_id: str) -> Lesson:
     if lesson_id != "variables":
-        raise FileNotFoundError
+        raise UnknownLesson
     lesson = Lesson.model_validate_json((UNITS / "variables.json").read_bytes())
     if lesson.id != lesson_id:
         raise ValueError
@@ -73,6 +77,7 @@ class AttemptRequest(Strict):
     id: str
     lesson_id: LessonId
     lesson_version: PositiveInt
+    first_code: str | None = Field(default=None, exclude_if=lambda value: value is None)
     code: str
     failures: list[str]
     output: str
@@ -84,6 +89,14 @@ class AttemptRequest(Strict):
     independent_output: str
     independent_result: Literal["pass", "fail", "untried"]
     open_questions: list[str]
+
+    @field_validator("first_code")
+    @classmethod
+    def check_first_code(cls, value: str | None) -> str:
+        # 생략하면 기본값을 쓰지만 명시적인 null은 문자열 계약에 맞지 않는다.
+        if value is None:
+            raise ValueError("최초 실행 코드가 없으면 이 항목을 생략하세요.")
+        return value
 
     @field_validator("id")
     @classmethod

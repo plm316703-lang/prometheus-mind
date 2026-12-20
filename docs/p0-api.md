@@ -1,7 +1,7 @@
 # 변수와 출력 시연 계약
 
 공개 단원은 content/python/units/variables.json 한 파일이며 id는 variables다.
-모든 필드는 필수이며 추가 키는 거부한다. version은 1 이상 정수다.
+first_code 외 모든 필드는 필수이며 추가 키는 거부한다. version은 1 이상 정수다.
 web/src/types.ts에서 다음 타입을, web/src/api.ts에서 다음 함수를 각각 이름으로 가져온다.
 
 ```ts
@@ -36,7 +36,8 @@ export interface AttemptRequest {
   id: string;
   lesson_id: string;
   lesson_version: number;
-  code: string;
+  first_code?: string; // 실패를 포함한 최초 실습 실행 코드
+  code: string; // 최종 실습 코드
   failures: string[];
   output: string;
   explanation_before: string;
@@ -64,6 +65,9 @@ input은 사용자가 전송을 선택한 현재 문자열만 최대 4000자. �
 취소 버튼은 AbortController로 연결한다. 독립 수행 전 기존 요청도 취소한다.
 도움 내역과 응답은 사용자가 저장할 때만 포함한다. 빈 문자열과 빈 목록으로 미수행을 표현한다.
 id는 저장 직전 crypto.randomUUID()로 발급하고 동일 본문 재시도에 재사용한다.
+최초 실습 실행이 없으면 first_code를 생략한다. 이전 기록에도 이 필드는 추가하지 않는다.
+실패한 첫 실행도 그대로 보존하며 같은 ID로 first_code를 바꿀 수 없다.
+미등록 단원은 404, 등록된 variables 파일이 누락되거나 손상되면 500이다.
 같은 ID와 다른 본문 또는 새 저장의 단원 버전 불일치는 409다.
 
 web/src/runner.ts는 run(code,{timeoutMs,maxOutput}), stop(), onStatus(listener)를 이름으로 내보낸다.
