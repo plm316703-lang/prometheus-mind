@@ -39,3 +39,7 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# --- 7. run.sh가 쓰는 기록 폴더 (개인 기록 my_data/와 따로 둔다) ---
+local_data/
+demo_data/
