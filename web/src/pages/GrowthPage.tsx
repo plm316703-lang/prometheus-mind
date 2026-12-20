@@ -5,7 +5,7 @@ import { useApi } from "../api";
 import { Loaded } from "../components/Loaded";
 import { RecordList } from "../components/RecordList";
 import type { Attempt } from "../types";
-import { AttemptList, CodeChange, newestFirst } from "./AttemptViews";
+import { AttemptList, CodeChange, lessonTitle, newestFirst } from "./AttemptViews";
 import "./pages.css";
 
 export function GrowthPage() {
@@ -34,7 +34,7 @@ export function GrowthPage() {
           <Link to="/learn/variables">변수와 출력 → 가르치기 단계에서 그려 보기</Link>
           {maps.map((a,i) => (
             <details key={a.id} open={i === 0}>
-              <summary>{new Date(a.created_at).toLocaleString("ko-KR")} · 변수와 출력</summary>
+              <summary>{new Date(a.created_at).toLocaleString("ko-KR")} · {lessonTitle(a.lesson_id)}</summary>
               <h3>처음 그림과 설명</h3>
               {a.diagram_before && <ConceptMap graph={a.diagram_before} />}
               <p>{a.explanation_before}</p>

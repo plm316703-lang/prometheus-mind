@@ -9,7 +9,7 @@ import { useApi } from "../api";
 import { ReviewList } from "../components/ReviewList";
 import { FIRST_OPEN_UNIT } from "../content/course";
 import { dateOnly } from "../schedule";
-import { RESULT_LABELS, newestFirst } from "../pages/AttemptViews";
+import { RESULT_LABELS, attemptOpenQuestions, newestFirst } from "../pages/AttemptViews";
 import type { Attempt, LearningRecord } from "../types";
 import { Constellation } from "./Constellation";
 import { Hero } from "./Hero";
@@ -44,10 +44,13 @@ function ReturningHome({ records, attempts, saved }: { records: LearningRecord[]
   const navigate = useNavigate();
   // 최근 기록: 만든 시각이 늦은 순서
   const recent = [...records].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, RECENT_COUNT);
-  // 미해결 질문: 모든 기록의 open_questions를 주제와 함께 모은다 (옛 기록에 칸이 없으면 건너뛴다)
-  const openQuestions = records.flatMap((record) =>
-    (record.open_questions ?? []).filter((q) => q.trim() !== "").map((question) => ({ question, topic: record.topic })),
-  );
+  // 미해결 질문: 단원 시도(최근 것부터)와 기록의 open_questions를 주제와 함께 모은다 (옛 기록에 칸이 없으면 건너뛴다)
+  const openQuestions = [
+    ...attemptOpenQuestions(attempts),
+    ...records.flatMap((record) =>
+      (record.open_questions ?? []).filter((q) => q.trim() !== "").map((question) => ({ question, topic: record.topic })),
+    ),
+  ];
 
   return (
     <div className="home">

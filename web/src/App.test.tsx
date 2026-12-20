@@ -4,7 +4,7 @@ import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { App } from "./App";
 import { Constellation } from "./home/Constellation";
 import { makeRecord, mockApi, renderAt, stubReducedMotion } from "./test/helpers";
-import type { Case } from "./types";
+import type { Attempt, Case } from "./types";
 
 // 테스트용 최소 사례. 정답과 힌트 본문은 화면에 나오면 안 되는 글자로 채운다
 const sampleCase: Case = {
@@ -44,6 +44,29 @@ const records = [
   makeRecord({ id: "c", topic: "변수 정리", created_at: "2026-12-10T10:00:00+09:00" }),
 ];
 
+// 테스트용 단원 시도 한 건 (마무리에서 질문 하나를 남겼다)
+const attempt: Attempt = {
+  id: "t1",
+  lesson_id: "variables",
+  lesson_version: 1,
+  code: 'print("hi")',
+  failures: ["SyntaxError"],
+  output: "hi\n",
+  explanation_before: "",
+  explanation_after: "",
+  helps: ["hint:1"],
+  ai_sources: [
+    { source: "hint", text: "튜터 힌트", model: null },
+    { source: "hint", text: "학생 질문", model: null },
+  ],
+  independent_code: "",
+  independent_output: "",
+  independent_result: "pass",
+  open_questions: ["문자열과 숫자를 더하면?", "  "],
+  schema_version: 1,
+  created_at: "2026-12-20T12:00:00Z",
+};
+
 afterEach(() => {
   cleanup(); // 그린 화면 지우기
   vi.unstubAllGlobals(); // fetch·matchMedia 원래대로
@@ -74,6 +97,16 @@ describe("홈 화면", () => {
     // 별은 기록에 실제로 있는 주제 수만큼 (같은 주제는 하나로)
     expect(screen.getAllByTestId("star")).toHaveLength(2);
     expect(screen.queryByRole("heading", { name: "PROMETHEUS" })).toBeNull();
+  });
+
+  it("단원 시도에서 남긴 미해결 질문도 단원 이름과 함께 보여 준다 (빈 줄은 빼고)", async () => {
+    mockApi({ "/api/records": [200, records], "/api/attempts": [200, [attempt]], "/api/reviews/today": [200, []] });
+    renderAt("/", <App />);
+    const section = (await screen.findByRole("heading", { name: "미해결 질문" })).closest("section")!;
+    expect(await within(section).findByText("문자열과 숫자를 더하면?")).toBeTruthy();
+    expect(within(section).getByText("· 변수와 출력")).toBeTruthy();
+    expect(within(section).getByText("=는 왜 같다가 아닐까?")).toBeTruthy(); // 기존 기록의 질문도 그대로
+    expect(within(section).getAllByRole("listitem")).toHaveLength(2);
   });
 
   it("오늘의 복습에서 복습하기를 누르면 /review/:id/:day 화면으로 간다", async () => {
@@ -127,6 +160,16 @@ describe("주소별 화면", () => {
     expect(await screen.findByText("기록 목록")).toBeTruthy();
     expect(screen.getByText("코드 변화")).toBeTruthy();
     expect(screen.getByText("개념 지도")).toBeTruthy();
+  });
+
+  it("/growth의 단원 시도는 단원 이름·AI 답·실습 실패·남긴 질문을 보여 준다", async () => {
+    mockApi({ "/api/records": [200, records], "/api/attempts": [200, [attempt]] });
+    renderAt("/growth", <App />);
+    const list = await screen.findByRole("list", { name: "단원 시도 목록" });
+    expect(within(list).getByText("변수와 출력")).toBeTruthy();
+    expect(within(list).queryByText("variables")).toBeNull();
+    expect(list.textContent).toContain("AI 답 2개 · 실습 실패 1번");
+    expect(within(list).getByText("질문: 문자열과 숫자를 더하면?")).toBeTruthy();
   });
 
   it("/review/:id/:day를 직접 열면 기록 목록에서 그 기록을 찾아 복습 화면을 연다", async () => {
