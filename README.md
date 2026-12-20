@@ -35,9 +35,25 @@ uv sync
 uv run pytest
 ```
 
+## Run with one command
+
+On a Mac or Linux computer with [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 22, run this from the repository folder:
+
+```bash
+./run.sh          # your own records (saved in local_data/)
+./run.sh --demo         # fake demo records (demo_data/, kept between runs)
+./run.sh --demo-reset   # reset demo_data/ to demo/records.json, then run
+```
+
+The first run installs dependencies. When **✅ 준비 완료** (ready) appears, open **http://localhost:5173**, and press **Ctrl+C** to stop both servers. If port 8000 or 5173 is already in use, the script stops without changing anything; it only ever stops servers it started itself. Both data folders are git-ignored. Set `PROMETHEUS_DATA_DIR` to use another folder.
+
+## Open in Codespaces
+
+On the repository page, click **Code** → **Codespaces** → **Create codespace on main**, then run `./run.sh` in the terminal. If the screen does not open by itself, open port 5173 from the **Ports** tab.
+
 ## Run the web screen
 
-The first screen (today's reviews, records and the first case) needs two terminals and [Node.js](https://nodejs.org/) 20.19+ or 22.12+.
+To start the servers by hand instead of `./run.sh`, use two terminals and [Node.js](https://nodejs.org/) 20.19+ or 22.12+.
 
 ```bash
 # Terminal 1: local API (127.0.0.1:8000)
