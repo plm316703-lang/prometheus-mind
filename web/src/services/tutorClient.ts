@@ -31,6 +31,7 @@ export interface ChatMessage {
   source: MessageSource;
   text: string;
   model: string | null;
+  note?: string; // 화면 안내 (예: "15초 안에 답이 없어 사전 작성 힌트로 바꿨습니다"). 메시지 본문과 따로 보여 준다
 }
 
 // 배지 글자. 화면과 테스트가 같은 글자를 쓰도록 한곳에 둔다
