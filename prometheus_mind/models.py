@@ -1,5 +1,6 @@
 #바깥에서 들어오는 데이터를 검사하는 pydantic모델모음(0013)
-from pydantic import BaseModel, Field, StrictInt, model_validator  # StrictInt: "1"·True·1.0 같은 값을 정수로 바꿔 주지 않고 거부하는 정수
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator  # StrictInt: "1"·True·1.0 같은 값을 정수로 바꿔 주지 않고 거부하는 정수
+# ConfigDict: 모델 설정(예: 모르는 칸 거부, /docs 예시)을 적는 도구
 from typing import Literal
 from datetime import date
 
@@ -85,3 +86,115 @@ class Case(BaseModel):
                 if isinstance(writer, AiWriter) and writer.service not in ai_services:
                     raise ValueError(f"{place}의 AI 작성자 '{writer.service}'이(가) 전체 명단(authors)에 없다")
         return self
+
+
+# ---------------------------------------------------------------
+# POST /api/records 요청·응답 모델 (0017 발표 준비, AI 작성)
+# 요청 모델은 "화면이 보낼 수 있는 칸"만 정의한다. id·created_at·revision은 서버가 만들므로 칸이 없다.
+# extra="forbid": 정의하지 않은 칸(예: id, revision)이 오면 무시하지 않고 422로 거부한다.
+# 학습 규칙(결과 값, 작성자, 도움 ID 검사)은 learn.py 함수가 그대로 맡는다. 여기서는 모양만 검사한다.
+# ---------------------------------------------------------------
+CASE_ID_PATTERN = r"^[a-z0-9-]+$"  # 사례 ID 형식. GET /api/cases와 같다. "../" 같은 경로 문자가 파일 이름에 들어가지 못하게 막는다
+
+
+class CaseRef(BaseModel):  # 기록이 푼 사례 (사례 ID와 버전)
+    model_config = ConfigDict(extra="forbid")
+    id : str = Field(pattern=CASE_ID_PATTERN, description="푼 사례의 ID (cases/ 폴더의 파일 이름, 예: review-today)")
+    version : StrictInt = Field(ge=1, description="푼 사례의 버전. 현재 사례 파일의 version과 같아야 한다")
+
+
+class QuestionIn(BaseModel):  # 질문 한 건: 질문 → 내 설명 → 받은 피드백 (학습 순환 ②③④)
+    model_config = ConfigDict(extra="forbid")
+    question : str = Field(description="받은 질문")
+    answer : str = Field(description="AI 없이 내 말로 쓴 설명")
+    feedback : str = Field(description="설명에 대해 받은 피드백")
+    written_by : list[HumanWriter | AiWriter] | None = Field(
+        default=None, min_length=1,
+        description="질문 작성자 목록 (사람 또는 AI). 모르면 생략하거나 null. 빈 목록은 거부",
+    )
+
+
+class ExerciseIn(BaseModel):  # 응용 과제 한 개 (학습 순환 ⑤)
+    model_config = ConfigDict(extra="forbid")
+    task : str = Field(description="직접 풀어 본 과제")
+    expected : str = Field(description="통과 기준 한 줄")
+    result : Literal["pass", "fail"] = Field(description="직접 시험한 결과. pass 또는 fail만 허용")
+    note : str = Field(description="풀이 메모")
+
+
+class NewRecordRequest(BaseModel):  # 첫 학습(①~⑤)을 마친 기록 한 건을 저장해 달라는 요청
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={  # /docs의 "Try it out"에 미리 채워지는 예시
+            "examples": [
+                {
+                    "topic": "오늘 복습할 기록 고르기",
+                    "source_note": "cases/review-today.json, 점프 투 파이썬 날짜 계산",
+                    "case": {"id": "review-today", "version": 1},
+                    "questions": [
+                        {
+                            "question": "오늘 복습 목록에는 어떤 기록의 몇 일 차가 나와야 할까요?",
+                            "answer": "A의 1일 차와 C의 1일 차예요. A는 1일 차 예정일(9일)이 지났는데 아직 안 했어요.",
+                            "feedback": "맞아요. 밀린 복습도 오늘 목록에 들어간다는 점을 잘 짚었어요.",
+                            "written_by": [{"type": "ai", "service": "Claude", "model": None, "did": "질문 작성"}],
+                        }
+                    ],
+                    "opened_helps": ["overdue"],
+                    "exercise": {
+                        "task": "기록 목록과 오늘 날짜를 받아 복습할 차수를 돌려주는 함수 작성",
+                        "expected": "사례 표를 넣으면 A의 [1], C의 [1]이 나온다",
+                        "result": "pass",
+                        "note": "timedelta로 예정일을 계산하고 zip으로 차수와 짝지었다",
+                    },
+                    "open_questions": ["시간대가 다른 두 컴퓨터에서 오늘 날짜가 다르면 어떻게 하지?"],
+                }
+            ]
+        },
+    )
+    topic : str = Field(min_length=1, description="공부한 주제 (①)")
+    source_note : str = Field(description="참고 자료 메모 (①)")
+    case : CaseRef | None = Field(default=None, description="푼 사례. 사례 없이 공부했으면 생략하거나 null")
+    questions : list[QuestionIn] = Field(min_length=1, description="질문·설명·피드백 목록 (②③④). 첫 학습을 마쳤으면 한 건 이상")
+    opened_helps : list[str] = Field(default=[], description="연 도움 ID를 연 순서대로 (④). case가 있어야 하고, 그 사례에 있는 ID만 허용")
+    exercise : ExerciseIn = Field(description="응용 과제 (⑤). 첫 학습 완료에는 결과(result)가 꼭 필요하다 (MVP 4.2)")
+    open_questions : list[str] = Field(default=[], description="아직 모르는 것")
+
+
+class ReviewOut(BaseModel):  # 저장된 복습 한 건 (응답용)
+    day : int = Field(description="복습 차수 (1·3·7)")
+    done_at : str = Field(description="복습한 시각 (시간대 포함 ISO 8601)")
+    result : Literal["pass", "fail", "skip"] = Field(description="복습 결과")
+
+
+class QuestionOut(BaseModel):  # 저장된 질문 한 건 (응답용)
+    question : str
+    answer : str
+    feedback : str
+    written_by : list[HumanWriter | AiWriter] | None = Field(description="질문 작성자. 모르면 null")
+
+
+class ExerciseOut(BaseModel):  # 저장된 과제 (응답용)
+    task : str
+    expected : str
+    result : Literal["pass", "fail"]
+    note : str
+
+
+class SavedCaseRef(BaseModel):  # 저장된 사례 연결 (응답용)
+    id : str
+    version : int
+
+
+class SavedRecord(BaseModel):  # 저장에 성공한 기록 한 건 (201 응답). 칸 이름과 뜻은 MVP 4.2와 같다
+    id : str = Field(description="서버가 만든 기록 ID (UUID)")
+    schema_version : int = Field(description="기록 구조 버전. 새 기록은 4")
+    revision : int = Field(description="수정 번호. 처음 저장하면 1")
+    created_at : str = Field(description="서버가 만든 시각 (시간대 포함 ISO 8601). 복습 기준일")
+    topic : str
+    source_note : str
+    case : SavedCaseRef | None
+    questions : list[QuestionOut]
+    opened_helps : list[str]
+    exercise : ExerciseOut
+    reviews : list[ReviewOut] = Field(description="복습 목록. 새 기록은 빈 목록")
+    open_questions : list[str]
