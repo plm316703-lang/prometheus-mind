@@ -1,25 +1,8 @@
-// 한 번의 단원 시도를 저장 요청 본문(POST /api/attempts)으로 만드는 함수
-// 모양은 계약(docs/p0-api.md의 AttemptRequest + 선택 칸 first_code)을 옮겨 적었다.
-// api.ts·types.ts에 생기면(PR #64) 아래 타입은 지우고 그쪽을 import한다.
-import type { TutorResponse } from "../services/tutorClient";
-
-export interface AttemptRequestBody {
-  id: string; // 저장 직전 crypto.randomUUID(). 같은 본문으로 다시 보낼 때는 같은 id를 쓴다
-  lesson_id: string;
-  lesson_version: number;
-  first_code?: string; // 연습 단계에서 "처음 실행한" 코드 (실패한 실행 포함). 한 번도 실행하지 않았으면 칸을 뺀다
-  code: string; // 연습 단계의 마지막 코드
-  failures: string[]; // 연습 단계에서 통과하지 못한 실행 요약 (순서대로)
-  output: string; // 연습 단계 마지막 실행의 출력
-  explanation_before: string; // 가르치기 단계의 처음 설명
-  explanation_after: string; // 설명 수정 단계의 고친 설명
-  helps: string[]; // 연 사전 작성 힌트 (연 순서, "hint:1"처럼 1부터 센 번호)
-  ai_sources: TutorResponse[]; // 받은 튜터·AI 학생 답 (사전 작성으로 바뀐 것은 source "hint")
-  independent_code: string;
-  independent_output: string;
-  independent_result: "pass" | "fail" | "untried";
-  open_questions: string[];
-}
+// 한 번의 단원 시도를 저장 요청 본문(POST /api/attempts, types.ts의 AttemptRequest)으로 만드는 함수
+// - id: 저장 직전 crypto.randomUUID(). 같은 본문으로 다시 보낼 때는 같은 id를 쓴다 (부르는 쪽이 정한다)
+// - first_code: 연습 단계에서 처음 실행한 코드 (실패 포함). 한 번도 실행하지 않았으면 칸 자체를 뺀다
+// - helps: 연 사전 작성 힌트 번호 ("hint:1"처럼 1부터), ai_sources: 받은 튜터·AI 학생 답 (사전 작성으로 바뀐 것은 hint)
+import type { AttemptRequest, TutorResponse } from "../types";
 
 // 화면이 모아 둔 학습 상태 (LessonPage의 상태 중 저장할 것만)
 export interface LessonProgress {
@@ -41,8 +24,8 @@ export function buildAttempt(
   id: string,
   lesson: { id: string; version: number },
   progress: LessonProgress,
-): AttemptRequestBody {
-  const body: AttemptRequestBody = {
+): AttemptRequest {
+  const body: AttemptRequest = {
     id,
     lesson_id: lesson.id,
     lesson_version: lesson.version,

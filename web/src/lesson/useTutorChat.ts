@@ -9,7 +9,8 @@
 //   오류 종류가 아니라 "이 요청을 우리가 끊었는가(signal.aborted)"로 판단해 오류를 보여 주지 않는다
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TUTOR_FALLBACK_MS, TUTOR_INPUT_MAX, messageSource } from "../services/tutorClient";
-import type { ChatMessage, TutorClient, TutorResponse } from "../services/tutorClient";
+import type { ChatMessage, TutorClient } from "../services/tutorClient";
+import type { TutorResponse } from "../types";
 
 interface Options {
   client: TutorClient | null; // null = 로컬 AI 연결 안 됨 → 바로 미리 써 둔 글을 쓴다

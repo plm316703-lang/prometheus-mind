@@ -6,15 +6,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
-import { loadLesson } from "../content/lesson";
-import type { LessonContent } from "../content/lesson";
+import { PYTHON_COURSE } from "../content/course";
 import { Flame } from "../design/Flame";
 import { useServices } from "../services";
 import { DEFAULT_RUN_OPTIONS } from "../services/codeRunner";
 import type { CodeRunner, RunResult } from "../services/codeRunner";
-import type { TutorResponse } from "../services/tutorClient";
+import type { AttemptRequest, Lesson, TutorResponse } from "../types";
 import { buildAttempt, failureSummary } from "./attempt";
-import type { AttemptRequestBody, LessonProgress } from "./attempt";
+import type { LessonProgress } from "./attempt";
 import { SourceBadge } from "./Chat";
 import { CodeWorkspace } from "./CodeWorkspace";
 import { outputMatches } from "./compare";
@@ -32,22 +31,29 @@ export const STEPS = [
 ] as const;
 type StepKey = (typeof STEPS)[number]["key"] | "done";
 
-type LoadState = { status: "loading" } | { status: "missing" } | { status: "error"; message: string } | { status: "ok"; lesson: LessonContent };
+type LoadState = { status: "loading" } | { status: "missing" } | { status: "error"; message: string } | { status: "ok"; lesson: Lesson };
 
 export function LessonPage() {
   const { unitId = "" } = useParams();
-  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const { getLesson } = useServices();
+  // 목차에서 열린 단원만 서버에 묻는다. 잠긴 단원·없는 단원은 요청하지 않고 안내만 한다
+  const isOpen = PYTHON_COURSE.some((unit) => unit.lessonId === unitId);
+  const [state, setState] = useState<LoadState>(isOpen ? { status: "loading" } : { status: "missing" });
 
   useEffect(() => {
-    let cancelled = false;
+    if (!isOpen) {
+      setState({ status: "missing" });
+      return;
+    }
+    let cancelled = false; // 응답 전에 다른 단원으로 옮기면 늦은 응답을 버린다
     setState({ status: "loading" });
-    loadLesson(unitId)
-      .then((lesson) => !cancelled && setState(lesson ? { status: "ok", lesson } : { status: "missing" }))
+    getLesson(unitId)
+      .then((lesson) => !cancelled && setState({ status: "ok", lesson }))
       .catch((error: Error) => !cancelled && setState({ status: "error", message: error.message }));
     return () => {
       cancelled = true;
     };
-  }, [unitId]);
+  }, [unitId, isOpen, getLesson]);
 
   if (state.status === "loading") return <p className="muted">불러오는 중…</p>;
   if (state.status === "error")
@@ -67,7 +73,7 @@ export function LessonPage() {
   return <Lesson key={state.lesson.id} lesson={state.lesson} />;
 }
 
-function Lesson({ lesson }: { lesson: LessonContent }) {
+function Lesson({ lesson }: { lesson: Lesson }) {
   const { runner, tutor, saveAttempt } = useServices();
   const [step, setStep] = useState<StepKey>("learn");
   const [tutorOpen, setTutorOpen] = useState(false);
@@ -282,7 +288,7 @@ function ExpectedBlock({ text }: { text: string }) {
   );
 }
 
-function LearnStep({ lesson }: { lesson: LessonContent }) {
+function LearnStep({ lesson }: { lesson: Lesson }) {
   return (
     <>
       <StepTitle index={1} title={lesson.title} />
@@ -302,7 +308,7 @@ function LearnStep({ lesson }: { lesson: LessonContent }) {
 }
 
 // 예측하기: 예시 코드의 출력을 먼저 적고, 실행해서 맞춰 본다
-function PredictStep({ lesson, runner }: { lesson: LessonContent; runner: CodeRunner | null }) {
+function PredictStep({ lesson, runner }: { lesson: Lesson; runner: CodeRunner | null }) {
   const [prediction, setPrediction] = useState("");
   const [result, setResult] = useState<RunResult | null>(null);
   const [running, setRunning] = useState(false);
@@ -454,10 +460,10 @@ function Summary({
   onOpenQuestions,
   save,
 }: {
-  lesson: LessonContent;
+  lesson: Lesson;
   progress: LessonProgress;
   onOpenQuestions: (text: string) => void;
-  save: ((body: AttemptRequestBody) => Promise<unknown>) | null;
+  save: ((body: AttemptRequest) => Promise<unknown>) | null;
 }) {
   const [status, setStatus] = useState<{ kind: "idle" | "saving" | "saved" } | { kind: "error"; message: string }>({ kind: "idle" });
   const lastSent = useRef<{ id: string; json: string } | null>(null);
@@ -510,7 +516,7 @@ function Summary({
         {!save && <span className="muted">시도 저장 기능이 아직 연결되지 않았습니다.</span>}
         {status.kind === "saved" && (
           <span className="saved-check" role="status">
-            ✓ 저장했습니다
+            ✓ 저장했습니다 · <Link to="/growth">성장에서 다시 보기</Link>
           </span>
         )}
       </div>

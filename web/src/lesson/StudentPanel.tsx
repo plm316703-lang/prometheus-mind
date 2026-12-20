@@ -1,7 +1,8 @@
 // 가르치기 단계의 AI 학생 패널: 학습자가 선생님이 되어 AI 학생에게 개념을 설명한다
 // 큰 흐름: AI 학생의 첫 질문(사전 작성) → 학습자 설명 → AI 학생의 되묻기(로컬 AI · 제안) 또는 사전 작성 질문
 // 학습자가 처음 보낸 설명은 "처음 설명"으로 부모에게 알린다 (설명 수정 단계에서 고친 설명과 나란히 보여 준다)
-import type { ChatMessage, TutorClient, TutorResponse } from "../services/tutorClient";
+import type { ChatMessage, TutorClient } from "../services/tutorClient";
+import type { TutorResponse } from "../types";
 import { Composer, MessageList, ThinkingRow } from "./Chat";
 import { useTutorChat } from "./useTutorChat";
 

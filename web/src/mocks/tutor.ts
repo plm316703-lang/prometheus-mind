@@ -1,7 +1,8 @@
 // 개발·테스트용 모의(mock) 튜터. api.ts의 askTutor(body, signal)와 같은 모양(TutorClient)이다.
 // 로컬 AI(Ollama)를 흉내 내어 source "ollama"로 답한다. model 이름에 "mock"을 넣어 진짜 AI 답과 구분한다.
 // 앱에서는 VITE_PROMETHEUS_MOCKS=1 일 때만 쓰인다 (services/index.tsx). 화면에는 "개발용 모의 응답" 띠가 함께 보인다.
-import type { TutorClient, TutorRequest, TutorResponse } from "../services/tutorClient";
+import type { TutorClient } from "../services/tutorClient";
+import type { TutorRequest, TutorResponse } from "../types";
 
 // 역할별로 미리 정해 둔 모의 답 (실제 AI가 아니다)
 function mockReply(body: TutorRequest): string {

@@ -1,29 +1,11 @@
-// 단원(lesson) 내용의 모양과 불러오기
-// 모양은 Codex와 맞춘 계약(docs/p0-api.md의 Lesson)과 똑같다: 모든 칸이 필수이고, 모르는 칸이 있으면 거부한다.
-//
-// 지금은 저장소의 content/python/units/*.json을 화면 번들에 함께 넣어 읽는다.
-// 나중에 api.ts에 getLesson(GET /api/lessons/{id})이 생기면 loadLesson 안쪽만 그 함수로 바꾸면 된다.
-// (types.ts의 Lesson이 생기면 아래 LessonContent도 그 타입으로 바꾼다)
+// 단원(lesson) 내용 검사와, 번들에 넣은 단원 불러오기
+// 단원 모양(Lesson)은 types.ts(계약, Codex 담당)에 있다. 앱은 서버(getLesson, GET /api/lessons/{id})에서 받는다.
+// 이 파일은 (1) 받은 내용이 계약 모양인지 검사하는 함수와 (2) 테스트·개발용 모의 모드에서 쓰는 번들 단원을 둔다.
 import variables from "../../../content/python/units/variables.json";
+import type { Lesson } from "../types";
 
-export interface LessonContent {
-  id: string;
-  version: number; // 1 이상 정수. 내용이 바뀌면 올린다 (저장된 시도가 어느 판을 풀었는지 알기 위해)
-  title: string;
-  goal: string; // 이 단원을 마치면 할 수 있게 되는 것 한 문장
-  explanation: string; // 배우기 본문. 빈 줄(\n\n)로 문단을 나눈다. `코드`는 고정폭 글자로 보여 준다
-  example: string; // 배우기·예측하기에 쓰는 예시 코드
-  task: string; // 직접 작성·실행 과제
-  starter_code: string; // 편집기에 처음 넣어 두는 코드
-  expected_output: string; // 과제의 기대 출력 (줄바꿈 포함 그대로 비교)
-  hints: string[]; // 미리 써 둔 단계별 힌트 (화면에는 "사전 작성"으로 표시)
-  student_question: string; // 가르치기 단계에서 AI 학생이 처음 묻는 질문 (미리 써 둔 것)
-  independent_task: string; // 독립 수행: 힌트·튜터 없이 푸는 비슷한 새 문제
-  independent_expected_output: string;
-}
-
-// 칸 이름과 그 칸에 와야 할 종류. 검사 함수가 이 표를 따라 확인한다
-const FIELDS: Record<keyof LessonContent, "string" | "version" | "string[]"> = {
+// 칸 이름과 그 칸에 와야 할 종류. 검사 함수가 이 표를 따라 확인한다 (계약: 모든 칸 필수, 모르는 칸 금지)
+const FIELDS: Record<keyof Lesson, "string" | "version" | "string[]"> = {
   id: "string",
   version: "version",
   title: "string",
@@ -59,14 +41,14 @@ export function lessonProblems(value: unknown): string[] {
   return problems;
 }
 
-// 번들에 넣은 단원들 (id → 내용). 단원을 추가하면 여기에 한 줄 더한다
+// 번들에 넣은 단원들 (id → 내용). 테스트와 개발용 모의 모드에서만 쓴다
 const BUNDLED: Record<string, unknown> = { variables };
 
-// 단원 하나를 불러온다. 없는 id면 null, 모양이 틀리면 오류를 던진다 (화면이 깨진 내용을 그리지 않게)
-export async function loadLesson(id: string): Promise<LessonContent | null> {
+// getLesson과 같은 모양: 없는 id나 모양이 틀린 내용이면 오류를 던진다
+export async function loadBundledLesson(id: string): Promise<Lesson> {
   const raw = BUNDLED[id];
-  if (raw === undefined) return null;
+  if (raw === undefined) throw new Error(`없는 단원입니다: ${id} (HTTP 404)`);
   const problems = lessonProblems(raw);
   if (problems.length > 0) throw new Error(`단원 내용 모양이 맞지 않습니다 — ${problems.join(" / ")}`);
-  return raw as LessonContent;
+  return raw as Lesson;
 }

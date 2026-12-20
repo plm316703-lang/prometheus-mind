@@ -2,7 +2,8 @@
 // 로컬 AI 답은 "로컬 AI · 제안", 미리 써 둔 힌트는 "사전 작성" 배지를 단다
 // 15초 안에 답이 없거나 로컬 AI가 연결되지 않았으면 다음 사전 작성 힌트를 보여 준다
 // 이 패널은 독립 수행 단계에서는 아예 그리지 않는다 (LessonPage가 정한다). 사라질 때 요청도 끊긴다
-import type { TutorClient, TutorResponse } from "../services/tutorClient";
+import type { TutorClient } from "../services/tutorClient";
+import type { TutorResponse } from "../types";
 import { Composer, MessageList, ThinkingRow } from "./Chat";
 import { useTutorChat } from "./useTutorChat";
 

@@ -1,14 +1,16 @@
 // 홈 화면 (/)
-// 큰 그림: 기록(GET /api/records)을 한 번 불러와서
-//   - 0건이면 첫 방문 화면(Hero)
-//   - 1건 이상이면 돌아온 학습자 화면: 이어서 학습 · 오늘의 복습 · 최근 기록 · 미해결 질문 · 별자리
+// 큰 그림: 기록(GET /api/records)과 단원 시도(GET /api/attempts)를 한 번 불러와서
+//   - 둘 다 0건이면 첫 방문 화면(Hero)
+//   - 하나라도 있으면 돌아온 학습자 화면: 이어서 학습 · 오늘의 복습 · 최근 시도 · 최근 기록 · 미해결 질문 · 별자리
+//   - 시도 목록을 못 불러와도(옛 서버 등) 첫 화면 판단은 기록만으로 한다
 //   - 불러오지 못하면(서버 꺼짐 등) 첫 방문 화면에 서버 문구를 함께 보여 준다 (학습은 시작할 수 있게)
 import { Link, useLocation, useNavigate } from "react-router";
 import { useApi } from "../api";
 import { ReviewList } from "../components/ReviewList";
 import { FIRST_OPEN_UNIT } from "../content/course";
 import { dateOnly } from "../schedule";
-import type { LearningRecord } from "../types";
+import { RESULT_LABELS, newestFirst } from "../pages/AttemptViews";
+import type { Attempt, LearningRecord } from "../types";
 import { Constellation } from "./Constellation";
 import { Hero } from "./Hero";
 import "./home.css";
@@ -17,10 +19,12 @@ const RECENT_COUNT = 3;
 
 export function HomePage() {
   const state = useApi<LearningRecord[]>("/api/records");
+  const attemptsState = useApi<Attempt[]>("/api/attempts");
   const location = useLocation();
   const saved = (location.state as { saved?: LearningRecord } | null)?.saved; // 새로 공부하기에서 막 저장한 기록
 
-  if (state.status === "loading") return <p className="muted">불러오는 중…</p>;
+  if (state.status === "loading" || attemptsState.status === "loading") return <p className="muted">불러오는 중…</p>;
+  const attempts = attemptsState.status === "ok" ? attemptsState.data : [];
   if (state.status === "error")
     return (
       <Hero
@@ -31,11 +35,12 @@ export function HomePage() {
         }
       />
     );
-  if (state.data.length === 0) return <Hero />;
-  return <ReturningHome records={state.data} saved={saved} />;
+  if (state.data.length === 0 && attempts.length === 0) return <Hero />;
+  return <ReturningHome records={state.data} attempts={attempts} saved={saved} />;
 }
 
-function ReturningHome({ records, saved }: { records: LearningRecord[]; saved?: LearningRecord }) {
+function ReturningHome({ records, attempts, saved }: { records: LearningRecord[]; attempts: Attempt[]; saved?: LearningRecord }) {
+  const lastAttempt = newestFirst(attempts)[0];
   const navigate = useNavigate();
   // 최근 기록: 만든 시각이 늦은 순서
   const recent = [...records].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, RECENT_COUNT);
@@ -61,7 +66,11 @@ function ReturningHome({ records, saved }: { records: LearningRecord[]; saved?: 
           <h2>
             {FIRST_OPEN_UNIT.numbers} {FIRST_OPEN_UNIT.title}
           </h2>
-          <p className="muted">{FIRST_OPEN_UNIT.summary}</p>
+          <p className="muted">
+            {lastAttempt
+              ? `지난 시도: ${dateOnly(lastAttempt.created_at)} · ${RESULT_LABELS[lastAttempt.independent_result]}`
+              : FIRST_OPEN_UNIT.summary}
+          </p>
           <Link to={`/learn/${FIRST_OPEN_UNIT.lessonId}`} className="button primary">
             이어서 학습하기
           </Link>
@@ -74,6 +83,7 @@ function ReturningHome({ records, saved }: { records: LearningRecord[]; saved?: 
 
         <section aria-labelledby="recent-title">
           <h2 id="recent-title">최근 기록</h2>
+          {recent.length === 0 && <p className="muted">아직 저장한 복습 기록이 없습니다.</p>}
           <ul className="list">
             {recent.map((record) => (
               <li key={record.id}>

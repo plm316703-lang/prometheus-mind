@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { interpret } from "../mocks/runner";
 import { interpret as realInterpret } from "../runner.worker"; // 실제 실행기의 해석기 (워커 없이 바로 부른다)
-import { lessonProblems, loadLesson } from "./lesson";
-import type { LessonContent } from "./lesson";
+import { lessonProblems, loadBundledLesson } from "./lesson";
+import type { Lesson } from "../types";
 import { PYTHON_COURSE } from "./course";
 import { outputMatches } from "../lesson/compare";
 
@@ -39,7 +39,7 @@ temp = temp + 5
 print("오후 기온:", temp)`;
 
 describe("variables 단원 내용", async () => {
-  const lesson = (await loadLesson("variables")) as LessonContent;
+  const lesson: Lesson = await loadBundledLesson("variables");
 
   it("계약 모양(모든 칸 필수, 모르는 칸 금지)에 맞는다", () => {
     expect(lessonProblems(lesson)).toEqual([]);
