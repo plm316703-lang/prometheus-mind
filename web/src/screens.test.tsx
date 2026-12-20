@@ -221,6 +221,38 @@ describe("복습하기", () => {
     }
   });
 
+  it("통과 기준이 비어 있으면 기준과 비교하라는 안내 대신 과제대로 되는지 확인하라고 안내한다", () => {
+    const record: LearningRecord = {
+      ...sampleRecord,
+      exercise: { task: "함수 작성", expected: " ", result: "pass", note: "" },
+    };
+    render(<ReviewView record={record} day={1} onHome={() => {}} />);
+
+    expect(screen.getByText("함수 작성")).toBeTruthy();
+    expect(screen.queryByText(/통과 기준/)).toBeNull();
+    expect(screen.getByText(/과제가 요구한 대로 동작하는지/)).toBeTruthy();
+  });
+
+  it("진짜 질문이 있고 task가 비어 있어도 지난 풀이 메모는 결과를 낸 뒤에 보여 준다", async () => {
+    const record: LearningRecord = {
+      ...sampleRecord,
+      exercise: { task: "", expected: "42", result: "pass", note: "빈과제-풀이-메모" },
+    };
+    const updated = { ...record, reviews: [{ day: 1, done_at: "2026-12-20T10:00:00+09:00", result: "pass" }] };
+    mockApi({ [`/api/records/${record.id}/reviews`]: [201, updated] });
+    render(<ReviewView record={record} day={1} onHome={() => {}} />);
+
+    // 제출 전: 질문만 보이고 과제 칸·메모는 숨긴다
+    expect(screen.getByText("지난 질문")).toBeTruthy();
+    expect(screen.queryByText(/빈과제-풀이-메모/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^pass/ }));
+
+    // 제출 뒤: 지난 설명·피드백·풀이 메모가 모두 열린다
+    expect(await screen.findByText(/빈과제-풀이-메모/)).toBeTruthy();
+    expect(screen.getByText(/지난-설명-숨김/)).toBeTruthy();
+    expect(screen.getByText(/지난-피드백-숨김/)).toBeTruthy();
+  });
+
   it("진짜 질문이 있으면 질문 글이 빈 질문도 예전처럼 보이고, 그 지난 설명은 결과를 낸 뒤에 열린다", async () => {
     const record: LearningRecord = {
       ...sampleRecord,

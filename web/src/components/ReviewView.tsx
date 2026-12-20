@@ -54,9 +54,15 @@ export function ReviewView({ record, day, onHome }: Props) {
   // 다시 풀 수 있는 내용만 센다: 질문 글이 있는 질문, task가 있는 과제
   const allQuestions = (shown.questions ?? []).filter((q) => q != null);
   const hasRealQuestion = allQuestions.some((q) => text(q.question) !== "");
-  const exercise = shown.exercise && text(shown.exercise.task) ? shown.exercise : null;
-  // 질문도 과제도 없으면 무엇을 풀었는지 판단할 수 없으므로 결과를 남기지 못하게 한다
-  const hasContent = hasRealQuestion || exercise !== null;
+  const ex = shown.exercise ?? null;
+  const task = text(ex?.task);
+  const expected = text(ex?.expected);
+  const note = text(ex?.note);
+  // 질문도 과제(task)도 없으면 무엇을 풀었는지 판단할 수 없으므로 결과를 남기지 못하게 한다
+  const hasContent = hasRealQuestion || task !== "";
+  // 과제 칸: 제출 전에는 task가 있을 때만 보여 준다(풀 내용).
+  //   제출 뒤에는 task·expected·note 중 하나라도 남아 있으면 보여 주어, 지난 풀이 메모가 빠지지 않게 한다
+  const showExercise = ex !== null && (submitted ? task !== "" || expected !== "" || note !== "" : task !== "");
   // 질문 칸: 진짜 질문이 하나라도 있으면 예전처럼 모든 질문을 보여 준다(질문 글이 빈 것도 포함).
   //   진짜 질문이 없으면 제출 전에는 숨기고, 제출 뒤에는 빈 질문에 남은 지난 설명·피드백을 보여 준다
   const questions = hasRealQuestion || submitted ? allQuestions : [];
@@ -92,21 +98,31 @@ export function ReviewView({ record, day, onHome }: Props) {
         </>
       )}
 
-      {exercise && (
+      {showExercise && (
         <>
           <h3 className="step">과제</h3>
-          <p>{text(exercise.task)}</p>
+          {task && <p>{task}</p>}
           {/* 통과 기준이 비어 있는 옛 기록은 줄을 아예 빼고, 비교 기준 없이 스스로 판단한다 */}
-          {text(exercise.expected) && (
+          {expected && (
             <p>
-              <strong>통과 기준:</strong> {text(exercise.expected)}
+              <strong>통과 기준:</strong> {expected}
             </p>
           )}
-          <p className="muted">코드를 직접 실행해서 결과가 통과 기준과 같은지 비교하세요. "오류 없이 끝났다"만으로는 통과가 아닙니다.</p>
+          {/* 안내 문구: 통과 기준이 있을 때만 "기준과 비교"를 말한다. 없으면 과제의 요구대로 되는지 확인하게 한다 */}
+          {task &&
+            (expected ? (
+              <p className="muted">
+                코드를 직접 실행해서 결과가 통과 기준과 같은지 비교하세요. "오류 없이 끝났다"만으로는 통과가 아닙니다.
+              </p>
+            ) : (
+              <p className="muted">
+                코드를 직접 실행해서 과제가 요구한 대로 동작하는지 확인하세요. "오류 없이 끝났다"만으로는 통과가 아닙니다.
+              </p>
+            ))}
           {submitted && (
             <div className="reveal">
               <p>
-                <strong>지난 풀이 메모:</strong> {text(exercise.note) || "(비어 있음)"}
+                <strong>지난 풀이 메모:</strong> {note || "(비어 있음)"}
               </p>
             </div>
           )}
