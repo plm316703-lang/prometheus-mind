@@ -1,7 +1,9 @@
+import copy  # 요청 본문을 테스트마다 따로 바꾸려고 깊은 복사를 한다
 import inspect  # 엔드포인트가 async def가 아닌지 확인한다
 import json  # 옛 기록과 이상한 기록을 파일에 직접 쓴다
 import os  # 환경 변수(메모장)를 읽는다
-from datetime import date  # 오늘 날짜를 고정해서 시험한다
+import uuid  # 서버가 만든 id가 UUID 형식인지 확인한다
+from datetime import date, datetime  # 오늘 날짜를 고정하고, created_at 형식을 확인한다
 
 import pytest  # 여러 손상 파일을 반복 시험한다
 
@@ -258,3 +260,162 @@ def test_get_case_returns_500_for_broken_case(tmp_path, monkeypatch, content):
 # 엔드포인트는 def다 (0013): load_case가 파일을 기다리는 함수다
 def test_get_case_is_not_async():
     assert not inspect.iscoroutinefunction(prometheus_mind.api.get_case)
+
+
+# ---------------------------------------------------------------
+# POST /api/records: 첫 학습 기록 저장 (0017 발표 준비)
+# 모든 테스트는 records_path로 PROMETHEUS_DATA_DIR를 임시 폴더로 바꾼다 (진짜 my_data를 건드리지 않음).
+# 사례는 실제 cases/review-today.json을 읽기만 한다.
+# ---------------------------------------------------------------
+def _valid_body():  # 사례·도움·작성자까지 모두 들어간 정상 요청 본문
+    return {
+        "topic": "오늘 복습할 기록 고르기",
+        "source_note": "cases/review-today.json",
+        "case": {"id": "review-today", "version": 1},
+        "questions": [
+            {
+                "question": "오늘 복습 목록에는 어떤 기록의 몇 일 차가 나와야 할까요?",
+                "answer": "A의 1일 차와 C의 1일 차",
+                "feedback": "맞아요",
+                "written_by": [{"type": "ai", "service": "Claude", "model": None, "did": "질문 작성"}],
+            },
+            {"question": "왜 그렇게 판단했나요?", "answer": "A는 밀린 복습", "feedback": "좋아요"},  # 작성자 미상
+        ],
+        "opened_helps": ["overdue", "due-today", "overdue"],  # 다시 연 도움도 다시 기록한다 (0007 1항)
+        "exercise": {"task": "복습 차수 함수", "expected": "A [1], C [1]", "result": "pass", "note": "timedelta"},
+        "open_questions": ["시간대가 다르면?"],
+    }
+
+
+# 정상 요청이면 201과 저장된 기록 전체를 돌려주고, GET /api/records로 같은 기록을 읽을 수 있다
+def test_post_record_returns_201_and_saved_record(records_path):
+    response = client.post("/api/records", json=_valid_body())
+    assert response.status_code == 201
+    saved = response.json()
+    uuid.UUID(saved["id"])  # 서버가 만든 id는 UUID 형식이다 (아니면 ValueError)
+    assert datetime.fromisoformat(saved["created_at"]).tzinfo is not None  # 시간대 포함
+    assert saved == {
+        "id": saved["id"],
+        "schema_version": 4,
+        "revision": 1,  # 처음 저장하면 1
+        "created_at": saved["created_at"],
+        "topic": "오늘 복습할 기록 고르기",
+        "source_note": "cases/review-today.json",
+        "case": {"id": "review-today", "version": 1},
+        "questions": [
+            {
+                "question": "오늘 복습 목록에는 어떤 기록의 몇 일 차가 나와야 할까요?",
+                "answer": "A의 1일 차와 C의 1일 차",
+                "feedback": "맞아요",
+                "written_by": [{"type": "ai", "service": "Claude", "model": None, "did": "질문 작성"}],
+            },
+            {"question": "왜 그렇게 판단했나요?", "answer": "A는 밀린 복습", "feedback": "좋아요", "written_by": None},
+        ],
+        "opened_helps": ["overdue", "due-today", "overdue"],
+        "exercise": {"task": "복습 차수 함수", "expected": "A [1], C [1]", "result": "pass", "note": "timedelta"},
+        "reviews": [],
+        "open_questions": ["시간대가 다르면?"],
+    }
+    assert client.get("/api/records").json() == [saved]  # 파일에 저장된 것과 응답이 같다
+
+
+# 사례 없이 공부한 기록도 저장된다 (case, opened_helps, open_questions 생략)
+def test_post_record_without_case(records_path):
+    body = _valid_body()
+    del body["case"], body["opened_helps"], body["open_questions"]
+    response = client.post("/api/records", json=body)
+    assert response.status_code == 201
+    saved = response.json()
+    assert saved["case"] is None and saved["opened_helps"] == [] and saved["open_questions"] == []
+    assert client.get("/api/records").json() == [saved]
+
+
+# 같은 요청을 두 번 보내면 id가 다른 기록 두 건이 저장된다 (POST는 새로 만들기. 중복을 막지 않는다는 것을 분명히 한다)
+def test_post_same_body_twice_creates_two_records(records_path):
+    first = client.post("/api/records", json=_valid_body())
+    second = client.post("/api/records", json=_valid_body())
+    assert first.status_code == 201 and second.status_code == 201
+    assert first.json()["id"] != second.json()["id"]
+    assert client.get("/api/records").json() == [first.json(), second.json()]
+
+
+# 요청 모양이 틀리면 422이고 파일을 만들지 않는다. 입력마다 틀린 곳은 하나씩만 둔다 (R7)
+def _without(key):  # 칸 하나를 뺀 본문
+    body = _valid_body()
+    del body[key]
+    return body
+
+
+def _with(path, value):  # 칸 하나의 값만 바꾼 본문. path는 ["exercise", "result"]처럼 적는다
+    body = copy.deepcopy(_valid_body())
+    target = body
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+    return body
+
+
+@pytest.mark.parametrize("body", [
+    pytest.param(_without("exercise"), id="missing-exercise"),  # 과제 결과 없는 첫 학습 (MVP 4.2)
+    pytest.param(_with(["exercise", "result"], "skip"), id="bad-result"),  # pass·fail만
+    pytest.param(_with(["exercise", "result"], None), id="null-result"),
+    pytest.param(_with(["exercise", "extra"], 1), id="extra-field-in-exercise"),
+    pytest.param(_with(["extra"], "x"), id="extra-field"),
+    pytest.param(_with(["id"], "my-own-id"), id="client-sends-id"),  # id·created_at·revision은 서버가 만든다
+    pytest.param(_with(["created_at"], "2026-01-01T00:00:00+09:00"), id="client-sends-created-at"),
+    pytest.param(_with(["revision"], 1), id="client-sends-revision"),
+    pytest.param(_without("topic"), id="missing-topic"),
+    pytest.param(_with(["topic"], ""), id="empty-topic"),
+    pytest.param(_with(["questions"], []), id="no-questions"),
+    pytest.param(_with(["questions", 0, "written_by"], []), id="empty-writers"),
+    pytest.param(_with(["case", "version"], "1"), id="string-version"),  # "1"을 1로 바꿔 주지 않는다
+    pytest.param(_with(["case", "version"], True), id="bool-version"),
+    pytest.param(_with(["case", "id"], "../my_data/records"), id="path-in-case-id"),  # 경로 문자 차단
+])
+def test_post_record_returns_422_for_bad_body(records_path, body):
+    response = client.post("/api/records", json=body)
+    assert response.status_code == 422
+    assert not records_path.exists()  # 저장하지 않았다
+
+
+# 사례 파일이 없으면 404, 버전이 다르면 400, 사례에 없는 도움이면 400. 정해 둔 문구만 보내고 저장하지 않는다
+@pytest.mark.parametrize("body, status, detail", [
+    pytest.param(_with(["case", "id"], "no-such-case"), 404, "요청한 사례가 없습니다.", id="unknown-case"),
+    pytest.param(_with(["case", "version"], 2), 400, "사례 버전이 현재 사례와 다릅니다.", id="version-mismatch"),
+    pytest.param(_with(["opened_helps"], ["overdue", "no-such-help"]), 400, "이 사례에 없는 도움입니다.", id="unknown-help"),
+    pytest.param(_with(["case"], None), 400, "기록에 연결된 사례가 없습니다.", id="help-without-case"),
+    pytest.param(_with(["questions", 0, "written_by", 0, "did"], " "), 400, "작성자의 did 칸에 내용을 입력하세요.", id="blank-writer-did"),
+])
+def test_post_record_returns_4xx_for_rule_violation(records_path, body, status, detail):
+    response = client.post("/api/records", json=body)
+    assert response.status_code == status
+    assert response.json() == {"detail": detail}
+    assert not records_path.exists()
+
+
+# 기록 파일이 손상되어 있으면 500과 정해 둔 문구. 새 기록을 쓰지 않고 원본은 그대로 (0014)
+def test_post_record_returns_500_when_records_file_damaged(records_path):
+    data = b'[{"answer": "secret-note",}]'
+    records_path.write_bytes(data)
+    response = client.post("/api/records", json=_valid_body())
+    assert response.status_code == 500
+    assert response.json() == {"detail": DAMAGED_DETAIL}
+    assert str(records_path.parent) not in response.text and "secret-note" not in response.text
+    assert records_path.read_bytes() == data
+
+
+# 사례 파일이 깨졌으면 500과 사례 문구. 경로를 내보내지 않고 저장하지 않는다
+def test_post_record_returns_500_when_case_file_damaged(records_path, tmp_path, monkeypatch):
+    cases_dir = tmp_path / "cases"
+    cases_dir.mkdir()
+    (cases_dir / "review-today.json").write_text("{깨진", encoding="utf-8")
+    monkeypatch.setattr(prometheus_mind.cases, "CASES_DIR", cases_dir)
+    response = client.post("/api/records", json=_valid_body())
+    assert response.status_code == 500
+    assert response.json() == {"detail": "사례 파일을 읽을 수 없습니다."}
+    assert not records_path.exists()
+
+
+# 엔드포인트는 def다 (0013)
+def test_create_record_is_not_async():
+    assert not inspect.iscoroutinefunction(prometheus_mind.api.create_record)
