@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 # ============================================================
-# 한 줄 실행: ./run.sh          (내 기록: local_data/ 폴더)
-#            ./run.sh --demo   (시연용 가짜 기록: demo_data/ 폴더, 실행할 때마다 처음 상태로 되돌림)
-# API 서버(FastAPI, 8000번)와 화면 서버(Vite, 5173번)를 함께 켠다.
-# Ctrl+C를 누르면 두 서버를 모두 끈다.
+# 한 줄 실행
+#   ./run.sh               내 기록으로 실행 (local_data/ 폴더)
+#   ./run.sh --demo        시연용 기록으로 실행 (demo_data/ 폴더, 이전 시연 기록을 그대로 이어 씀)
+#   ./run.sh --demo-reset  시연용 기록을 demo/records.json으로 처음 상태로 되돌리고 실행
+#
+# 큰 흐름
+#   1. 옵션·프로그램 확인 → 2. 포트(8000, 5173)가 비어 있는지 확인 → 3. 의존성 설치
+#   → 4. 기록 폴더 정하기(시연 기록 복사는 여기서, 앞의 검사를 모두 통과한 뒤에만)
+#   → 5. 두 서버 켜기 → 6. "이 스크립트가 켠 서버가 그 포트를 쓰는지" 확인한 뒤에 주소 출력
+#   → 7. Ctrl+C를 누르면 이 스크립트가 켠 프로세스만 끈다
+# 다른 사람이(또는 다른 창에서) 켠 서버는 절대 건드리지 않는다.
 # ============================================================
 
 set -euo pipefail  # 오류가 나면 멈추고, 없는 변수를 쓰면 멈춘다
@@ -12,20 +19,41 @@ set -euo pipefail  # 오류가 나면 멈추고, 없는 변수를 쓰면 멈춘�
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
-# --- 0. 옵션 읽기 ---------------------------------------------
-DEMO=0
+# 포트: 보통은 바꿀 일이 없다. 테스트가 다른 포트로 실행할 수 있게 환경 변수로 열어 둔다.
+# 화면(Vite)의 /api 프록시도 PROMETHEUS_API_PORT를 따라가므로 두 서버가 항상 짝이 맞는다 (web/vite.config.ts).
+API_PORT="${PROMETHEUS_API_PORT:-8000}"
+WEB_PORT="${PROMETHEUS_WEB_PORT:-5173}"
+# 시연 기록 폴더: 보통은 demo_data/. 테스트가 저장소 밖 임시 폴더를 쓰도록 환경 변수로 열어 둔다.
+DEMO_DIR="${PROMETHEUS_DEMO_DATA_DIR:-$ROOT/demo_data}"
+
+# --- 1. 옵션 읽기 ---------------------------------------------
+MODE=normal
 case "${1:-}" in
-  "") ;;                       # 옵션 없음: 평소 실행
-  --demo) DEMO=1 ;;            # 시연용 데이터로 실행
+  "") ;;                              # 옵션 없음: 평소 실행
+  --demo) MODE=demo ;;                # 시연: demo_data/에 이미 기록이 있으면 그대로 쓴다
+  --demo-reset) MODE=demo-reset ;;    # 시연: demo_data/를 처음 상태로 되돌린 뒤 실행
   -h|--help)
-    echo "사용법: ./run.sh [--demo]"
-    echo "  (옵션 없음)  local_data/ 폴더에 기록을 저장하며 실행"
-    echo "  --demo       demo/records.json을 demo_data/로 복사해 시연용으로 실행 (매번 처음 상태로 되돌림)"
+    echo "사용법: ./run.sh [--demo | --demo-reset]"
+    echo "  (옵션 없음)    local_data/ 폴더에 기록을 저장하며 실행"
+    echo "  --demo         demo_data/ 폴더로 시연. 처음이면 demo/records.json을 복사하고, 이미 있으면 그대로 이어 씀"
+    echo "  --demo-reset   demo_data/를 demo/records.json으로 덮어써 처음 상태로 되돌린 뒤 시연"
     exit 0 ;;
   *) echo "❌ 모르는 옵션입니다: $1  (./run.sh --help 참고)"; exit 1 ;;
 esac
 
-# --- 1. 필요한 프로그램이 있는지 확인 ---------------------------
+for port in "$API_PORT" "$WEB_PORT"; do
+  case "$port" in
+    ''|*[!0-9]*) echo "❌ 포트 번호가 올바르지 않습니다: '$port'"; exit 1 ;;
+  esac
+  if [ "$port" -lt 1024 ] || [ "$port" -gt 65535 ]; then
+    echo "❌ 포트 번호는 1024~65535 사이여야 합니다: $port"; exit 1
+  fi
+done
+if [ "$API_PORT" = "$WEB_PORT" ]; then
+  echo "❌ API 포트와 화면 포트가 같습니다: $API_PORT"; exit 1
+fi
+
+# --- 2. 필요한 프로그램이 있는지 확인 ---------------------------
 if ! command -v uv >/dev/null 2>&1; then
   echo "❌ uv가 없습니다. 설치 방법: https://docs.astral.sh/uv/getting-started/installation/"
   echo "   (Mac: brew install uv)"
@@ -36,79 +64,212 @@ if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
   echo "   (Mac: brew install node@22)"
   exit 1
 fi
+if ! command -v curl >/dev/null 2>&1; then
+  echo "❌ curl이 없습니다. 서버가 켜졌는지 확인할 때 필요합니다."
+  exit 1
+fi
 
-# --- 2. 기록을 저장할 폴더 정하기 -------------------------------
-# 개인 기록 폴더(my_data/)는 기본값으로 쓰지 않는다. 아래 두 폴더는 .gitignore에 있어 커밋되지 않는다.
-if [ "$DEMO" = 1 ]; then
-  # 시연: 원본(demo/records.json)은 그대로 두고 사본으로 실행한다. 다시 실행하면 사본을 원본으로 덮어써 처음 상태가 된다.
-  PROMETHEUS_DATA_DIR="$ROOT/demo_data"
-  mkdir -p "$PROMETHEUS_DATA_DIR"
-  cp "$ROOT/demo/records.json" "$PROMETHEUS_DATA_DIR/records.json"
-  echo "🎬 시연 모드: demo/records.json을 새로 복사했습니다"
-elif [ -z "${PROMETHEUS_DATA_DIR:-}" ]; then
+# --- 포트 검사 도구 ----------------------------------------------
+# 그 포트에서 듣고 있는(LISTEN) 프로세스 번호들. lsof가 없는 컴퓨터에서는 아무것도 출력하지 않는다.
+listener_pids() {
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null || true
+  fi
+}
+
+# 누군가 그 포트를 쓰고 있으면 0(참). IPv4(127.0.0.1)와 IPv6(::1) 양쪽에 접속을 시도해 본다.
+port_busy() {
+  if [ -n "$(listener_pids "$1")" ]; then
+    return 0
+  fi
+  node -e '
+    const net = require("net");
+    const port = Number(process.argv[1]);
+    let left = 2, busy = false;
+    for (const host of ["127.0.0.1", "::1"]) {
+      const s = net.connect({ port, host });
+      let settled = false;
+      const done = (ok) => {                 // 소켓마다 한 번만 센다
+        if (settled) return; settled = true;
+        if (ok) busy = true;
+        s.destroy();
+        if (--left === 0) process.exit(busy ? 0 : 1);
+      };
+      s.setTimeout(1000);
+      s.once("connect", () => done(true));
+      s.once("error", () => done(false));
+      s.once("timeout", () => done(false));
+    }' "$1"
+}
+
+# 프로세스 번호 하나와 그 자식·손자 번호를 모두 출력한다 (npm → sh → node(vite)처럼 여러 단계로 실행되기 때문)
+tree_pids() {
+  local pid="$1" child
+  echo "$pid"
+  for child in $(pgrep -P "$pid" 2>/dev/null); do
+    tree_pids "$child"
+  done
+}
+
+# --- 3. 포트가 비어 있는지 확인 (이미 켜진 서버가 있으면 멈춘다) ----
+# 이미 켜진 서버에 붙으면 --demo인데 내 기록이 보이는 것처럼, 엉뚱한 기록을 보여 주거나 바꿀 수 있다.
+for pair in "$API_PORT:API" "$WEB_PORT:화면"; do
+  port="${pair%%:*}"; name="${pair#*:}"
+  if port_busy "$port"; then
+    echo "❌ ${port}번 포트($name)를 이미 다른 프로그램이 쓰고 있습니다."
+    echo "   다른 터미널에서 켜 둔 run.sh나 서버가 있다면 그 창에서 Ctrl+C로 먼저 끄세요."
+    echo "   (이 스크립트는 직접 켜지 않은 프로그램은 끄지 않습니다.)"
+    exit 1
+  fi
+done
+
+# --- 4. 의존성 설치 (처음 한 번, 또는 빠져 있거나 덜 깔렸을 때) ---------
+echo "📦 Python 의존성 확인 (uv sync)"
+if ! uv sync; then
+  echo "❌ Python 의존성 설치(uv sync)에 실패했습니다. 인터넷 연결을 확인하고 다시 실행하세요."
+  exit 1
+fi
+# npm ci는 설치를 끝까지 마쳐야 node_modules/.package-lock.json을 만든다.
+# 이 파일이나 vite 실행 파일이 없으면(빈 폴더, 중간에 끊긴 설치) 다시 설치한다.
+if [ ! -f web/node_modules/.package-lock.json ] || [ ! -e web/node_modules/.bin/vite ] \
+   || [ web/package-lock.json -nt web/node_modules/.package-lock.json ]; then
+  echo "📦 화면 의존성 설치 (npm ci)"
+  if ! (cd web && npm ci); then
+    echo "❌ 화면 의존성 설치(npm ci)에 실패했습니다. 인터넷 연결을 확인하고 다시 실행하세요."
+    exit 1
+  fi
+fi
+
+# --- 5. 기록을 저장할 폴더 정하기 -------------------------------
+# 앞의 검사(포트, 설치)를 모두 통과한 뒤에만 시연 기록을 복사한다. 실패한 실행이 시연 기록을 지우지 않게.
+# 개인 기록 폴더(my_data/)는 기본값으로 쓰지 않는다. local_data/, demo_data/는 .gitignore에 있어 커밋되지 않는다.
+if [ "$MODE" = normal ]; then
   # 따로 지정하지 않으면 저장소 안의 local_data/ 를 쓴다
-  PROMETHEUS_DATA_DIR="$ROOT/local_data"
+  PROMETHEUS_DATA_DIR="${PROMETHEUS_DATA_DIR:-$ROOT/local_data}"
+else
+  PROMETHEUS_DATA_DIR="$DEMO_DIR"
+  mkdir -p "$PROMETHEUS_DATA_DIR"
+  if [ "$MODE" = demo-reset ] || [ ! -f "$PROMETHEUS_DATA_DIR/records.json" ]; then
+    cp "$ROOT/demo/records.json" "$PROMETHEUS_DATA_DIR/records.json"
+    echo "🎬 시연 기록을 처음 상태(demo/records.json)로 준비했습니다"
+  else
+    echo "🎬 이전 시연 기록을 그대로 이어 씁니다 (처음 상태로 되돌리려면 ./run.sh --demo-reset)"
+  fi
 fi
 mkdir -p "$PROMETHEUS_DATA_DIR"
 export PROMETHEUS_DATA_DIR
+export PROMETHEUS_API_PORT="$API_PORT"  # web/vite.config.ts의 /api 프록시가 이 값을 읽는다
 
-# --- 3. 의존성 설치 (처음 한 번, 또는 빠져 있을 때) ---------------
-echo "📦 Python 의존성 확인 (uv sync)"
-uv sync
-if [ ! -d web/node_modules ]; then
-  echo "📦 화면 의존성 설치 (npm ci)"
-  (cd web && npm ci)
-fi
+# --- 6. 끄기 준비: 이 스크립트가 켠 프로세스만 끈다 ----------------
+API_PID=""
+WEB_PID=""
 
-# --- 4. Ctrl+C로 두 서버를 함께 끄기 ------------------------------
-PIDS=()  # 켠 서버들의 프로세스 번호를 담아 둔다
-
-# 프로세스와 그 자식·손자까지 모두 끈다 (npm → sh → node(vite)처럼 여러 단계로 실행되기 때문)
+# 프로세스와 그 자식·손자까지 모두 끈다
 kill_tree() {
-  local pid="$1" child
-  for child in $(pgrep -P "$pid" 2>/dev/null); do
-    kill_tree "$child"
+  local pid
+  for pid in $(tree_pids "$1"); do
+    kill -TERM "$pid" 2>/dev/null || true
   done
-  kill -TERM "$pid" 2>/dev/null || true
 }
 
 cleanup() {
   trap - INT TERM EXIT  # 정리 중에 다시 불리지 않게 한다
+  if [ -z "$API_PID$WEB_PID" ]; then
+    return  # 아직 아무것도 켜지 않았다
+  fi
   echo ""
-  echo "🛑 서버를 끕니다..."
-  # ${PIDS[@]+...}: 배열이 비어 있어도 Mac 기본 bash(3.2)에서 오류가 나지 않게 하는 방법
-  for pid in ${PIDS[@]+"${PIDS[@]}"}; do
+  echo "🛑 이 스크립트가 켠 서버를 끕니다..."
+  for pid in $API_PID $WEB_PID; do
     kill_tree "$pid"
   done
   wait 2>/dev/null || true  # 모두 끝날 때까지 기다린다
   echo "끝났습니다."
 }
-trap cleanup INT TERM EXIT
+# Ctrl+C(INT)·종료 요청(TERM)·오류로 끝날 때(EXIT) 모두 정리한다. 종료 코드는 그대로 남긴다.
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+trap 'status=$?; cleanup; exit $status' EXIT
 
-# --- 5. 두 서버 켜기 (백그라운드) ----------------------------------
-uv run uvicorn prometheus_mind.api:app --host 127.0.0.1 --port 8000 &
-PIDS+=($!)
-# Codespaces 안에서는 모든 주소(0.0.0.0)에서 받게 해서 포트 전달(5173)이 확실히 닿게 한다. 내 컴퓨터에서는 localhost만.
-VITE_ARGS=()
+# 그 포트에서 듣는 프로세스가 이 스크립트가 켠 프로세스(또는 그 자식)인지 확인한다.
+# 0 = 우리 것, 1 = 아직 아무도 없음, 2 = 다른 프로그램
+owns_port() {
+  local root="$1" port="$2" listeners ours pid
+  listeners="$(listener_pids "$port")"
+  if [ -z "$listeners" ]; then
+    if ! command -v lsof >/dev/null 2>&1 && port_busy "$port"; then
+      return 0  # lsof가 없으면 번호 비교를 못 한다. 아래 wait_ready가 "켠 프로세스가 살아 있는지"로 대신 확인한다
+    fi
+    return 1
+  fi
+  ours="$(tree_pids "$root")"
+  for pid in $listeners; do
+    if echo "$ours" | grep -qx "$pid"; then
+      return 0
+    fi
+  done
+  return 2
+}
+
+# 켠 서버가 준비될 때까지 기다린다 (최대 60초). 켠 프로세스가 죽거나 다른 프로그램이 포트를 잡으면 실패.
+wait_ready() {
+  local name="$1" pid="$2" port="$3" url="$4" i code
+  for i in $(seq 1 120); do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "❌ $name 서버가 시작하지 못하고 멈췄습니다. 위의 오류 메시지를 확인하세요."
+      return 1
+    fi
+    code=0; owns_port "$pid" "$port" || code=$?
+    if [ "$code" = 2 ]; then
+      echo "❌ ${port}번 포트($name)를 다른 프로그램이 쓰고 있어 이 스크립트의 서버가 연결되지 않았습니다."
+      return 1
+    fi
+    if [ "$code" = 0 ] && curl -fsS --max-time 2 -o /dev/null "$url" 2>/dev/null; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "❌ $name 서버가 60초 안에 준비되지 않았습니다."
+  return 1
+}
+
+# --- 7. 두 서버 켜기 (백그라운드) ----------------------------------
+uv run uvicorn prometheus_mind.api:app --host 127.0.0.1 --port "$API_PORT" &
+API_PID=$!
+# --strictPort: 포트가 이미 쓰이고 있으면 다른 포트로 옮기지 않고 멈춘다 (엉뚱한 주소를 안내하지 않게)
+# Codespaces 안에서는 모든 주소(0.0.0.0)에서 받게 해서 포트 전달이 확실히 닿게 한다. 내 컴퓨터에서는 localhost만.
+VITE_ARGS=(--port "$WEB_PORT" --strictPort)
 if [ "${CODESPACES:-}" = "true" ]; then
-  VITE_ARGS=(--host 0.0.0.0)
+  VITE_ARGS+=(--host 0.0.0.0)
 fi
-(cd web && exec npm run dev -- ${VITE_ARGS[@]+"${VITE_ARGS[@]}"}) &
-PIDS+=($!)
+(cd web && exec npm run dev -- "${VITE_ARGS[@]}") &
+WEB_PID=$!
+
+# 두 서버가 모두 "이 스크립트가 켠 것"으로 준비됐을 때만 주소를 알려 준다. 하나라도 실패하면 둘 다 끄고 실패로 끝낸다.
+if ! wait_ready "API" "$API_PID" "$API_PORT" "http://127.0.0.1:$API_PORT/api/health"; then
+  exit 1
+fi
+if ! wait_ready "화면" "$WEB_PID" "$WEB_PORT" "http://localhost:$WEB_PORT/"; then
+  exit 1
+fi
 
 echo ""
 echo "============================================================"
+echo "✅ 준비 완료"
 echo "📁 기록 저장 폴더: $PROMETHEUS_DATA_DIR"
 if [ "${CODESPACES:-}" = "true" ]; then
-  echo "🌐 아래 '포트(PORTS)' 탭에서 5173번(화면)의 지구본 아이콘을 눌러 여세요"
+  echo "🌐 아래 '포트(PORTS)' 탭에서 ${WEB_PORT}번(화면)의 지구본 아이콘을 눌러 여세요"
 else
-  echo "🌐 브라우저에서 여세요: http://localhost:5173"
+  echo "🌐 브라우저에서 여세요: http://localhost:$WEB_PORT"
 fi
-echo "   (API: http://127.0.0.1:8000/api/health)"
+echo "   (API: http://127.0.0.1:$API_PORT/api/health)"
 echo "⏹  끄려면 Ctrl+C"
 echo "============================================================"
 echo ""
 
-# 서버가 끝날 때까지 기다린다. Ctrl+C를 누르면 cleanup이 두 서버를 끈다.
-# (둘 중 하나가 오류로 멈춰도 나머지는 Ctrl+C로 끈다. Mac 기본 bash 3.2에는 wait -n이 없다.)
-wait || true
+# 두 서버가 살아 있는 동안 기다린다. Ctrl+C를 누르면 trap이 정리한다.
+# 둘 중 하나가 혼자 멈추면 나머지도 끄고 실패로 끝낸다. (Mac 기본 bash 3.2에는 wait -n이 없어 1초마다 확인한다)
+while kill -0 "$API_PID" 2>/dev/null && kill -0 "$WEB_PID" 2>/dev/null; do
+  sleep 1
+done
+echo "❌ 서버 하나가 멈췄습니다. 나머지도 끕니다."
+exit 1

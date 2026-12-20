@@ -41,10 +41,11 @@ On a Mac or Linux computer with [uv](https://docs.astral.sh/uv/) and [Node.js](h
 
 ```bash
 ./run.sh          # your own records (saved in local_data/)
-./run.sh --demo   # fake demo records (demo_data/, reset on every run)
+./run.sh --demo         # fake demo records (demo_data/, kept between runs)
+./run.sh --demo-reset   # reset demo_data/ to demo/records.json, then run
 ```
 
-The first run installs dependencies. Open **http://localhost:5173**, and press **Ctrl+C** to stop both servers. Both data folders are git-ignored. Set `PROMETHEUS_DATA_DIR` to use another folder.
+The first run installs dependencies. When **✅ 준비 완료** (ready) appears, open **http://localhost:5173**, and press **Ctrl+C** to stop both servers. If port 8000 or 5173 is already in use, the script stops without changing anything; it only ever stops servers it started itself. Both data folders are git-ignored. Set `PROMETHEUS_DATA_DIR` to use another folder.
 
 ## Open in Codespaces
 
