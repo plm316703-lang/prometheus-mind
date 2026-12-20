@@ -1,0 +1,174 @@
+/* 단원 화면: 가운데 읽기 단 + (열면) 오른쪽 튜터 칸 */
+.lesson { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+.lesson--with-panel { grid-template-columns: minmax(0, 1fr) 22rem; }
+.lesson__column { width: 100%; max-width: 46rem; margin: 0 auto; }
+.lesson__crumbs { font-size: var(--text-sm); color: var(--text-secondary); margin-bottom: var(--space-4); }
+
+/* 단계 표시줄 */
+.stepper {
+  list-style: none;
+  display: flex;
+  gap: var(--space-1);
+  padding: 0;
+  margin: 0 0 var(--space-4);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.stepper__item {
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.stepper__dot {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: var(--text-xs);
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+}
+.stepper__item--past .stepper__dot { background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.stepper__item[aria-current="step"] { color: var(--text-primary); background: var(--surface-card); border-color: var(--border-subtle); }
+.stepper__item[aria-current="step"] .stepper__dot { background: var(--color-accent); color: var(--text-on-accent); }
+
+.lesson__tools { display: flex; justify-content: flex-end; margin-bottom: var(--space-2); }
+
+/* 책 한 쪽처럼: 넉넉한 여백, 큰 본문 */
+.lesson__page {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-7) var(--space-7);
+  box-shadow: var(--shadow-card);
+  font-size: 1.125rem;
+  animation: fade-up var(--motion-base) var(--ease-out) both;
+}
+.lesson__page > p,
+.lesson__page .field,
+.lesson__page .expected { max-width: var(--reading-width); }
+.lesson__head h1 { font-size: var(--text-2xl); }
+.lesson__goal {
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-accent-soft);
+  border-radius: var(--radius-md);
+}
+.lesson__goal strong { color: var(--color-accent-strong); margin-right: var(--space-2); }
+.code-sample { font-size: 0.95rem; }
+.lesson__nav { display: flex; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-5); }
+
+.field { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-4) 0; }
+.field > span { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-secondary); }
+
+.independent-banner {
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--color-accent);
+  border-radius: var(--radius-md);
+  color: var(--color-accent-strong);
+}
+
+/* 코드 작업대 */
+.workspace { margin: var(--space-5) 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.workspace__note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-sm);
+}
+.workspace__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.workspace__status { margin-left: auto; font-size: var(--text-sm); color: var(--text-secondary); }
+.workspace__status[data-status="running"] { color: var(--color-accent-strong); }
+.code-editor { min-height: 10rem; }
+.code-editor textarea { font-family: var(--font-mono); min-height: 10rem; } /* 테스트용 대체 편집기 */
+
+/* 출력 */
+.output { display: flex; flex-direction: column; gap: var(--space-2); }
+.output__title { margin: var(--space-2) 0 0; font-size: var(--text-xs); letter-spacing: 0.06em; color: var(--text-secondary); }
+.output__stdout { min-height: 3rem; }
+.output__running { color: var(--color-accent-strong); margin: 0; }
+.output__flag { margin: 0; color: var(--color-danger); font-weight: var(--weight-medium); }
+.output__error { padding: var(--space-3) var(--space-4); background: var(--color-danger-soft); color: var(--color-danger); border-radius: var(--radius-sm); }
+.output__error p { margin: 0; }
+.output__advice { margin-top: var(--space-1) !important; color: var(--text-primary); font-size: var(--text-sm); }
+.output__pass {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-success);
+  background: var(--color-success-soft);
+  border-radius: var(--radius-pill);
+  font-weight: var(--weight-medium);
+  animation: pop-in var(--motion-slow) var(--ease-out) both;
+}
+.output__columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+
+/* 힌트 */
+.hints { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
+.hints__list { list-style: none; padding: 0; margin: 0 0 var(--space-3); display: grid; gap: var(--space-2); }
+.hints__item { padding: var(--space-3) var(--space-4); background: var(--surface-sunken); border-radius: var(--radius-md); animation: fade-up var(--motion-base) var(--ease-out) both; }
+.hints__item p { margin: var(--space-1) 0 0; }
+
+/* 설명 두 판 */
+.versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-3); }
+.versions__item { padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.versions__item--after { border-color: var(--color-accent); }
+.saved-check { color: var(--color-success); font-weight: var(--weight-medium); display: inline-block; animation: pop-in var(--motion-base) var(--ease-out) both; }
+
+.summary { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-5); }
+.summary dt { color: var(--text-secondary); }
+.summary dd { margin: 0; }
+
+/* 튜터 옆 칸 / AI 학생 대화 */
+.side-panel {
+  position: sticky;
+  top: 72px;
+  align-self: start;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-card);
+  animation: fade-up var(--motion-base) var(--ease-out) both;
+}
+.side-panel__head { display: flex; align-items: center; justify-content: space-between; }
+.side-panel__head h3 { margin: 0; }
+.side-panel__lead { font-size: var(--text-sm); }
+.chat__list { list-style: none; padding: 0; margin: 0 0 var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.chat__message { padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-sunken); }
+.chat__message--learner { background: var(--color-accent-soft); align-self: flex-end; max-width: 90%; }
+.chat__meta { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--text-secondary); }
+.chat__speaker { font-weight: var(--weight-bold); }
+.chat__note { margin: var(--space-1) 0 0; font-size: var(--text-xs); color: var(--text-secondary); }
+.chat__text { margin: var(--space-1) 0 0; white-space: pre-wrap; }
+.chat__thinking { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); margin-bottom: var(--space-2); }
+.chat__dots { display: inline-flex; gap: 3px; }
+.chat__dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); animation: flame-flicker 1s ease-in-out infinite; }
+.chat__dots span:nth-child(2) { animation-delay: 0.15s; }
+.chat__dots span:nth-child(3) { animation-delay: 0.3s; }
+.chat__composer { display: flex; flex-direction: column; gap: var(--space-2); }
+.chat__composer textarea { min-height: 5rem; }
+.chat__composer button { align-self: flex-end; }
+.student-panel { margin-top: var(--space-4); }
+
+/* 태블릿: 튜터 칸을 본문 아래로 */
+@media (max-width: 1024px) {
+  .lesson--with-panel { grid-template-columns: minmax(0, 1fr); }
+  .side-panel { position: static; max-height: none; }
+}
+/* 휴대폰: 쪽 여백을 줄이고 비교 칸은 위아래로 */
+@media (max-width: 640px) {
+  .lesson__page { padding: var(--space-5) var(--space-4); font-size: var(--text-md); }
+  .lesson__head h1 { font-size: var(--text-xl); }
+  .output__columns { grid-template-columns: minmax(0, 1fr); }
+  .stepper__label { display: none; }
+  .stepper__item[aria-current="step"] .stepper__label { display: inline; }
+}

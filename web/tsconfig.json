@@ -11,7 +11,8 @@
     "skipLibCheck": true,            // node_modules 안의 타입 파일 검사는 건너뛴다 (속도)
     "isolatedModules": true,         // 파일 하나씩 변환하는 Vite와 맞춘다
     "noUnusedLocals": true,          // 쓰지 않는 변수를 오류로 알린다
-    "noUnusedParameters": true
+    "noUnusedParameters": true,
+    "resolveJsonModule": true        // content/*.json 단원 파일을 import로 읽는다
   },
   "include": ["src", "vite.config.ts"]
 }

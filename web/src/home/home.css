@@ -1,0 +1,68 @@
+/* ---- 첫 방문 화면 ---- */
+.hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-4);
+  margin-top: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  animation: fade-up var(--motion-slow) var(--ease-out) both;
+}
+.hero__mark { animation: pop-in var(--motion-slow) var(--ease-out) both; }
+.hero__title {
+  margin: 0;
+  font-size: var(--text-hero);
+  font-weight: 800;
+  letter-spacing: var(--tracking-hero);
+  line-height: 1;
+}
+.hero__line { font-size: var(--text-lg); color: var(--text-secondary); margin: 0 0 var(--space-3); }
+.hero__sub { font-size: var(--text-sm); color: var(--text-secondary); margin: 0; }
+.hero__notice { max-width: var(--reading-width); }
+
+/* 불씨: 아래에서 떠올라 사라지는 작은 점 (움직임 줄이기면 Hero가 아예 그리지 않는다) */
+.hero__embers { position: absolute; inset: auto 0 0 0; height: 60%; pointer-events: none; }
+.hero__embers span {
+  position: absolute;
+  bottom: 0;
+  border-radius: 50%;
+  background: var(--gradient-flame);
+  opacity: 0;
+  animation: ember-rise 4.2s var(--ease-out) infinite;
+}
+
+/* ---- 돌아온 학습자 화면 ---- */
+.eyebrow {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.08em;
+  color: var(--color-accent-strong);
+}
+.home__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.home__grid > section { margin-top: 0; }
+.home__reviews > section { margin-top: 0; }
+.home__continue h2 { font-size: var(--text-xl); }
+.home__constellation { grid-column: 1 / -1; }
+
+.constellation { margin: 0; }
+.constellation svg { width: 100%; max-height: 320px; display: block; }
+.constellation__link { stroke: var(--border-strong); stroke-width: 1; }
+.constellation__star { fill: var(--color-accent); }
+.constellation__label { fill: var(--text-secondary); font-size: 9px; font-family: var(--font-sans); }
+
+/* 태블릿 이하: 한 줄에 하나씩 */
+@media (max-width: 900px) {
+  .home__grid { grid-template-columns: minmax(0, 1fr); }
+}

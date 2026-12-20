@@ -1,7 +1,9 @@
-// 홈 화면 테스트: 실제 서버 대신 fetch를 가짜 응답으로 바꿔서 화면에 무엇이 보이는지 확인한다
+// 주소별 화면과 홈 화면 테스트: 실제 서버 대신 fetch를 가짜 응답으로 바꿔서 화면에 무엇이 보이는지 확인한다
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { App } from "./App";
+import { Constellation } from "./home/Constellation";
+import { makeRecord, mockApi, renderAt, stubReducedMotion } from "./test/helpers";
 import type { Case } from "./types";
 
 // 테스트용 최소 사례. 정답과 힌트 본문은 화면에 나오면 안 되는 글자로 채운다
@@ -30,51 +32,142 @@ const sampleCase: Case = {
   ],
 };
 
-// 주소마다 돌려줄 [상태 코드, 본문]을 받아 가짜 fetch를 설치한다
-function mockApi(routes: Record<string, [number, unknown]>) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) => {
-      const [status, body] = routes[url];
-      return new Response(JSON.stringify(body), { status });
-    }),
-  );
-}
+const records = [
+  makeRecord({
+    id: "a",
+    topic: "변수 정리",
+    created_at: "2026-12-08T10:00:00+09:00",
+    open_questions: ["=는 왜 같다가 아닐까?"],
+    case: { id: "review-today", version: 1 },
+  }),
+  makeRecord({ id: "b", topic: "복습 고르기", created_at: "2026-12-09T10:00:00+09:00", case: { id: "review-today", version: 1 } }),
+  makeRecord({ id: "c", topic: "변수 정리", created_at: "2026-12-10T10:00:00+09:00" }),
+];
 
 afterEach(() => {
   cleanup(); // 그린 화면 지우기
-  vi.unstubAllGlobals(); // fetch 원래대로
+  vi.unstubAllGlobals(); // fetch·matchMedia 원래대로
 });
 
 describe("홈 화면", () => {
-  it("기록이 0건이면 빈 상태 안내와 함께 첫 사례를 보여 준다", async () => {
-    mockApi({
-      "/api/reviews/today": [200, []],
-      "/api/records": [200, []],
-      "/api/cases/review-today": [200, sampleCase],
-    });
-    render(<App />);
+  it("첫 방문(기록 0건)이면 큰 제목과 학습 시작하기만 보여 준다", async () => {
+    mockApi({ "/api/records": [200, []] });
+    renderAt("/", <App />);
 
-    expect(await screen.findByText("오늘 할 복습이 없습니다.")).toBeTruthy();
-    expect(await screen.findByText(/아직 저장한 기록이 없습니다/)).toBeTruthy();
-    expect(await screen.findByText("오늘 복습할 기록 고르기")).toBeTruthy();
-    expect(screen.getByText("오늘 복습 목록에는 무엇이 나와야 할까요?")).toBeTruthy();
-    // 사례 보기 단계에서는 정답과 힌트 본문이 보이면 안 된다 (MVP 2장)
-    expect(screen.queryByText(/정답-기록-이름/)).toBeNull();
-    expect(screen.queryByText(/힌트-본문-숨김/)).toBeNull();
+    expect(await screen.findByRole("heading", { level: 1, name: "PROMETHEUS" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "학습 시작하기" }).getAttribute("href")).toBe("/learn/variables");
+    expect(screen.queryByText("오늘의 복습")).toBeNull(); // 돌아온 학습자 화면 조각은 없다
+    expect(screen.getByTestId("embers")).toBeTruthy(); // 움직임 줄이기가 꺼져 있으면 불씨를 그린다
   });
 
-  it("500 오류면 서버가 보낸 정해 둔 문구를 그대로 보여 준다", async () => {
-    const detail = "기록 파일이 손상되어 읽을 수 없습니다. 원본 파일은 바꾸지 않았습니다.";
+  it("돌아온 학습자면 이어서 학습·오늘의 복습·최근 기록·미해결 질문·별자리를 보여 준다", async () => {
     mockApi({
-      "/api/reviews/today": [500, { detail }],
-      "/api/records": [500, { detail }],
-      "/api/cases/review-today": [200, sampleCase],
+      "/api/records": [200, records],
+      "/api/reviews/today": [200, [{ record: records[0], days: [1] }]],
     });
-    render(<App />);
+    renderAt("/", <App />);
 
-    const alerts = await screen.findAllByRole("alert");
-    expect(alerts).toHaveLength(2);
-    for (const alert of alerts) expect(alert.textContent).toBe(`${detail} (HTTP 500)`);
+    expect(await screen.findByText("다시 오셨네요")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "이어서 학습하기" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /1일 차 복습하기/ })).toBeTruthy();
+    expect(screen.getByText("=는 왜 같다가 아닐까?")).toBeTruthy();
+    // 별은 기록에 실제로 있는 주제 수만큼 (같은 주제는 하나로)
+    expect(screen.getAllByTestId("star")).toHaveLength(2);
+    expect(screen.queryByRole("heading", { name: "PROMETHEUS" })).toBeNull();
+  });
+
+  it("오늘의 복습에서 복습하기를 누르면 /review/:id/:day 화면으로 간다", async () => {
+    mockApi({
+      "/api/records": [200, records],
+      "/api/reviews/today": [200, [{ record: records[0], days: [1] }]],
+    });
+    renderAt("/", <App />);
+    fireEvent.click(await screen.findByRole("button", { name: /1일 차 복습하기/ }));
+    expect(await screen.findByText(/복습하기: 변수 정리 · 1일 차/)).toBeTruthy();
+  });
+
+  it("기록을 불러오지 못하면 서버 문구를 보여 주되 학습은 시작할 수 있다", async () => {
+    const detail = "기록 파일이 손상되어 읽을 수 없습니다. 원본 파일은 바꾸지 않았습니다.";
+    mockApi({ "/api/records": [500, { detail }] });
+    renderAt("/", <App />);
+
+    expect((await screen.findByRole("alert")).textContent).toBe(`${detail} (HTTP 500)`);
+    expect(screen.getByRole("link", { name: "학습 시작하기" })).toBeTruthy();
+  });
+
+  it("움직임 줄이기가 켜져 있으면 불씨 애니메이션을 그리지 않는다", async () => {
+    stubReducedMotion(true);
+    mockApi({ "/api/records": [200, []] });
+    renderAt("/", <App />);
+    await screen.findByRole("heading", { name: "PROMETHEUS" });
+    expect(screen.queryByTestId("embers")).toBeNull();
+  });
+
+  it("별자리는 기록이 없으면 아무것도 지어내지 않고 안내만 보여 준다", () => {
+    renderAt("/", <Constellation records={[]} />);
+    expect(screen.queryAllByTestId("star")).toHaveLength(0);
+    expect(screen.getByText(/기록을 저장하면/)).toBeTruthy();
+  });
+});
+
+describe("주소별 화면", () => {
+  it("/learn은 단원 01~11을 보여 주고, 변수와 출력만 열려 있다", () => {
+    renderAt("/learn", <App />);
+    const list = screen.getByRole("list", { name: "" }) ?? screen.getAllByRole("list")[0];
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(10); // 01–02를 한 칸으로 합쳐 10칸 = 단원 01~11
+    expect(within(list).getAllByRole("link")).toHaveLength(1);
+    expect(within(list).getByRole("link").getAttribute("href")).toBe("/learn/variables");
+    expect(within(list).getAllByText("준비 중")).toHaveLength(9);
+  });
+
+  it("/growth는 기록 목록과 준비 중인 자리를 보여 준다", async () => {
+    mockApi({ "/api/records": [200, records] });
+    renderAt("/growth", <App />);
+    expect(await screen.findByText("기록 목록")).toBeTruthy();
+    expect(screen.getByText("코드 변화")).toBeTruthy();
+    expect(screen.getByText("개념 지도")).toBeTruthy();
+  });
+
+  it("/review/:id/:day를 직접 열면 기록 목록에서 그 기록을 찾아 복습 화면을 연다", async () => {
+    mockApi({ "/api/records": [200, records] });
+    renderAt("/review/b/3", <App />);
+    expect(await screen.findByText(/복습하기: 복습 고르기 · 3일 차/)).toBeTruthy();
+  });
+
+  it("/review의 차수가 1·3·7이 아니면 오류를 보여 준다", () => {
+    renderAt("/review/b/2", <App />);
+    expect(screen.getByRole("alert").textContent).toContain("1·3·7");
+  });
+
+  it("/study는 기존 사례 학습을 열고 정답은 보여 주지 않는다", async () => {
+    mockApi({ "/api/cases/review-today": [200, sampleCase] });
+    renderAt("/study", <App />);
+    expect(await screen.findByText("새로 공부하기")).toBeTruthy();
+    expect((await screen.findAllByText(/무엇이 나와야 할까요/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/정답-기록-이름/)).toBeNull();
+  });
+
+  it("없는 주소는 안내를 보여 준다", () => {
+    renderAt("/nowhere", <App />);
+    expect(screen.getByText("찾을 수 없는 화면입니다")).toBeTruthy();
+  });
+
+  it("메뉴에 홈·배우기·성장이 있고 테마 버튼으로 data-theme를 바꾼다", () => {
+    renderAt("/learn", <App />);
+    const nav = screen.getByRole("navigation", { name: "주요 메뉴" });
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["홈", "배우기", "성장"]);
+    const toggle = screen.getByRole("button", { name: /화면 테마/ });
+    fireEvent.click(toggle); // system → light
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    fireEvent.click(toggle); // light → dark
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    fireEvent.click(toggle); // dark → system
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+  });
+
+  it("모의 기능이 켜져 있으면 실제가 아니라는 띠를 보여 준다", () => {
+    renderAt("/learn", <App />, { mocked: true });
+    expect(screen.getByRole("note").textContent).toContain("실제가 아닙니다");
   });
 });
