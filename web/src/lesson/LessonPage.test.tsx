@@ -162,7 +162,7 @@ describe("출처 배지와 튜터", () => {
     expect(within(panel).getByText("로컬 AI · 제안")).toBeTruthy();
   });
 
-  it("서버가 hint로 답하면(로컬 AI 꺼짐) 다음 사전 작성 힌트를 '사전 작성' 배지와 함께 차례로 보여 준다", async () => {
+  it("서버가 hint로 답하면 다음 사전 작성 힌트를 '사전 작성' 배지와 함께 차례로 보여 준다", async () => {
     const lesson = await loadBundledLesson("variables");
     const tutor: TutorClient = async () => ({ source: "hint", text: lesson.hints[0], model: null });
     await renderLesson({ tutor });
@@ -177,6 +177,7 @@ describe("출처 배지와 튜터", () => {
     expect(within(panel).getByText(lesson.hints[0])).toBeTruthy();
     expect(within(panel).getByText(lesson.hints[1])).toBeTruthy(); // 같은 첫 힌트를 되풀이하지 않는다
     expect(within(panel).getAllByText("사전 작성")).toHaveLength(2);
+    expect(within(panel).getAllByText("이번에는 사전 작성 내용을 보여 드립니다.")).toHaveLength(2);
     expect(within(panel).queryByText("로컬 AI · 제안")).toBeNull();
   });
 

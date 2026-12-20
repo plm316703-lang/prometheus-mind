@@ -211,3 +211,26 @@ def test_diagram(fake_unit):
                     "화살표(출발,도착)": [["변수", "출력"]], "설명": request.input}
     assert ollama.suitable("'변수'와 '출력'을 왜 연결했나요?", request)
     assert not ollama.suitable("'출력'과 '변수'를 왜 연결했나요?", request)
+
+
+@pytest.mark.parametrize(("start", "end"), [("count", "print"), ("count", "output"), ("1", "2"), ("1", "3")])
+def test_quoted_diagram_question(fake_unit, monkeypatch, start, end):
+    node = dict(id="a", label=start, shape="circle", x=10, y=5, size=80)
+    graph = dict(nodes=[node, node | dict(id="b", label=end)], edges=[dict(source="a", target="b")])
+    payload = dict(role="student", diagram=graph)
+    text = f"‘{start}’에서 '{end}'까지 왜 연결했나요?"
+
+    async def post(client, endpoint, **kwargs):
+        if endpoint == "show":
+            return {"model_info": {"size": 8}}
+        return {"message": {"content": text}, "done": True, "model": ollama.MODEL}
+
+    monkeypatch.setattr(ollama, "_post", post)
+    assert ask(**payload).json() == dict(source="ollama", text=text, model=ollama.MODEL)
+    request = practice.TutorRequest(**(question | payload))
+    for bad in [f"'{end}'와 '{start}'는 왜 연결했나요?", f"'{start}'와 'other'는 왜 연결했나요?",
+                f"'{start}' '{end}'?", "print " + text, "3 " + text, "정답 " + text,
+                "print(1) " + text, text + " 왜?", "가" * 100 + text, "'추가' " + text]:
+        assert not ollama.suitable(bad, request)
+    text = text.replace(start, "없는도형")
+    assert ask(**payload).json() == dict(source="hint", text=unit["student_question"], model=None)
