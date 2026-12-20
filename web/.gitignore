@@ -1,0 +1,4 @@
+# npm install로 언제든 다시 받을 수 있는 패키지 폴더
+node_modules/
+# npm run build 결과물
+dist/

@@ -35,6 +35,20 @@ uv sync
 uv run pytest
 ```
 
+## Run the web screen
+
+The first screen (today's reviews, records and the first case) needs two terminals and [Node.js](https://nodejs.org/) 20.19+ or 22.12+.
+
+```bash
+# Terminal 1: local API (127.0.0.1:8000)
+PROMETHEUS_DATA_DIR=/tmp/prometheus-demo uv run uvicorn prometheus_mind.api:app --host 127.0.0.1 --port 8000
+
+# Terminal 2: screen (http://localhost:5173)
+cd web && npm install && npm run dev
+```
+
+The Vite dev server forwards `/api` requests to the API. For demos, point `PROMETHEUS_DATA_DIR` at a separate demo folder, never at `my_data/`.
+
 ## Join in
 
 Contribute a learning case, report a bug or improve a translation. The [contribution guide](CONTRIBUTING.md), [v0.1 design](docs/MVP.md) and [decision records](docs/decisions/) are in Korean.
