@@ -1,5 +1,6 @@
-// 성장 (/growth): 단원 시도(GET /api/attempts)와 학습 기록(기존 RecordList), 코드 변화, 준비 중인 개념 지도
-// 아직 기능이 없는 자리는 "준비 중"이라고 분명히 적는다 (지어낸 그림을 보여 주지 않는다)
+// 성장 (/growth): 단원 시도(GET /api/attempts)와 학습 기록(기존 RecordList), 코드 변화, 개념 지도
+import { Link } from "react-router";
+import { ConceptMap } from "../lesson/Diagram";
 import { useApi } from "../api";
 import { Loaded } from "../components/Loaded";
 import { RecordList } from "../components/RecordList";
@@ -9,6 +10,7 @@ import "./pages.css";
 
 export function GrowthPage() {
   const attempts = useApi<Attempt[]>("/api/attempts");
+  const maps = attempts.status === "ok" ? newestFirst(attempts.data).filter(a => a.diagram_before || a.diagram_after) : [];
   return (
     <div>
       <h1 className="page-title">성장</h1>
@@ -27,9 +29,22 @@ export function GrowthPage() {
             <p className="muted">단원 시도를 저장하면 처음 실행한 코드와 마지막 코드를 나란히 보여 줍니다.</p>
           )}
         </section>
-        <section className="placeholder" aria-labelledby="diagram-title">
+        <section aria-labelledby="diagram-title">
           <h2 id="diagram-title">개념 지도</h2>
-          <p className="muted">배운 개념 사이의 관계를 그림으로 보여 줍니다. 준비 중입니다.</p>
+          <Link to="/learn/variables">변수와 출력 → 가르치기 단계에서 그려 보기</Link>
+          {maps.map((a,i) => (
+            <details key={a.id} open={i === 0}>
+              <summary>{new Date(a.created_at).toLocaleString("ko-KR")} · 변수와 출력</summary>
+              <h3>처음 그림과 설명</h3>
+              {a.diagram_before && <ConceptMap graph={a.diagram_before} />}
+              <p>{a.explanation_before}</p>
+              {a.explanation_after && <>
+                <h3>고친 그림과 설명</h3>
+                {a.diagram_after && <ConceptMap graph={a.diagram_after} />}
+                <p>{a.explanation_after}</p>
+              </>}
+            </details>
+          ))}
         </section>
       </div>
     </div>

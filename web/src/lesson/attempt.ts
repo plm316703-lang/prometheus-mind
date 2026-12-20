@@ -2,10 +2,12 @@
 // - id: 저장 직전 crypto.randomUUID(). 같은 본문으로 다시 보낼 때는 같은 id를 쓴다 (부르는 쪽이 정한다)
 // - first_code: 연습 단계에서 처음 실행한 코드 (실패 포함). 한 번도 실행하지 않았으면 칸 자체를 뺀다
 // - helps: 연 사전 작성 힌트 번호 ("hint:1"처럼 1부터), ai_sources: 받은 튜터·AI 학생 답 (사전 작성으로 바뀐 것은 hint)
-import type { AttemptRequest, TutorResponse } from "../types";
+import type { Diagram, AttemptRequest, TutorResponse } from "../types";
 
 // 화면이 모아 둔 학습 상태 (LessonPage의 상태 중 저장할 것만)
 export interface LessonProgress {
+  diagramBefore?: Diagram;
+  diagramAfter?: Diagram;
   firstCode: string | null;
   code: string;
   failures: string[];
@@ -45,6 +47,8 @@ export function buildAttempt(
       .filter((line) => line !== ""),
   };
   if (progress.firstCode !== null) body.first_code = progress.firstCode; // 실행한 적이 없으면 칸 자체를 뺀다
+  if (progress.diagramBefore) body.diagram_before = progress.diagramBefore;
+  if (progress.diagramAfter) body.diagram_after = progress.diagramAfter;
   return body;
 }
 

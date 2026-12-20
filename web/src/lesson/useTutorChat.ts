@@ -35,7 +35,7 @@ export function useTutorChat({ client, role, lessonId, speaker, fallback, initia
   const controller = useRef<AbortController | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fallbackRef = useRef(fallback);
-  fallbackRef.current = fallback;
+
   const onResponseRef = useRef(onResponse);
   onResponseRef.current = onResponse;
 
@@ -67,6 +67,7 @@ export function useTutorChat({ client, role, lessonId, speaker, fallback, initia
     (rawInput: string) => {
       const input = rawInput.trim().slice(0, TUTOR_INPUT_MAX);
       if (!input) return;
+      fallbackRef.current = fallback; // 보낸 시점의 그림을 기준으로 질문한다.
       abortCurrent(); // 이전 요청이 남아 있으면 끊는다
       push({ speaker: "learner", source: "learner", text: input, model: null });
 
@@ -106,7 +107,7 @@ export function useTutorChat({ client, role, lessonId, speaker, fallback, initia
           pushPrepared("로컬 AI 요청이 실패해 사전 작성 내용을 보여 드립니다.");
         });
     },
-    [abortCurrent, client, lessonId, push, pushPrepared, role, speaker],
+    [abortCurrent, client, fallback, lessonId, push, pushPrepared, role, speaker],
   );
 
   // 생각 중일 때 1초마다 경과 시간을 늘린다

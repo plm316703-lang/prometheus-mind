@@ -54,7 +54,41 @@ def load_lesson(lesson_id: str) -> Lesson:
     return lesson
 
 
+class DiagramNode(Strict):
+    id: LessonId
+    shape: Literal["rectangle", "circle"]
+    label: Text = Field(max_length=24)
+    x: int = Field(ge=0, le=480)
+    y: int = Field(ge=0, le=320)
+    size: int = Field(ge=64, le=120)
+
+
+class Arrow(Strict):
+    source: LessonId
+    target: LessonId
+
+
+class Diagram(Strict):
+    nodes: list[DiagramNode] = Field(max_length=8)
+    edges: list[Arrow] = Field(max_length=12)
+
+    @model_validator(mode="after")
+    def check_links(self) -> Self:
+        ids = {node.id for node in self.nodes}
+        pairs = {(edge.source, edge.target) for edge in self.edges}
+        if len(ids) != len(self.nodes) or len(pairs) != len(self.edges):
+            raise ValueError("중복된 도형 번호나 화살표가 있습니다.")
+        if any(a == b or a not in ids or b not in ids for a, b in pairs):
+            raise ValueError("서로 다른 두 도형을 연결하세요.")
+        return self
+
+    def links(self) -> list[tuple[str, str]]:
+        labels = {node.id: node.label for node in self.nodes}
+        return [(labels[e.source], labels[e.target]) for e in self.edges]
+
+
 class TutorRequest(Strict):
+    diagram: Diagram | None = None
     role: Literal["tutor", "student"]
     lesson_id: LessonId
     input: Text = Field(max_length=4000)
@@ -74,6 +108,8 @@ class TutorResponse(Strict):
 
 
 class AttemptRequest(Strict):
+    diagram_before: Diagram | None = Field(default=None, exclude_if=lambda value: value is None)
+    diagram_after: Diagram | None = Field(default=None, exclude_if=lambda value: value is None)
     id: str
     lesson_id: LessonId
     lesson_version: PositiveInt
