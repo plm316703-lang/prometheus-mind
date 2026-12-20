@@ -188,3 +188,26 @@ def test_missing_required_unit(fake_unit, tmp_path):
     assert response.json() == {"detail": "단원 또는 학습 시도 파일을 확인해 주세요."}
     assert client.post(url, json=attempt() | {"lesson_id": "unknown"}).status_code == 404
     assert client.get(url).json() == []
+
+
+def test_diagram(fake_unit):
+    node = dict(id="a", label="변수", shape="circle", x=10, y=5, size=80)
+    nodes = [node, node | dict(id="b", label="출력", shape="rectangle")]
+    edge = dict(source="a", target="b")
+    graph = dict(nodes=nodes, edges=[edge])
+    old = client.post(url, json=attempt()).json()
+    body = attempt() | dict(diagram_before=graph, diagram_after=dict(nodes=[node], edges=[]))
+    row = client.post(url, json=body).json()
+    assert client.get(url).json() == [old, row]
+    assert "diagram_before" not in old
+    assert row["diagram_before"] == graph and row["diagram_after"] == body["diagram_after"]
+    for invalid in [dict(nodes=[node]), dict(nodes=[node, node]), dict(edges=[edge, edge]),
+                    dict(edges=[edge | dict(target="a")]), dict(nodes=[node | dict(size=0), nodes[1]])]:
+        assert client.post(url, json=attempt() | dict(diagram_before=graph | invalid)).status_code == 422
+    assert ask(independent=True, role="student", diagram=graph).status_code == 403
+    request = practice.TutorRequest(**(question | dict(role="student", diagram=graph)))
+    data = json.loads(ollama.prompt(request)[1]["content"])
+    assert data == {"도형": [["원", "변수"], ["사각형", "출력"]],
+                    "화살표(출발,도착)": [["변수", "출력"]], "설명": request.input}
+    assert ollama.suitable("'변수'와 '출력'을 왜 연결했나요?", request)
+    assert not ollama.suitable("'출력'과 '변수'를 왜 연결했나요?", request)

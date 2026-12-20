@@ -136,7 +136,22 @@ export interface Lesson {
   independent_expected_output: string;
 }
 
+export interface DiagramNode {
+  id: string;
+  shape: "rectangle" | "circle";
+  label: string;
+  x: number;
+  y: number;
+  size: number;
+}
+
+export interface Diagram {
+  nodes: DiagramNode[];
+  edges: { source: string; target: string }[];
+}
+
 export interface TutorRequest {
+  diagram?: Diagram;
   role: "tutor" | "student";
   lesson_id: string;
   input: string;
@@ -148,6 +163,8 @@ export interface TutorResponse {
   model: string | null;
 }
 export interface AttemptRequest {
+  diagram_before?: Diagram;
+  diagram_after?: Diagram;
   id: string;
   lesson_id: string;
   lesson_version: number;
