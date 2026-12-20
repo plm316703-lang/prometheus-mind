@@ -3,8 +3,9 @@
 //   - 시작할 때는 질문(questions[].question)과 과제(exercise.task, exercise.expected)만 보여 준다
 //   - 지난 설명(answer)·피드백(feedback)·풀이 메모(exercise.note)는 결과(pass/fail/skip)를 제출한 "뒤에" 보여 준다
 // 제출: POST /api/records/{id}/reviews  본문 {day, result} → 201이면 바뀐 기록 전체가 돌아온다
-// 옛 기록 대비: questions가 없거나 질문 글이 비어 있으면 "질문 없음", exercise가 null이거나
-//   task·expected가 모두 비어 있으면 "과제 없음"으로 본다. 둘 다 없으면 다시 풀 내용이 없으므로 결과 버튼을 막는다
+// 옛 기록 대비: questions가 없거나 질문 글이 모두 비어 있으면 "질문 없음", exercise가 null이거나
+//   task가 비어 있으면 "과제 없음"으로 본다 (expected만 있으면 무엇을 풀지 모르므로 과제로 치지 않는다).
+//   둘 다 없으면 다시 풀 내용이 없으므로 결과 버튼을 막는다
 //   400 규칙 위반(이미 완료한 차수 등) · 404 기록 없음 · 409 충돌 · 500 파일 손상 → 서버 문구를 그대로 보여 준다
 import { useState } from "react";
 import { postJson } from "../api";
@@ -50,11 +51,15 @@ export function ReviewView({ record, day, onHome }: Props) {
   // 제출 뒤에는 서버가 돌려준 최신 기록을, 제출 전에는 목록에서 받은 기록을 쓴다
   const shown = submitted?.record ?? record;
 
-  // 다시 풀 수 있는 내용만 고른다: 질문 글이 있는 질문, task나 expected가 있는 과제
-  const questions = (shown.questions ?? []).filter((q) => q && text(q.question) !== "");
-  const exercise = shown.exercise && (text(shown.exercise.task) || text(shown.exercise.expected)) ? shown.exercise : null;
+  // 다시 풀 수 있는 내용만 센다: 질문 글이 있는 질문, task가 있는 과제
+  const allQuestions = (shown.questions ?? []).filter((q) => q != null);
+  const hasRealQuestion = allQuestions.some((q) => text(q.question) !== "");
+  const exercise = shown.exercise && text(shown.exercise.task) ? shown.exercise : null;
   // 질문도 과제도 없으면 무엇을 풀었는지 판단할 수 없으므로 결과를 남기지 못하게 한다
-  const hasContent = questions.length > 0 || exercise !== null;
+  const hasContent = hasRealQuestion || exercise !== null;
+  // 질문 칸: 진짜 질문이 하나라도 있으면 예전처럼 모든 질문을 보여 준다(질문 글이 빈 것도 포함).
+  //   진짜 질문이 없으면 제출 전에는 숨기고, 제출 뒤에는 빈 질문에 남은 지난 설명·피드백을 보여 준다
+  const questions = hasRealQuestion || submitted ? allQuestions : [];
 
   return (
     <section>
@@ -70,7 +75,7 @@ export function ReviewView({ record, day, onHome }: Props) {
           <ol>
             {questions.map((q, i) => (
               <li key={i}>
-                <p>{q.question}</p>
+                <p>{text(q.question) || "(질문 글 없음)"}</p>
                 {submitted && (
                   <div className="reveal">
                     <p>
@@ -90,10 +95,13 @@ export function ReviewView({ record, day, onHome }: Props) {
       {exercise && (
         <>
           <h3 className="step">과제</h3>
-          <p>{text(exercise.task) || "(비어 있음)"}</p>
-          <p>
-            <strong>통과 기준:</strong> {text(exercise.expected) || "(비어 있음)"}
-          </p>
+          <p>{text(exercise.task)}</p>
+          {/* 통과 기준이 비어 있는 옛 기록은 줄을 아예 빼고, 비교 기준 없이 스스로 판단한다 */}
+          {text(exercise.expected) && (
+            <p>
+              <strong>통과 기준:</strong> {text(exercise.expected)}
+            </p>
+          )}
           <p className="muted">코드를 직접 실행해서 결과가 통과 기준과 같은지 비교하세요. "오류 없이 끝났다"만으로는 통과가 아닙니다.</p>
           {submitted && (
             <div className="reveal">
