@@ -141,6 +141,143 @@ describe("복습하기", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("이미 기록된 복습 차수입니다. (HTTP 400)");
     expect(screen.queryByText(/지난-설명-숨김/)).toBeNull();
   });
+
+  it("질문이 없고 과제만 있으면 과제·통과 기준을 보여 주고, 풀이 메모는 결과를 낸 뒤에 보여 준다", async () => {
+    // 질문 글이 빈 칸인 옛 기록도 "질문 없음"으로 본다
+    const record: LearningRecord = {
+      ...sampleRecord,
+      questions: [{ question: "  ", answer: "빈-질문-설명", feedback: "", written_by: null }],
+    };
+    const updated = { ...record, reviews: [{ day: 1, done_at: "2026-12-20T10:00:00+09:00", result: "fail" }] };
+    mockApi({ [`/api/records/${record.id}/reviews`]: [201, updated] });
+    render(<ReviewView record={record} day={1} onHome={() => {}} />);
+
+    // 제출 전: "질문이 없습니다" 대신 과제와 통과 기준이 보이고, 결과 버튼은 누를 수 있다
+    expect(screen.queryByText(/질문이 없습니다/)).toBeNull();
+    expect(screen.getByText("함수 작성")).toBeTruthy();
+    expect(screen.getByText("A의 [1]")).toBeTruthy();
+    expect(screen.queryByText(/풀이-메모-숨김/)).toBeNull();
+    expect(screen.queryByText(/빈-질문-설명/)).toBeNull();
+    const failButton = screen.getByRole("button", { name: /^fail/ }) as HTMLButtonElement;
+    expect(failButton.disabled).toBe(false);
+
+    fireEvent.click(failButton);
+    expect(await screen.findByText(/풀이-메모-숨김/)).toBeTruthy();
+  });
+
+  it("질문도 과제도 없으면 이유를 보여 주고 pass/fail/skip 버튼을 막는다", () => {
+    // 옛 기록처럼 questions 칸이 없고, exercise 글자가 모두 빈 칸인 경우
+    const record = {
+      ...sampleRecord,
+      questions: undefined,
+      exercise: { task: "", expected: " ", result: "pass", note: "풀이-메모-숨김" },
+    } as unknown as LearningRecord;
+    const fetchMock = mockApi({});
+    render(<ReviewView record={record} day={1} onHome={() => {}} />);
+
+    expect(screen.getByRole("note").textContent).toContain("결과를 남길 수 없습니다");
+    for (const name of [/^pass/, /^fail/, /^skip/]) {
+      const button = screen.getByRole("button", { name }) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      fireEvent.click(button);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.queryByText(/풀이-메모-숨김/)).toBeNull();
+    // 홈으로 버튼은 그대로 쓸 수 있다
+    expect((screen.getByRole("button", { name: "홈으로" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("질문이 없고 과제에 통과 기준(expected)만 있으면 버튼을 막고 요청을 보내지 않는다", () => {
+    const record: LearningRecord = {
+      ...sampleRecord,
+      questions: [],
+      exercise: { task: "  ", expected: "42", result: "pass", note: "풀이-메모-숨김" },
+    };
+    const fetchMock = mockApi({});
+    render(<ReviewView record={record} day={1} onHome={() => {}} />);
+
+    expect(screen.getByRole("note").textContent).toContain("결과를 남길 수 없습니다");
+    for (const name of [/^pass/, /^fail/, /^skip/]) {
+      const button = screen.getByRole("button", { name }) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      fireEvent.click(button);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(0);
+  });
+
+  it("질문이 없고 과제(task)만 있고 통과 기준이 비어 있으면 과제를 보여 주고 버튼을 누를 수 있다", () => {
+    const record: LearningRecord = {
+      ...sampleRecord,
+      questions: [],
+      exercise: { task: "함수 작성", expected: "", result: "pass", note: "풀이-메모-숨김" },
+    };
+    render(<ReviewView record={record} day={1} onHome={() => {}} />);
+
+    expect(screen.getByText("함수 작성")).toBeTruthy();
+    expect(screen.queryByText(/통과 기준:/)).toBeNull();
+    expect(screen.queryByRole("note")).toBeNull();
+    for (const name of [/^pass/, /^fail/, /^skip/]) {
+      expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(false);
+    }
+  });
+
+  it("통과 기준이 비어 있으면 기준과 비교하라는 안내 대신 과제대로 되는지 확인하라고 안내한다", () => {
+    const record: LearningRecord = {
+      ...sampleRecord,
+      exercise: { task: "함수 작성", expected: " ", result: "pass", note: "" },
+    };
+    render(<ReviewView record={record} day={1} onHome={() => {}} />);
+
+    expect(screen.getByText("함수 작성")).toBeTruthy();
+    expect(screen.queryByText(/통과 기준/)).toBeNull();
+    expect(screen.getByText(/과제가 요구한 대로 동작하는지/)).toBeTruthy();
+  });
+
+  it("진짜 질문이 있고 task가 비어 있어도 지난 풀이 메모는 결과를 낸 뒤에 보여 준다", async () => {
+    const record: LearningRecord = {
+      ...sampleRecord,
+      exercise: { task: "", expected: "42", result: "pass", note: "빈과제-풀이-메모" },
+    };
+    const updated = { ...record, reviews: [{ day: 1, done_at: "2026-12-20T10:00:00+09:00", result: "pass" }] };
+    mockApi({ [`/api/records/${record.id}/reviews`]: [201, updated] });
+    render(<ReviewView record={record} day={1} onHome={() => {}} />);
+
+    // 제출 전: 질문만 보이고 과제 칸·메모는 숨긴다
+    expect(screen.getByText("지난 질문")).toBeTruthy();
+    expect(screen.queryByText(/빈과제-풀이-메모/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^pass/ }));
+
+    // 제출 뒤: 지난 설명·피드백·풀이 메모가 모두 열린다
+    expect(await screen.findByText(/빈과제-풀이-메모/)).toBeTruthy();
+    expect(screen.getByText(/지난-설명-숨김/)).toBeTruthy();
+    expect(screen.getByText(/지난-피드백-숨김/)).toBeTruthy();
+  });
+
+  it("진짜 질문이 있으면 질문 글이 빈 질문도 예전처럼 보이고, 그 지난 설명은 결과를 낸 뒤에 열린다", async () => {
+    const record: LearningRecord = {
+      ...sampleRecord,
+      questions: [
+        ...sampleRecord.questions,
+        { question: "", answer: "빈-질문-설명", feedback: "", written_by: null },
+      ],
+    };
+    const updated = { ...record, reviews: [{ day: 1, done_at: "2026-12-20T10:00:00+09:00", result: "pass" }] };
+    mockApi({ [`/api/records/${record.id}/reviews`]: [201, updated] });
+    render(<ReviewView record={record} day={1} onHome={() => {}} />);
+
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByText(/빈-질문-설명/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^pass/ }));
+    expect(await screen.findByText(/빈-질문-설명/)).toBeTruthy();
+  });
+
+  it("질문도 없고 exercise가 null이어도 화면이 깨지지 않고 버튼을 막는다", () => {
+    const record: LearningRecord = { ...sampleRecord, questions: [], exercise: null };
+    render(<ReviewView record={record} day={3} onHome={() => {}} />);
+
+    expect(screen.getByRole("note").textContent).toContain("결과를 남길 수 없습니다");
+    expect((screen.getByRole("button", { name: /^pass/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });
 
 describe("밀림 표시", () => {
