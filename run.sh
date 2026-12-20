@@ -8,7 +8,8 @@
 # 큰 흐름
 #   1. 옵션·프로그램 확인 → 2. 포트(8000, 5173)가 비어 있는지 확인 → 3. 의존성 설치
 #   → 4. 기록 폴더 정하기(시연 기록 복사는 여기서, 앞의 검사를 모두 통과한 뒤에만)
-#   → 5. 두 서버 켜기 → 6. "이 스크립트가 켠 서버가 그 포트를 쓰는지" 확인한 뒤에 주소 출력
+#   → 5. API 켜기 → API가 "이 스크립트가 켠 것"인지 확인(lsof로 프로세스 번호 비교) → 그다음 화면 켜기
+#   → 6. 화면도 같은 방법으로 확인한 뒤에 주소 출력
 #   → 7. Ctrl+C를 누르면 이 스크립트가 켠 프로세스만 끈다
 # 다른 사람이(또는 다른 창에서) 켠 서버는 절대 건드리지 않는다.
 # ============================================================
@@ -68,13 +69,17 @@ if ! command -v curl >/dev/null 2>&1; then
   echo "❌ curl이 없습니다. 서버가 켜졌는지 확인할 때 필요합니다."
   exit 1
 fi
+# lsof: "포트를 듣고 있는 프로그램이 이 스크립트가 켠 것인지" 확인하는 도구. 없으면 확인할 수 없으므로 켜지 않는다.
+if ! command -v lsof >/dev/null 2>&1; then
+  echo "❌ lsof가 없습니다. 포트를 쓰는 프로그램이 이 스크립트가 켠 서버인지 확인할 때 필요합니다."
+  echo "   설치: Ubuntu/Debian/Codespaces는 sudo apt-get install -y lsof, Mac은 기본으로 들어 있습니다."
+  exit 1
+fi
 
 # --- 포트 검사 도구 ----------------------------------------------
-# 그 포트에서 듣고 있는(LISTEN) 프로세스 번호들. lsof가 없는 컴퓨터에서는 아무것도 출력하지 않는다.
+# 그 포트에서 듣고 있는(LISTEN) 프로세스 번호들 (lsof는 위에서 있는지 확인했다)
 listener_pids() {
-  if command -v lsof >/dev/null 2>&1; then
-    lsof -nP -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null || true
-  fi
+  lsof -nP -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null || true
 }
 
 # 누군가 그 포트를 쓰고 있으면 0(참). IPv4(127.0.0.1)와 IPv6(::1) 양쪽에 접속을 시도해 본다.
@@ -190,29 +195,26 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 trap 'status=$?; cleanup; exit $status' EXIT
 
-# 그 포트에서 듣는 프로세스가 이 스크립트가 켠 프로세스(또는 그 자식)인지 확인한다.
-# 0 = 우리 것, 1 = 아직 아무도 없음, 2 = 다른 프로그램
+# 그 포트에서 듣는 프로세스가 "모두" 이 스크립트가 켠 프로세스(또는 그 자식)인지 확인한다.
+# 0 = 모두 우리 것, 1 = 아직 아무도 없음(또는 lsof로 보이지 않음), 2 = 다른 프로그램이 하나라도 있음
 owns_port() {
   local root="$1" port="$2" listeners ours pid
   listeners="$(listener_pids "$port")"
   if [ -z "$listeners" ]; then
-    if ! command -v lsof >/dev/null 2>&1 && port_busy "$port"; then
-      return 0  # lsof가 없으면 번호 비교를 못 한다. 아래 wait_ready가 "켠 프로세스가 살아 있는지"로 대신 확인한다
-    fi
     return 1
   fi
   ours="$(tree_pids "$root")"
   for pid in $listeners; do
-    if echo "$ours" | grep -qx "$pid"; then
-      return 0
+    if ! echo "$ours" | grep -qx "$pid"; then
+      return 2  # 우리 것이 아닌 프로그램이 같은 포트를 듣고 있다 (늦게 켜진 다른 API 등)
     fi
   done
-  return 2
+  return 0
 }
 
 # 켠 서버가 준비될 때까지 기다린다 (최대 60초). 켠 프로세스가 죽거나 다른 프로그램이 포트를 잡으면 실패.
 wait_ready() {
-  local name="$1" pid="$2" port="$3" url="$4" i code
+  local name="$1" pid="$2" port="$3" url="$4" i code answered=0
   for i in $(seq 1 120); do
     if ! kill -0 "$pid" 2>/dev/null; then
       echo "❌ $name 서버가 시작하지 못하고 멈췄습니다. 위의 오류 메시지를 확인하세요."
@@ -223,18 +225,33 @@ wait_ready() {
       echo "❌ ${port}번 포트($name)를 다른 프로그램이 쓰고 있어 이 스크립트의 서버가 연결되지 않았습니다."
       return 1
     fi
-    if [ "$code" = 0 ] && curl -fsS --max-time 2 -o /dev/null "$url" 2>/dev/null; then
-      return 0
+    if curl -fsS --max-time 2 -o /dev/null "$url" 2>/dev/null; then
+      answered=1
+      # 응답한 뒤에 한 번 더 확인한다: 응답하는 사이 다른 프로그램이 끼어들지 않았는지
+      if [ "$code" = 0 ] && owns_port "$pid" "$port"; then
+        return 0
+      fi
     fi
     sleep 0.5
   done
-  echo "❌ $name 서버가 60초 안에 준비되지 않았습니다."
+  if [ "$answered" = 1 ]; then
+    # 응답은 오는데 lsof로 주인을 확인하지 못했다 (예: 다른 사용자 계정의 프로그램). 확인 못 하면 켜지 않는다.
+    echo "❌ ${port}번 포트($name)에 응답하는 프로그램이 이 스크립트가 켠 서버인지 확인하지 못했습니다."
+  else
+    echo "❌ $name 서버가 60초 안에 준비되지 않았습니다."
+  fi
   return 1
 }
 
-# --- 7. 두 서버 켜기 (백그라운드) ----------------------------------
+# --- 7. 두 서버 켜기 (백그라운드, API 먼저 확인한 뒤 화면) ----------------------------------
 uv run uvicorn prometheus_mind.api:app --host 127.0.0.1 --port "$API_PORT" &
 API_PID=$!
+# 화면 서버는 API가 "이 스크립트가 켠 것"으로 확인된 뒤에만 켠다.
+# 그 전에 켜면, 늦게 켜진 다른 API(예: 평소 기록을 쓰는 서버)로 /api 요청을 넘겨 --demo에서 평소 기록이 보일 수 있다.
+if ! wait_ready "API" "$API_PID" "$API_PORT" "http://127.0.0.1:$API_PORT/api/health"; then
+  exit 1
+fi
+
 # --strictPort: 포트가 이미 쓰이고 있으면 다른 포트로 옮기지 않고 멈춘다 (엉뚱한 주소를 안내하지 않게)
 # Codespaces 안에서는 모든 주소(0.0.0.0)에서 받게 해서 포트 전달이 확실히 닿게 한다. 내 컴퓨터에서는 localhost만.
 VITE_ARGS=(--port "$WEB_PORT" --strictPort)
@@ -245,9 +262,6 @@ fi
 WEB_PID=$!
 
 # 두 서버가 모두 "이 스크립트가 켠 것"으로 준비됐을 때만 주소를 알려 준다. 하나라도 실패하면 둘 다 끄고 실패로 끝낸다.
-if ! wait_ready "API" "$API_PID" "$API_PORT" "http://127.0.0.1:$API_PORT/api/health"; then
-  exit 1
-fi
 if ! wait_ready "화면" "$WEB_PID" "$WEB_PORT" "http://localhost:$WEB_PORT/"; then
   exit 1
 fi

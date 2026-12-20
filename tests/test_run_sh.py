@@ -119,6 +119,116 @@ def test_npm_failure_exits_nonzero_and_leaves_nothing_running(tmp_path):
     assert demo_path.read_bytes() == before  # --demo는 이미 저장된 시연 기록을 덮어쓰지 않는다
 
 
+# --- 2-1. 포트 주인을 확인할 수 없거나, 늦게 켜진 다른 API가 있을 때 ------------
+
+def test_missing_lsof_stops_before_anything_starts(tmp_path):
+    # lsof만 빠진 PATH를 만든다: 필요한 도구만 링크해 둔 폴더 하나를 PATH로 쓴다
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for tool in ("dirname", "uv", "node", "npm", "curl"):
+        found = shutil.which(tool)
+        if found is None:
+            pytest.skip(f"{tool}이 없다")
+        (bin_dir / tool).symlink_to(found)
+    api_port, web_port = free_port(), free_port()
+    demo_path, before = saved_demo(tmp_path)
+    env = make_env(tmp_path, api_port, web_port)
+    env["PATH"] = str(bin_dir)
+    result = subprocess.run(
+        [shutil.which("bash"), str(RUN_SH), "--demo-reset"], env=env, capture_output=True, text=True, timeout=60
+    )
+    assert result.returncode != 0
+    assert "lsof가 없습니다" in result.stdout
+    assert "apt-get install -y lsof" in result.stdout  # 무엇을 설치해야 하는지 알려 준다
+    assert "준비 완료" not in result.stdout
+    assert not is_listening(api_port)
+    assert not is_listening(web_port)
+    assert demo_path.read_bytes() == before
+
+
+class FakeApi:  # 사전 검사가 끝난 뒤에 늦게 켜진 "다른 사람의 API" 역할. health에 ok로 답한다
+    def __init__(self, port):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = b'{"status":"ok"}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):  # 테스트 출력을 어지럽히지 않는다
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def test_foreign_api_after_precheck_never_starts_web(tmp_path):
+    # 가짜 uv: sync는 바로 성공, run은 "느리게 켜지는 API"처럼 포트를 잡지 않고 기다리기만 한다.
+    # 그 사이 테스트가 같은 포트에 다른 API(FakeApi)를 켠다. run.sh는 이것이 자기 것이 아님을 알아채고
+    # 화면 서버(npm run dev)를 한 번도 켜지 않은 채 실패해야 한다.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    marker = tmp_path / "uv-run.pid"
+    npm_log = tmp_path / "npm.log"
+    (bin_dir / "uv").write_text(
+        '#!/bin/sh\ncase "$1" in\n  sync) exit 0 ;;\n  run) echo $$ > "$FAKE_UV_MARKER"; exec sleep 300 ;;\nesac\nexit 1\n'
+    )
+    (bin_dir / "npm").write_text(
+        '#!/bin/sh\necho "$*" >> "$FAKE_NPM_LOG"\n[ "$1" = ci ] && exit 0\nexit 1\n'  # ci는 성공한 척, 그 밖(run dev)은 기록만
+    )
+    for tool in ("uv", "npm"):
+        (bin_dir / tool).chmod(0o755)
+    api_port, web_port = free_port(), free_port()
+    demo_path, before = saved_demo(tmp_path)
+    env = make_env(tmp_path, api_port, web_port, path_prefix=bin_dir)
+    env.update(FAKE_UV_MARKER=str(marker), FAKE_NPM_LOG=str(npm_log))
+
+    proc = subprocess.Popen(
+        ["bash", str(RUN_SH), "--demo"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, start_new_session=True,
+    )
+    fake_api = None
+    try:
+        end = time.time() + 60
+        while not (marker.exists() and marker.read_text().strip()):  # 사전 검사를 통과하고 API를 켜기 시작했다
+            assert proc.poll() is None, proc.stdout.read()
+            assert time.time() < end, "run.sh가 API를 켜는 단계까지 가지 못했다"
+            time.sleep(0.1)
+        fake_api = FakeApi(api_port)  # 이제서야 다른 API가 8000(여기서는 임의 포트)을 잡는다
+        out, _ = proc.communicate(timeout=90)
+        assert proc.returncode != 0
+        assert "다른 프로그램이 쓰고 있어" in out
+        assert "준비 완료" not in out
+        npm_calls = npm_log.read_text() if npm_log.exists() else ""
+        assert "run dev" not in npm_calls  # 화면 서버는 한 번도 켜지 않았다
+        assert not is_listening(web_port)
+        assert get_json(f"http://127.0.0.1:{api_port}/api/health") == {"status": "ok"}  # 다른 사람의 API는 그대로
+        slow_api_pid = int(marker.read_text())
+        for _ in range(50):  # 이 스크립트가 켠 (느린) API 프로세스는 정리되었다
+            try:
+                os.kill(slow_api_pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError("run.sh가 켠 API 프로세스가 남아 있다")
+        assert demo_path.read_bytes() == before  # 저장된 시연 기록은 그대로
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGTERM)
+            proc.wait(timeout=30)
+        if fake_api is not None:
+            fake_api.close()
+
+
 # --- 3. 실제로 켜 보기 (화면 의존성이 깔린 컴퓨터에서만) ----------------------
 
 class Running:  # 백그라운드로 켠 run.sh 하나. 출력을 모으고, Ctrl+C처럼 끌 수 있다

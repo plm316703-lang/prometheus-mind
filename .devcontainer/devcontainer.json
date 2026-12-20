@@ -10,8 +10,8 @@
     // uv (Python 의존성 관리 도구)
     "ghcr.io/va-h/devcontainers-features/uv:1": {}
   },
-  // 컨테이너를 처음 만들 때 한 번: Python과 화면 의존성을 미리 설치한다
-  "postCreateCommand": "uv sync && cd web && npm ci",
+  // 컨테이너를 처음 만들 때 한 번: lsof(run.sh가 포트 주인을 확인하는 도구)가 없으면 설치하고, Python과 화면 의존성을 미리 설치한다
+  "postCreateCommand": "(command -v lsof >/dev/null || (sudo apt-get update && sudo apt-get install -y lsof)) && uv sync && cd web && npm ci",
   // 이 두 포트를 브라우저로 열 수 있게 전달한다
   "forwardPorts": [5173, 8000],
   "portsAttributes": {
