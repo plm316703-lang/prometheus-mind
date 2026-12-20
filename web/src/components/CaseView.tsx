@@ -4,9 +4,14 @@
 //   힌트를 열면 연 순서를 기록에 남겨야 하므로(0007 1항) 열기는 "새로 공부하기" 화면에서 한다
 import { useApi } from "../api";
 import type { Case } from "../types";
+import { CaseProblem } from "./CaseProblem";
 import { Loaded } from "./Loaded";
 
-export function CaseView() {
+interface Props {
+  onStudy: () => void; // "이 사례로 새로 공부하기"를 누르면 새로 공부하기 화면을 연다
+}
+
+export function CaseView({ onStudy }: Props) {
   const state = useApi<Case>("/api/cases/review-today");
   return (
     <section>
@@ -14,29 +19,7 @@ export function CaseView() {
       <Loaded state={state}>
         {(item) => (
           <article className="case">
-            <h3>{item.title}</h3>
-            <p>{item.problem.rule}</p>
-            <p className="muted">문제 속 오늘: {item.problem.today}</p>
-            <table>
-              <thead>
-                <tr>
-                  <th>기록</th>
-                  <th>공부한 날</th>
-                  <th>이미 한 복습</th>
-                </tr>
-              </thead>
-              <tbody>
-                {item.problem.records.map((record) => (
-                  <tr key={record.name}>
-                    <td>{record.name}</td>
-                    <td>{record.studied_on}</td>
-                    <td>
-                      {record.done_days.length ? record.done_days.map((d) => `${d}일 차`).join(", ") : "없음"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <CaseProblem item={item} />
             <h4>질문</h4>
             <ol>
               {item.problem.questions.map((q) => (
@@ -47,7 +30,9 @@ export function CaseView() {
               힌트 {item.helps.length}개는 닫혀 있습니다. 막힐 때 "새로 공부하기"에서 골라 열 수 있고, 연 힌트는 기록에
               남습니다.
             </p>
-            {/* 다음 화면 자리: "이 사례로 새로 공부하기" 버튼 → POST /api/records */}
+            <button type="button" className="primary" onClick={onStudy}>
+              이 사례로 새로 공부하기
+            </button>
           </article>
         )}
       </Loaded>

@@ -2,14 +2,14 @@
 // 목록에는 주제·날짜·사례·복습 횟수만 보여 준다. 설명·피드백은 그리지 않는다
 import { useApi } from "../api";
 import type { LearningRecord } from "../types";
+import { dateOnly } from "../schedule";
 import { Loaded } from "./Loaded";
 
-// "2026-12-08T10:00:00+09:00" → "2026-12-08" (기록한 날의 날짜 부분만)
-function dateOnly(isoText: string) {
-  return isoText.slice(0, 10);
+interface Props {
+  highlightId?: string; // 방금 저장한 기록의 id. 그 줄에 "새 기록" 표시를 붙인다
 }
 
-export function RecordList() {
+export function RecordList({ highlightId }: Props) {
   const state = useApi<LearningRecord[]>("/api/records");
   return (
     <section>
@@ -24,6 +24,7 @@ export function RecordList() {
             {records.map((record) => (
               <li key={record.id}>
                 <strong>{record.topic}</strong>
+                {record.id === highlightId && <span className="tag new">새 기록</span>}
                 <span className="muted">
                   {dateOnly(record.created_at)}
                   {record.case ? ` · 사례 ${record.case.id} v${record.case.version}` : ""}

@@ -5,21 +5,49 @@ import { useEffect, useState } from "react";
 export const NO_SERVER_DETAIL =
   "서버에서 응답을 받지 못했습니다. API 서버(uv run uvicorn ...)가 켜져 있는지 확인하세요.";
 
-// GET 요청을 보내고 JSON을 돌려준다. 실패하면 화면에 그대로 보여 줄 문장을 담은 Error를 던진다
-export async function getJson<T>(path: string): Promise<T> {
+// 서버가 보낸 오류 본문에서 화면에 보여 줄 문장을 꺼낸다
+// - HTTPException(400·404·409·500): {"detail": "정해 둔 문장"} → 문장 그대로
+// - 요청 모양 오류(422, Pydantic): {"detail": [{"loc": [...], "msg": "..."}, ...]} → 칸 이름과 메시지를 이어 붙인다
+function errorDetail(body: unknown): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const lines = detail.map((item: { loc?: unknown[]; msg?: string }) => {
+      const where = (item.loc ?? []).filter((part) => part !== "body").join(".");
+      return where ? `${where}: ${item.msg}` : String(item.msg);
+    });
+    return `입력 모양이 맞지 않습니다 — ${lines.join(" / ")}`;
+  }
+  return NO_SERVER_DETAIL;
+}
+
+// 요청을 보내고 JSON을 돌려준다. 실패하면 화면에 그대로 보여 줄 문장을 담은 Error를 던진다
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path); // /api/... → Vite 프록시 → FastAPI
+    response = await fetch(path, init); // /api/... → Vite 프록시 → FastAPI
   } catch {
     throw new Error(NO_SERVER_DETAIL); // 네트워크 자체가 실패한 경우
   }
   if (!response.ok) {
-    // FastAPI의 HTTPException은 {"detail": "..."} 모양으로 온다. 서버가 정해 둔 문구를 그대로 보여 준다
     const body = await response.json().catch(() => null); // 본문이 JSON이 아니면 null
-    const detail = typeof body?.detail === "string" ? body.detail : NO_SERVER_DETAIL;
-    throw new Error(`${detail} (HTTP ${response.status})`);
+    throw new Error(`${errorDetail(body)} (HTTP ${response.status})`);
   }
   return (await response.json()) as T;
+}
+
+// GET 요청 (읽기)
+export function getJson<T>(path: string): Promise<T> {
+  return requestJson<T>(path);
+}
+
+// POST 요청 (새로 만들기): body를 JSON 글자로 바꿔 보낸다
+export function postJson<T>(path: string, body: unknown): Promise<T> {
+  return requestJson<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" }, // FastAPI가 본문을 JSON으로 읽게 알려 준다
+    body: JSON.stringify(body),
+  });
 }
 
 // 요청 하나의 상태: 불러오는 중 / 실패 / 성공

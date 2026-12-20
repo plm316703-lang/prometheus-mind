@@ -1,0 +1,42 @@
+# 웹 화면(web/)을 GitHub 컴퓨터에서 자동으로 검사한다 (CI): 타입 검사 → 빌드 → vitest
+name: Web Tests
+
+on:
+  push:
+    branches: [main]          # main에 머지되면 실행
+  pull_request:
+    branches: [main]          # main으로 가는 PR을 만들거나 새로 push하면 실행
+  workflow_dispatch:          # Actions 화면에서 손으로도 실행할 수 있게
+
+permissions:
+  contents: read              # 코드 읽기 권한만 준다 (쓰기 권한 없음)
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web   # 아래 run 명령은 모두 web/ 폴더에서 실행한다
+
+    steps:
+      - name: 저장소 코드 가져오기
+        uses: actions/checkout@v7
+
+      - name: Node.js 22 설치
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22                          # Vite 8은 Node 20.19+ 또는 22.12+가 필요하다
+          cache: npm                                # 내려받은 패키지를 저장해 두고 다음 실행에서 다시 쓴다 (속도)
+          cache-dependency-path: web/package-lock.json
+
+      - name: 의존성 설치
+        run: npm ci                  # package-lock.json과 정확히 같은 버전만 설치한다 (lock과 다르면 멈춘다)
+
+      - name: 타입 검사
+        run: npm run typecheck       # tsc --noEmit
+
+      - name: 빌드
+        run: npm run build           # 배포용 파일이 만들어지는지 확인한다
+
+      - name: 화면 테스트
+        run: npm test                # vitest run
