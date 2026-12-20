@@ -1,0 +1,27 @@
+"""어느 로컬 AI에 물을지 고른다.
+
+- 기본은 LM Studio (2026-12-20 개발자 승인, 0018 5항 보충)
+- PROMETHEUS_LOCAL_AI=ollama 로 켜면 예전처럼 Ollama(127.0.0.1:21567, qwen3:8b)에 묻는다
+- 모르는 값이면 실수로 엉뚱한 곳에 묻지 않도록 아무 AI에도 묻지 않는다 (사전 작성 힌트만 나간다)
+"""
+
+import asyncio
+import os
+
+from prometheus_mind import lmstudio, ollama
+from prometheus_mind.practice import TutorRequest, TutorResponse
+
+PROVIDERS = {"lmstudio": lmstudio, "ollama": ollama}
+
+
+def provider():
+    return PROVIDERS.get(os.environ.get("PROMETHEUS_LOCAL_AI", "lmstudio"))
+
+
+async def query(body: TutorRequest | None = None) -> TutorResponse | None:
+    chosen = provider()
+    return None if chosen is None else await chosen.query(body)
+
+
+if __name__ == "__main__":
+    asyncio.run(query())  # 선택적 예열. 학습 입력은 보내지 않는다.

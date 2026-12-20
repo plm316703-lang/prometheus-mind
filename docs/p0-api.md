@@ -34,7 +34,7 @@ export interface TutorRequest {
   independent: boolean;
 }
 export interface TutorResponse {
-  source: "ollama" | "hint";
+  source: "ollama" | "lmstudio" | "hint";
   text: string;
   model: string | null;
 }
@@ -90,8 +90,19 @@ run 결과는 Promise<{stdout:string,stderr:string,error:{type:string,message:st
 
 ## 실행과 저장
 
-기본 실행은 예열하지 않는다. `PROMETHEUS_WARMUP=1 ./run.sh --demo`는
-127.0.0.1:21567의 Ollama에 qwen3:8b 예열을 요청한다. 실패해도 학습을 계속한다.
+로컬 AI는 기본으로 LM Studio(127.0.0.1:1234, OpenAI 호환 /v1)를 쓴다 (2026-12-20 승인).
+LM Studio에서 서버를 켜고(`lms server start`) 모델을 미리 불러 둔다. 모델이 불러와 있지 않으면 묻지 않고 사전 작성 힌트를 쓴다.
+
+| 환경 변수 | 기본값 | 뜻 |
+|---|---|---|
+| `PROMETHEUS_LOCAL_AI` | `lmstudio` | `ollama`로 바꾸면 아래 Ollama 설정을 쓴다. 다른 값이면 AI에 묻지 않는다 |
+| `PROMETHEUS_LMSTUDIO_MODEL` | `qwen/qwen4-35b-a3b` | LM Studio에 불러 둔 모델 이름 |
+| `PROMETHEUS_LMSTUDIO_PORT` | `1234` | LM Studio 서버 포트 (주소는 127.0.0.1 고정) |
+
+생각(reasoning) 단계는 끄고(`reasoning_effort: "none"`) 요청한다. 길이 제한에 잘린 답은 쓰지 않는다.
+
+기본 실행은 예열하지 않는다. `PROMETHEUS_WARMUP=1 ./run.sh --demo`는 고른 로컬 AI에
+모델이 준비됐는지 확인한다(Ollama는 127.0.0.1:21567의 qwen3:8b 예열). 실패해도 학습을 계속한다.
 모델을 자동 설치하지 않는다. 현재 입력은 로컬 모델 정보 확인 후 전송한다.
 Ollama 자체의 구성과 로깅은 이 앱이 제어하지 않는다. 신뢰하는 로컬 서버를 사용한다.
 

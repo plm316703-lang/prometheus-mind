@@ -158,7 +158,7 @@ export interface TutorRequest {
   independent: boolean;
 }
 export interface TutorResponse {
-  source: "ollama" | "hint";
+  source: "ollama" | "lmstudio" | "hint";
   text: string;
   model: string | null;
 }

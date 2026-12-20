@@ -96,7 +96,7 @@ class TutorRequest(Strict):
 
 
 class TutorResponse(Strict):
-    source: Literal["ollama", "hint"]
+    source: Literal["ollama", "lmstudio", "hint"]  # 로컬 AI 두 종류 또는 사전 작성
     text: Text
     model: Text | None
 

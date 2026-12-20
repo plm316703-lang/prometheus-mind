@@ -22,6 +22,7 @@ question = dict(role="tutor", lesson_id="variables", independent=False, input="�
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("PROMETHEUS_DATA_DIR", str(tmp_path / "normal"))
     monkeypatch.setattr(ollama.httpx2.AsyncClient, "post", forbidden)
+    monkeypatch.setattr(ollama.httpx2.AsyncClient, "get", forbidden)  # LM Studio 모델 확인도 막는다
 
 
 @pytest.fixture
@@ -97,6 +98,7 @@ def test_blocked():
 
 @pytest.mark.parametrize("role", ["student", "tutor"])
 def test_local(fake_unit, monkeypatch, role, caplog):
+    monkeypatch.setenv("PROMETHEUS_LOCAL_AI", "ollama")  # 예전 Ollama 경로
     calls = []
 
     async def post(self, endpoint, json):
@@ -118,6 +120,7 @@ def test_local(fake_unit, monkeypatch, role, caplog):
 
 
 def test_timeout_and_remote(fake_unit, monkeypatch):
+    monkeypatch.setenv("PROMETHEUS_LOCAL_AI", "ollama")  # 예전 Ollama 경로
     cancelled = []
 
     async def slow(*args, **kwargs):
@@ -211,3 +214,75 @@ def test_diagram(fake_unit):
                     "화살표(출발,도착)": [["변수", "출력"]], "설명": request.input}
     assert ollama.suitable("'변수'와 '출력'을 왜 연결했나요?", request)
     assert not ollama.suitable("'출력'과 '변수'를 왜 연결했나요?", request)
+
+
+# --- LM Studio (기본 로컬 AI) -------------------------------------------------
+from prometheus_mind import lmstudio, local_ai  # noqa: E402
+
+
+def lm_reply(content="‘입력’은 무엇인가요?", finish="stop", model=None, state="loaded"):
+    """LM Studio 서버를 흉내 내는 get·post. 보낸 요청은 calls에 모은다."""
+    calls = []
+
+    async def get(self, endpoint):
+        calls.append(("GET", endpoint, None))
+        assert not self.follow_redirects and not self.trust_env
+        info = {"id": lmstudio.MODEL, "state": state}
+        return lmstudio.httpx2.Response(200, json=info, request=lmstudio.httpx2.Request("GET", endpoint))
+
+    async def post(self, endpoint, json):
+        calls.append(("POST", endpoint, json))
+        payload = {"model": model or lmstudio.MODEL,
+                   "choices": [{"finish_reason": finish, "message": {"role": "assistant", "content": content}}]}
+        return lmstudio.httpx2.Response(200, json=payload, request=lmstudio.httpx2.Request("POST", endpoint))
+
+    return calls, get, post
+
+
+@pytest.mark.parametrize("role", ["student", "tutor"])
+def test_lmstudio(fake_unit, monkeypatch, role):
+    calls, get, post = lm_reply()
+    monkeypatch.setattr(lmstudio.httpx2.AsyncClient, "get", get)
+    monkeypatch.setattr(lmstudio.httpx2.AsyncClient, "post", post)
+    assert ask(role=role).json() == dict(source="lmstudio", text="‘입력’은 무엇인가요?", model=lmstudio.MODEL)
+    assert calls[0][1] == f"http://127.0.0.1:1234/api/v0/models/{lmstudio.MODEL}"
+    assert calls[1][1] == "http://127.0.0.1:1234/v1/chat/completions"
+    payload = calls[1][2]
+    assert payload["messages"] == [{"role": "system", "content": ollama.ROLES[role]},
+                                   {"role": "user", "content": question["input"]}]
+    assert payload["reasoning_effort"] == "none" and "tools" not in payload
+
+
+@pytest.mark.parametrize("bad", [
+    dict(state="not-loaded"),         # 모델이 안 올라와 있으면 묻지 않는다
+    dict(finish="length"),            # 길이 제한에 잘린 답
+    dict(model="other"),              # 다른 모델이 답함
+    dict(content="정답은 21인가요?"),  # 공개하면 안 되는 글
+])
+def test_lmstudio_falls_back(fake_unit, monkeypatch, bad):
+    calls, get, post = lm_reply(**bad)
+    monkeypatch.setattr(lmstudio.httpx2.AsyncClient, "get", get)
+    monkeypatch.setattr(lmstudio.httpx2.AsyncClient, "post", post)
+    assert ask().json() == dict(source="hint", model=None, text="첫 힌트")
+    if "state" in bad:
+        assert [c[0] for c in calls] == ["GET"]  # 학습 입력은 보내지 않았다
+
+
+def test_local_ai_choice(fake_unit, monkeypatch):
+    # ollama를 고르면 LM Studio에는 묻지 않고, 모르는 값이면 어디에도 묻지 않는다
+    async def forbidden_get(*args, **kwargs):
+        pytest.fail("LM Studio에 물으면 안 된다")
+
+    asked = []
+
+    async def fake_ollama(body):
+        asked.append(body.role)
+        return None
+
+    monkeypatch.setattr(lmstudio.httpx2.AsyncClient, "get", forbidden_get)
+    monkeypatch.setattr(ollama, "query", fake_ollama)
+    for value in ("ollama", "cloud"):
+        monkeypatch.setenv("PROMETHEUS_LOCAL_AI", value)
+        assert ask().json()["source"] == "hint"
+    assert asked == ["tutor"]  # ollama일 때 한 번만 물었다
+    assert local_ai.provider() is None

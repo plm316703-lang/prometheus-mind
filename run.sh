@@ -270,7 +270,7 @@ fi
 
 # 명시적으로 요청한 경우에만 예열한다. 실패해도 화면 실행은 계속한다.
 if [ "${PROMETHEUS_WARMUP:-0}" = 1 ]; then
-  uv run --no-sync python -m prometheus_mind.ollama >/dev/null 2>&1 &
+  uv run --no-sync python -m prometheus_mind.local_ai >/dev/null 2>&1 &
   WARM_PID=$!
 fi
 

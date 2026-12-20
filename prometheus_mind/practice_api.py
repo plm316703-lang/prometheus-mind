@@ -2,7 +2,7 @@ import asyncio
 
 from fastapi import APIRouter, HTTPException, Request
 
-from prometheus_mind import ollama, practice
+from prometheus_mind import local_ai, practice
 from prometheus_mind.practice import Attempt, AttemptRequest, Lesson, TutorRequest, TutorResponse
 
 router = APIRouter(prefix="/api")
@@ -24,7 +24,7 @@ async def tutor(body: TutorRequest, request: Request) -> TutorResponse:
         raise HTTPException(403, "독립 수행 중에는 도움을 받을 수 없습니다.")
     unit = lesson(body.lesson_id)
     async with asyncio.TaskGroup() as group:
-        task = group.create_task(ollama.query(body))
+        task = group.create_task(local_ai.query(body))
         while not task.done():
             if await request.is_disconnected():
                 task.cancel()
