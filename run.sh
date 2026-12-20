@@ -37,7 +37,7 @@ case "${1:-}" in
     echo "사용법: ./run.sh [--demo | --demo-reset]"
     echo "  (옵션 없음)    local_data/ 폴더에 기록을 저장하며 실행"
     echo "  --demo         demo_data/ 폴더로 시연. 처음이면 demo/records.json을 복사하고, 이미 있으면 그대로 이어 씀"
-    echo "  --demo-reset   demo_data/를 demo/records.json으로 덮어써 처음 상태로 되돌린 뒤 시연"
+    echo "  --demo-reset   시연 기록을 복원하고 시연 학습 시도를 지운 뒤 실행"
     exit 0 ;;
   *) echo "❌ 모르는 옵션입니다: $1  (./run.sh --help 참고)"; exit 1 ;;
 esac
@@ -152,8 +152,19 @@ if [ "$MODE" = normal ]; then
   # 따로 지정하지 않으면 저장소 안의 local_data/ 를 쓴다
   PROMETHEUS_DATA_DIR="${PROMETHEUS_DATA_DIR:-$ROOT/local_data}"
 else
+  NORMAL_DIR="${PROMETHEUS_DATA_DIR:-$ROOT/local_data}"
   PROMETHEUS_DATA_DIR="$DEMO_DIR"
+  # 개인 폴더와 시연 폴더가 같은 위치면 초기화를 막는다.
   mkdir -p "$PROMETHEUS_DATA_DIR"
+  if [[ "$DEMO_DIR" -ef "$ROOT/local_data" || "$DEMO_DIR" -ef "$ROOT/my_data" ||
+        "$DEMO_DIR" -ef "$NORMAL_DIR" ||
+        -L "$DEMO_DIR/records.json" || -L "$DEMO_DIR/attempts.json" ]]; then
+    echo "❌ 별도의 시연 폴더를 지정하세요."
+    exit 1
+  fi
+  if [ "$MODE" = demo-reset ]; then
+    rm -f "$DEMO_DIR/attempts.json"
+  fi
   if [ "$MODE" = demo-reset ] || [ ! -f "$PROMETHEUS_DATA_DIR/records.json" ]; then
     cp "$ROOT/demo/records.json" "$PROMETHEUS_DATA_DIR/records.json"
     echo "🎬 시연 기록을 처음 상태(demo/records.json)로 준비했습니다"
@@ -168,6 +179,7 @@ export PROMETHEUS_API_PORT="$API_PORT"  # web/vite.config.ts의 /api 프록시�
 # --- 6. 끄기 준비: 이 스크립트가 켠 프로세스만 끈다 ----------------
 API_PID=""
 WEB_PID=""
+WARM_PID=""
 
 # 프로세스와 그 자식·손자까지 모두 끈다
 kill_tree() {
@@ -184,6 +196,10 @@ cleanup() {
   fi
   echo ""
   echo "🛑 이 스크립트가 켠 서버를 끕니다..."
+  # 예열은 먼저 끝날 수 있다. 아직 이 셸에서 실행 중일 때만 종료한다.
+  if [ -n "$WARM_PID" ] && jobs -pr | grep -qx "$WARM_PID"; then
+    kill_tree "$WARM_PID"
+  fi
   for pid in $API_PID $WEB_PID; do
     kill_tree "$pid"
   done
@@ -250,6 +266,12 @@ API_PID=$!
 # 그 전에 켜면, 늦게 켜진 다른 API(예: 평소 기록을 쓰는 서버)로 /api 요청을 넘겨 --demo에서 평소 기록이 보일 수 있다.
 if ! wait_ready "API" "$API_PID" "$API_PORT" "http://127.0.0.1:$API_PORT/api/health"; then
   exit 1
+fi
+
+# 명시적으로 요청한 경우에만 예열한다. 실패해도 화면 실행은 계속한다.
+if [ "${PROMETHEUS_WARMUP:-0}" = 1 ]; then
+  uv run --no-sync python -m prometheus_mind.ollama >/dev/null 2>&1 &
+  WARM_PID=$!
 fi
 
 # --strictPort: 포트가 이미 쓰이고 있으면 다른 포트로 옮기지 않고 멈춘다 (엉뚱한 주소를 안내하지 않게)

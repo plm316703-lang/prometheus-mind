@@ -306,10 +306,13 @@ def test_demo_start_duplicate_refused_and_ctrl_c_stops(tmp_path):
 def test_demo_reset_restores_original_records(tmp_path):
     api_port, web_port = free_port(), free_port()
     demo_path, _ = saved_demo(tmp_path)
+    attempts = demo_path.with_name("attempts.json")
+    attempts.write_text("[]")
     run = Running(make_env(tmp_path, api_port, web_port), "--demo-reset")
     try:
         run.wait_ready()
         assert demo_path.read_bytes() == DEMO_SOURCE.read_bytes()
+        assert not attempts.exists()
         assert len(get_json(f"http://127.0.0.1:{api_port}/api/records")) == len(
             json.loads(DEMO_SOURCE.read_text(encoding="utf-8"))
         )

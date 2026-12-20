@@ -69,3 +69,15 @@ id는 저장 직전 crypto.randomUUID()로 발급하고 동일 본문 재시도�
 web/src/runner.ts는 run(code,{timeoutMs,maxOutput}), stop(), onStatus(listener)를 이름으로 내보낸다.
 onStatus는 구독 해제 함수를 반환하며 상태는 loading, ready, running, stopped 중 하나다.
 run 결과는 Promise<{stdout:string,stderr:string,error:{type:string,message:string,line:number|null}|null,timedOut:boolean,truncated:boolean,stopped:boolean}>다.
+
+## 실행과 저장
+
+기본 실행은 예열하지 않는다. `PROMETHEUS_WARMUP=1 ./run.sh --demo`는
+127.0.0.1:11434의 Ollama에 qwen3:8b 예열을 요청한다. 실패해도 학습을 계속한다.
+모델을 자동 설치하지 않는다. 현재 입력은 로컬 모델 정보 확인 후 전송한다.
+Ollama 자체의 구성과 로깅은 이 앱이 제어하지 않는다. 신뢰하는 로컬 서버를 사용한다.
+
+일반 실행은 local_data, --demo는 demo_data에 attempts.json을 보존한다.
+--demo-reset은 시연 시도를 지우고 기존 복습 기록을 시연 원본으로 복원한다.
+저장 잠금은 기존 기록처럼 단일 서버 프로세스 기준이다. 같은 폴더를 여러 서버에서 동시에 쓰지 않는다.
+독립 수행 여부와 도움 내역은 화면이 전달한 자기보고이며 서버에서 따로 채점하지 않는다.
