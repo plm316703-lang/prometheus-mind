@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient  # 서버를 띄우지 않고 app에 �
 
 import prometheus_mind.api  # api 파일을 통째로 가져온다 (ENV_PATH를 바꿔치기하려고)
 import prometheus_mind.cases  # cases 파일을 통째로 가져온다 (CASES_DIR을 바꿔치기하려고)
+import prometheus_mind.store  # 다른 요청이 먼저 저장한 상황을 만든다 (update_record)
 from prometheus_mind.api import app, load_env  # 시험할 API와 .env 읽기 함수
 from prometheus_mind.learn import new_record  # 정상 기록을 만든다
 from prometheus_mind.store import save_record  # 정상 기록을 저장한다
@@ -419,3 +420,178 @@ def test_post_record_returns_500_when_case_file_damaged(records_path, tmp_path, 
 # 엔드포인트는 def다 (0013)
 def test_create_record_is_not_async():
     assert not inspect.iscoroutinefunction(prometheus_mind.api.create_record)
+
+
+# ---------------------------------------------------------------
+# POST /api/records/{record_id}/reviews: 복습 결과 덧붙이기 (0017 발표 준비)
+# 모든 테스트는 records_path로 PROMETHEUS_DATA_DIR를 임시 폴더로 바꾼다 (진짜 my_data를 건드리지 않음).
+# 기록은 12-07에 만든 것으로 고정하고, 오늘은 TODAY(12-11)로 고정한다 → 1·3일 차가 "오늘의 복습"에 보인다.
+# ---------------------------------------------------------------
+def _saved_record(records_path):  # 12-07에 만든 정상 기록 한 건을 저장하고 돌려준다 (revision 1)
+    record = _record_created_at("for반복문", "2026-12-07T23:30:00+09:00")
+    save_record(record, records_path)
+    return record
+
+
+def _reviews_url(record):  # 기록 한 건의 복습 결과 주소
+    return f"/api/records/{record['id']}/reviews"
+
+
+# 정상 요청이면 201과 바뀐 기록 전체. GET /api/records에 그대로 보이고, 오늘의 복습에서 그 차수가 빠진다
+def test_post_review_returns_201_and_updated_record(records_path, fixed_today):
+    record = _saved_record(records_path)
+    assert client.get("/api/reviews/today").json()[0]["days"] == [1, 3]  # 요청 전: 1·3일 차가 남아 있다
+    response = client.post(_reviews_url(record), json={"day": 1, "result": "pass"})
+    assert response.status_code == 201
+    saved = response.json()
+    review = saved["reviews"][0]
+    assert datetime.fromisoformat(review["done_at"]).tzinfo is not None  # 서버가 만든 시각, 시간대 포함
+    assert saved == {**record, "revision": 2, "reviews": [{"day": 1, "done_at": review["done_at"], "result": "pass"}]}  # 다른 칸은 그대로
+    assert client.get("/api/records").json() == [saved]  # 새 기록이 생기지 않고 같은 기록에 붙었다
+    assert client.get("/api/reviews/today").json() == [{"record": saved, "days": [3]}]  # 1일 차가 빠졌다
+
+
+# 같은 차수에 완료 결과를 두 번 내면 400이고, 첫 결과와 파일이 그대로다 (중복 요청 포함, MVP 복습 결과 규칙)
+@pytest.mark.parametrize("first", ["pass", "fail"])  # fail도 완료다
+@pytest.mark.parametrize("second", ["pass", "fail", "skip"])  # 완료 뒤에는 skip도 낼 수 없다
+def test_post_review_rejects_day_already_completed(records_path, first, second):
+    record = _saved_record(records_path)
+    assert client.post(_reviews_url(record), json={"day": 1, "result": first}).status_code == 201
+    before = records_path.read_bytes()  # 첫 결과가 저장된 파일
+    response = client.post(_reviews_url(record), json={"day": 1, "result": second})
+    assert response.status_code == 400
+    assert response.json() == {"detail": "이미 기록된 복습 차수입니다."}
+    assert records_path.read_bytes() == before  # 첫 결과가 그대로 남았다
+
+
+# skip은 완료가 아니라서 skip → skip → pass 순서로 모두 받는다. pass 전까지 그 차수는 오늘의 복습에 남는다 (0008)
+def test_post_review_allows_skip_then_pass(records_path, fixed_today):
+    record = _saved_record(records_path)
+    for _ in range(2):
+        response = client.post(_reviews_url(record), json={"day": 1, "result": "skip"})
+        assert response.status_code == 201
+        assert client.get("/api/reviews/today").json()[0]["days"] == [1, 3]  # skip한 1일 차가 남아 있다
+    response = client.post(_reviews_url(record), json={"day": 1, "result": "pass"})
+    assert response.status_code == 201
+    saved = response.json()
+    assert [(r["day"], r["result"]) for r in saved["reviews"]] == [(1, "skip"), (1, "skip"), (1, "pass")]  # 추가만, 순서대로
+    assert saved["revision"] == 4  # 저장할 때마다 1씩 늘었다
+    assert client.get("/api/reviews/today").json()[0]["days"] == [3]
+
+
+# 파일에 없는 기록이면 404. 파일이 없을 때도 404이고 새로 만들지 않는다
+def test_post_review_returns_404_for_unknown_record(records_path):
+    url = f"/api/records/{uuid.uuid4()}/reviews"
+    response = client.post(url, json={"day": 1, "result": "pass"})
+    assert response.status_code == 404
+    assert response.json() == {"detail": "요청한 기록이 없습니다."}
+    assert not records_path.exists()  # 파일이 없을 때 새로 만들지 않았다
+    _saved_record(records_path)  # 다른 기록이 있어도
+    before = records_path.read_bytes()
+    assert client.post(url, json={"day": 1, "result": "pass"}).status_code == 404
+    assert records_path.read_bytes() == before
+
+
+# 주소의 기록 ID가 UUID가 아니면 422 (경로 문자도 여기서 막힌다)
+@pytest.mark.parametrize("bad_id", ["not-a-uuid", "old-1", "123e4567-e89b-12d3-a456-42661417400z", "1234"])
+def test_post_review_returns_422_for_bad_record_id(records_path, bad_id):
+    response = client.post(f"/api/records/{bad_id}/reviews", json={"day": 1, "result": "pass"})
+    assert response.status_code == 422
+    assert not records_path.exists()
+
+
+# 본문 모양이 틀리면 422이고 파일은 그대로다. done_at·revision은 서버가 정하므로 보낼 수 없다
+@pytest.mark.parametrize("body", [
+    pytest.param({"day": 2, "result": "pass"}, id="day-2"),
+    pytest.param({"day": 0, "result": "pass"}, id="day-0"),
+    pytest.param({"day": "1", "result": "pass"}, id="string-day"),  # "1"을 1로 바꿔 주지 않는다 (0013)
+    pytest.param({"day": True, "result": "pass"}, id="bool-day"),
+    pytest.param({"day": 1.0, "result": "pass"}, id="float-day"),
+    pytest.param({"day": None, "result": "pass"}, id="null-day"),
+    pytest.param({"result": "pass"}, id="missing-day"),
+    pytest.param({"day": 1, "result": "PASS"}, id="upper-result"),
+    pytest.param({"day": 1, "result": "done"}, id="bad-result"),
+    pytest.param({"day": 1, "result": None}, id="null-result"),
+    pytest.param({"day": 1}, id="missing-result"),
+    pytest.param({"day": 1, "result": "pass", "extra": 1}, id="extra-field"),
+    pytest.param({"day": 1, "result": "pass", "done_at": "2026-12-08T20:00:00+09:00"}, id="client-sends-done-at"),
+    pytest.param({"day": 1, "result": "pass", "revision": 1}, id="client-sends-revision"),
+    pytest.param({"day": 1, "result": "pass", "reviews": []}, id="client-sends-reviews"),  # 지난 복습을 바꿀 길이 없다
+])
+def test_post_review_returns_422_for_bad_body(records_path, body):
+    record = _saved_record(records_path)
+    before = records_path.read_bytes()
+    response = client.post(_reviews_url(record), json=body)
+    assert response.status_code == 422
+    assert records_path.read_bytes() == before
+
+
+# 기록 파일이 손상되면 500과 정해 둔 문구. 경로·기록 내용을 내보내지 않고 원본은 그대로 (0014)
+def test_post_review_returns_500_when_file_damaged(records_path):
+    data = b'[{"answer": "secret-note",}]'
+    records_path.write_bytes(data)
+    response = client.post(f"/api/records/{uuid.uuid4()}/reviews", json={"day": 1, "result": "pass"})
+    assert response.status_code == 500
+    assert response.json() == {"detail": DAMAGED_DETAIL}
+    assert str(records_path.parent) not in response.text and "secret-note" not in response.text
+    assert records_path.read_bytes() == data
+
+
+# 같은 ID의 기록이 여러 건이면 하나를 임의로 고르지 않고 409. 파일은 그대로 (0012)
+def test_post_review_returns_409_for_duplicate_ids(records_path):
+    record = new_record("복습", "원본")
+    copies = [{**record, "revision": 1}, {**record, "topic": "다른 사본", "revision": 1}]
+    records_path.write_text(json.dumps(copies, ensure_ascii=False), encoding="utf-8")
+    before = records_path.read_bytes()
+    response = client.post(_reviews_url(record), json={"day": 1, "result": "pass"})
+    assert response.status_code == 409
+    assert response.json() == {"detail": prometheus_mind.api.RECORD_DUPLICATE_DETAIL}
+    assert records_path.read_bytes() == before
+
+
+# 읽은 뒤 저장하기 전에 다른 요청이 먼저 저장하면 409. 먼저 저장된 결과를 덮어쓰지 않는다 (0011)
+def test_post_review_returns_409_when_record_changed_meanwhile(records_path, monkeypatch):
+    record = _saved_record(records_path)
+    real_load = prometheus_mind.api.load_records
+
+    def load_then_other_request_saves():  # 이 요청이 읽은 직후, 다른 요청이 3일 차 fail을 먼저 저장한 상황
+        records = real_load()
+        other = json.loads(records_path.read_text(encoding="utf-8"))[0]
+        other["reviews"].append({"day": 3, "done_at": "2026-12-10T20:00:00+09:00", "result": "fail"})
+        prometheus_mind.store.update_record(other, records_path)  # revision 1 → 2
+        return records  # 이 요청은 revision 1인 옛 사본을 들고 있다
+
+    monkeypatch.setattr(prometheus_mind.api, "load_records", load_then_other_request_saves)
+    response = client.post(_reviews_url(record), json={"day": 1, "result": "pass"})
+    assert response.status_code == 409
+    assert response.json() == {"detail": prometheus_mind.api.RECORD_CONFLICT_DETAIL}
+    assert response.json()["detail"] != prometheus_mind.api.RECORD_DUPLICATE_DETAIL  # 화면이 두 409를 구분할 수 있다 (0013)
+    saved = json.loads(records_path.read_text(encoding="utf-8"))[0]
+    assert saved["revision"] == 2 and [r["day"] for r in saved["reviews"]] == [3]  # 먼저 저장된 결과만 있다
+
+
+# 수정 번호가 없는 옛 기록도 복습 결과를 붙일 수 있다. 번호는 1이 되고 형식 버전은 그대로 (0011, MVP 4.4)
+def test_post_review_on_legacy_record(records_path):
+    legacy = {"id": str(uuid.uuid4()), "schema_version": 1, "created_at": "2026-12-01T09:00:00+09:00", "topic": "옛 기록", "questions": [], "reviews": []}
+    records_path.write_text(json.dumps([legacy], ensure_ascii=False), encoding="utf-8")
+    response = client.post(_reviews_url(legacy), json={"day": 1, "result": "fail"})
+    assert response.status_code == 201
+    saved = response.json()
+    assert saved["revision"] == 1 and saved["schema_version"] == 1
+    assert "opened_helps" not in saved  # 없던 칸을 채우지 않는다
+
+
+# reviews 칸이 없는 이상한 기록에는 칸을 새로 만들지 않고 400. 파일은 그대로
+def test_post_review_returns_400_when_record_has_no_reviews(records_path):
+    odd = {"id": str(uuid.uuid4()), "topic": "복습 칸 없음"}
+    records_path.write_text(json.dumps([odd], ensure_ascii=False), encoding="utf-8")
+    before = records_path.read_bytes()
+    response = client.post(_reviews_url(odd), json={"day": 1, "result": "pass"})
+    assert response.status_code == 400
+    assert response.json() == {"detail": prometheus_mind.api.REVIEWS_MISSING_DETAIL}
+    assert records_path.read_bytes() == before
+
+
+# 엔드포인트는 def다 (0013)
+def test_create_review_is_not_async():
+    assert not inspect.iscoroutinefunction(prometheus_mind.api.create_review)

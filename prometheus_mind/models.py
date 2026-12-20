@@ -1,5 +1,5 @@
 #바깥에서 들어오는 데이터를 검사하는 pydantic모델모음(0013)
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator  # StrictInt: "1"·True·1.0 같은 값을 정수로 바꿔 주지 않고 거부하는 정수
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator  # StrictInt: "1"·True·1.0 같은 값을 정수로 바꿔 주지 않고 거부하는 정수
 # ConfigDict: 모델 설정(예: 모르는 칸 거부, /docs 예시)을 적는 도구
 from typing import Literal
 from datetime import date
@@ -198,3 +198,31 @@ class SavedRecord(BaseModel):  # 저장에 성공한 기록 한 건 (201 응답)
     exercise : ExerciseOut
     reviews : list[ReviewOut] = Field(description="복습 목록. 새 기록은 빈 목록")
     open_questions : list[str]
+
+
+# ---------------------------------------------------------------
+# POST /api/records/{record_id}/reviews 요청 모델 (0017 발표 준비, AI 작성)
+# 화면이 보낼 수 있는 칸은 차수(day)와 결과(result) 두 개뿐이다.
+# done_at(복습한 시각)은 learn.add_review가 서버 시계로 만든다. 그래서 칸이 없고, 보내면 422다 (MVP M4).
+# 같은 차수 중복, 완료 뒤 skip 같은 학습 규칙은 learn.add_review가 맡는다. 여기서는 모양만 검사한다.
+# ---------------------------------------------------------------
+class NewReviewRequest(BaseModel):  # 기록 한 건에 복습 결과 한 건을 덧붙여 달라는 요청
+    model_config = ConfigDict(
+        extra="forbid",  # done_at·revision 같은 정의하지 않은 칸은 422로 거부한다
+        json_schema_extra={"examples": [{"day": 1, "result": "pass"}]},  # /docs의 "Try it out" 예시
+    )
+    # StrictInt: "1"·true·1.0을 1로 바꿔 주지 않는다 (0013의 day 엄격 검사). Literal[1, 3, 7]은 true·1.0을 통과시켜서 쓰지 않는다
+    day : StrictInt = Field(
+        json_schema_extra={"enum": [1, 3, 7]},  # /docs에 허용 값을 보여 준다 (실제 검사는 아래 check_day)
+        description="복습 차수. 첫 학습한 날로부터 1·3·7일 차 중 하나",
+    )
+    result : Literal["pass", "fail", "skip"] = Field(
+        description="AI 없이 다시 풀어 본 결과. skip(건너뜀)은 완료로 치지 않아 나중에 pass/fail을 낼 수 있다 (0008)",
+    )
+
+    @field_validator("day")  # day 칸의 정수 검사가 끝난 뒤 한 번 더 검사한다
+    @classmethod
+    def check_day(cls, value):  # 1·3·7이 아니면 422로 거부한다
+        if value not in (1, 3, 7):
+            raise ValueError("복습 차수는 1, 3, 7 중 하나여야 합니다.")
+        return value

@@ -1,11 +1,12 @@
+import uuid  # 주소에 들어온 기록 ID를 UUID 형식으로 검사한다
 from datetime import date
 from contextlib import asynccontextmanager  # "열고 → 멈춤 → 닫기" 모양의 함수를 만들어 주는 도구
 from pathlib import Path  # 파일 위치를 다루는 도구
 from dotenv import load_dotenv  # .env 파일을 읽어 환경 변수(os.environ)에 넣어 주는 도구
 from fastapi import FastAPI, HTTPException, Path as ApiPath  # API를 만드는 도구
-from prometheus_mind.store import load_records, save_record, RecordFileError, DuplicateRecordError
-from prometheus_mind.learn import due_reviews, new_record, set_case, add_question, open_help, set_exercise, add_open_question
-from prometheus_mind.models import NewRecordRequest, SavedRecord  # POST /api/records 요청·응답 모양 (0017)
+from prometheus_mind.store import load_records, save_record, update_record, RecordFileError, DuplicateRecordError, RecordConflictError
+from prometheus_mind.learn import due_reviews, new_record, set_case, add_question, open_help, set_exercise, add_open_question, add_review
+from prometheus_mind.models import NewRecordRequest, SavedRecord, NewReviewRequest  # POST 요청·응답 모양 (0017)
 from prometheus_mind.cases import load_case, CaseNotFoundError, CaseFileError
 
 ENV_PATH = Path(__file__).parent.parent / ".env"  # 저장소 폴더의 .env 위치 (실행 위치와 관계없이 같은 파일)
@@ -13,6 +14,10 @@ DAMAGED_DETAIL = "기록 파일이 손상되어 읽을 수 없습니다. 원본 
 CASE_UNKNOWN_DETAIL = "요청한 사례가 없습니다."  # 기록에 적은 사례가 cases/ 폴더에 없을 때
 CASE_VERSION_DETAIL = "사례 버전이 현재 사례와 다릅니다."  # 기록에 적은 버전이 사례 파일의 version과 다를 때
 CASE_DAMAGED_DETAIL = "사례 파일을 읽을 수 없습니다."  # 사례 파일이 깨졌을 때 보내는 정해 둔 문구. 경로·내부 오류는 내보내지 않는다 (#44)
+RECORD_UNKNOWN_DETAIL = "요청한 기록이 없습니다."  # 주소의 기록 ID와 같은 기록이 파일에 없을 때 (404)
+RECORD_DUPLICATE_DETAIL = "같은 ID의 기록이 여러 건이라 복습 결과를 붙일 기록을 정할 수 없습니다. 원본 파일은 바꾸지 않았습니다."  # 0012: 임의로 고르지 않는다 (409)
+RECORD_CONFLICT_DETAIL = "기록이 방금 다른 요청으로 바뀌었습니다. 최신 기록을 다시 읽어 확인해 주세요."  # RecordConflictError (409). 위 문구와 달라서 화면이 원인을 구분할 수 있다 (0013)
+REVIEWS_MISSING_DETAIL = "이 기록은 복습 목록 칸이 없어 복습 결과를 붙일 수 없습니다."  # reviews 칸이 없거나 목록이 아닌 이상한 기록 (400)
 
 # 서버 컴퓨터의 오늘 날짜를 돌려준다
 # 변수가 아니라 함수인 이유: 부를 때마다 다시 계산해서 서버를 켠 채 자정이 지나도 맞는 날짜가 나온다
@@ -120,4 +125,64 @@ def create_record(body: NewRecordRequest):  # store.py·cases.py가 파일을 �
         raise HTTPException(status_code=409, detail="중복 ID입니다. 이미 저장된 기록입니다.")
     except RecordFileError:  # 기록 파일이 손상되어 있으면 새 기록도 쓰지 않는다 (0014)
         raise HTTPException(status_code=500, detail=DAMAGED_DETAIL)
+    return record
+
+
+# ---------------------------------------------------------------
+# POST /api/records/{record_id}/reviews: 저장된 기록 한 건에 복습 결과 한 건을 덧붙인다 (0017 발표 준비, AI 작성)
+# 큰 흐름: 주소의 ID 검사(UUID, 실패하면 422) + 본문 검사(Pydantic, 실패하면 422)
+#        → 파일에서 그 기록 찾기 → learn.add_review로 규칙 검사·덧붙이기 → store.update_record로 저장
+# "추가만" 한다 (0013, 0017 5항): 화면은 day·result만 보내고, 기록 전체나 지난 복습을 보낼 방법이 없다.
+# 학습 규칙(같은 차수 완료 결과 한 건, skip은 완료가 아님, 완료 뒤 skip 금지)은 add_review만 쓴다.
+# ---------------------------------------------------------------
+@app.post(
+    "/api/records/{record_id}/reviews",
+    status_code=201,  # 성공하면 201(복습 결과 한 건이 새로 생김)
+    responses={  # /docs에 실패 응답도 보여 준다
+        400: {"description": "학습 규칙 위반 (이미 완료(pass/fail)한 차수에 다시 제출, 완료 뒤 skip 등)"},
+        404: {"description": "주소의 ID와 같은 기록이 없음"},
+        409: {"description": "같은 ID의 기록이 여러 건이거나(0012), 처리하는 사이 기록이 다른 요청으로 바뀜(0011). detail 문구로 구분한다"},
+        500: {"description": "기록 파일을 읽을 수 없음"},
+    },
+    summary="복습 결과 덧붙이기",
+    description="저장된 기록 한 건의 reviews 끝에 복습 결과 한 건을 덧붙이고, 바뀐 기록 전체를 돌려준다. "
+                "done_at(복습한 시각)은 서버가 정한다. 기록 전체나 지난 복습을 바꾸는 방법은 없다.",
+)
+def create_review(
+    body: NewReviewRequest,  # 본문: {"day": 1, "result": "pass"}
+    record_id: uuid.UUID = ApiPath(description="복습 결과를 붙일 기록의 ID (UUID)"),  # UUID가 아니면 FastAPI가 422로 거부한다
+):  # store.py가 파일을 기다리는 함수라서 async 없이 def (0013)
+    # 1. 기록 찾기: 이번에 읽은 사본(과 그 revision)으로 수정한다
+    try:
+        records = load_records()
+    except RecordFileError:  # 기록 파일이 손상되어 있으면 아무것도 쓰지 않는다 (0014)
+        raise HTTPException(status_code=500, detail=DAMAGED_DETAIL)
+    wanted = str(record_id)  # UUID → 소문자 표준 문자열 (저장된 id와 같은 모양)
+    matches = [r for r in records if isinstance(r, dict) and r.get("id") == wanted]  # 글자 같은 이상한 항목은 건너뛴다
+    if not matches:
+        raise HTTPException(status_code=404, detail=RECORD_UNKNOWN_DETAIL)
+    if len(matches) > 1:  # 같은 ID가 여러 건이면 하나를 임의로 고르지 않는다 (0012). update_record도 같은 이유로 거부한다
+        raise HTTPException(status_code=409, detail=RECORD_DUPLICATE_DETAIL)
+    record = matches[0]
+    if not isinstance(record.get("reviews"), list):  # 복습 칸이 없는 기록에 칸을 새로 만들어 채우지 않는다 (MVP 4.4)
+        raise HTTPException(status_code=400, detail=REVIEWS_MISSING_DETAIL)
+
+    # 2. 규칙 검사와 덧붙이기: 규칙 위반이면 add_review가 ValueError를 내고 record를 바꾸지 않는다
+    try:
+        add_review(record, body.day, body.result)  # done_at은 여기서 서버 시계로 생긴다
+    except ValueError as e:
+        # learn.py의 오류 문장은 입력값·경로를 넣지 않은 정해 둔 한국어 문장이라 그대로 알려 준다
+        raise HTTPException(status_code=400, detail=str(e))
+
+    # 3. 저장: 1에서 읽은 revision이 아직 최신일 때만 쓴다 (0011). 성공하면 record의 revision이 1 늘어난다
+    try:
+        update_record(record)
+    except RecordConflictError:  # 읽은 뒤 다른 요청이 먼저 저장했다. 옛 사본으로 덮어쓰지 않는다
+        raise HTTPException(status_code=409, detail=RECORD_CONFLICT_DETAIL)
+    except DuplicateRecordError:  # 읽은 뒤 같은 ID가 하나 더 생겼다 (거의 없음)
+        raise HTTPException(status_code=409, detail=RECORD_DUPLICATE_DETAIL)
+    except RecordFileError:  # 읽은 뒤 파일이 손상되었다
+        raise HTTPException(status_code=500, detail=DAMAGED_DETAIL)
+    except ValueError as e:  # 저장된 수정 번호가 정수가 아닌 기록 등. store.py의 정해 둔 문장(경로 없음)을 그대로 알린다
+        raise HTTPException(status_code=400, detail=str(e))
     return record
