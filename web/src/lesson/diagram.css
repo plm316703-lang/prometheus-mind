@@ -1,9 +1,11 @@
 .concept-map { min-width: 0; overflow-wrap: anywhere; margin-block: 1rem; }
 .map-scroll { overflow: auto; border: 1px solid var(--border-strong); border-radius: 12px; margin-block: .75rem; }
-.map-board { width: 604px; height: 450px; background: var(--surface-code); }
-.map-board .react-flow__node { display: grid; place-items: center; padding: 4px; overflow-wrap: anywhere; font-size: 14px; border-color: var(--color-graphite); }
+.map-board { min-width: 100%; background: var(--surface-code); }
+.map-board .react-flow__node { display: grid; place-items: center; background: var(--surface-card); color: var(--text-primary); padding: 4px; overflow-wrap: anywhere; font-size: 14px; border-color: var(--color-graphite); line-height: 1.2; }
 .map-board .map-current { background: var(--color-accent-soft); border: 2px solid var(--color-accent-strong); }
 .map-board .react-flow__handle { opacity: 0; }
 .map-tools { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,145px),1fr)); gap: .75rem; margin-bottom: 1rem; }
 .map-tools label { display: grid; gap: .3rem; font-size: var(--text-sm); }
 .map-tools :is(input,select) { min-width: 0; width: 100%; font: inherit; padding: .45rem; border: 1px solid var(--border-strong); border-radius: 8px; accent-color: var(--color-accent-strong); }
+.map-board .react-flow__attribution a { color: #333; }
+.map-tools select { background: var(--surface-card); color: var(--text-primary); }

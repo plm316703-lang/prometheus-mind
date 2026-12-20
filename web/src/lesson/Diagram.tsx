@@ -46,13 +46,16 @@ export function ConceptMap({ graph, onChange }: Props) {
       </>}
       {current && <>
         <div className="map-scroll">
-          <div className="map-board">
+          <div className="map-board" style={{
+            width: editable ? 604 : Math.max(...nodes.map(n => n.x + n.size + 32)),
+            height: editable ? 450 : Math.max(...nodes.map(n => n.y + n.size + 40)),
+          }}>
             <ReactFlow
               nodes={nodes.map(n => ({
-                id: n.id, position: { x: n.x, y: n.y }, data: { label: n.label },
+                id: n.id, position: { x: n.x, y: n.y }, data: { label: <span title={n.label}>{n.label}</span> },
                 sourcePosition: Position.Right, targetPosition: Position.Left,
                 className: editable && n === current ? "map-current" : "",
-                style: { width: n.size, height: n.shape === "circle" ? n.size : n.size * .7,
+                style: { fontSize: n.label.length > 10 ? Math.min(14, n.size / 6) : 14, width: n.size, height: n.shape === "circle" ? n.size : n.size * .7,
                   borderRadius: n.shape === "circle" ? "50%" : "8px" },
               }))}
               edges={edges.map(e => ({ ...e, id: e.source + ":" + e.target, type: "smoothstep",
