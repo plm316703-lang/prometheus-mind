@@ -51,6 +51,7 @@ export function ReviewView({ record, day, onHome }: Props) {
       <p className="muted">AI와 지난 설명 없이 다시 풀어 보세요. 결과를 고르면 지난 설명과 피드백이 열립니다.</p>
 
       <h3 className="step">질문</h3>
+      {shown.questions.length === 0 && <p className="muted">(이 기록에는 질문이 없습니다)</p>}
       <ol>
         {shown.questions.map((q, i) => (
           <li key={i}>
@@ -95,7 +96,7 @@ export function ReviewView({ record, day, onHome }: Props) {
 
       {submitted ? (
         <p className="done" role="status">
-          {day}일 차 복습 결과 <strong>{submitted.result}</strong>를 기록했습니다.
+          {day}일 차 복습 결과를 기록했습니다: <strong>{submitted.result}</strong>.
           {submitted.result === "skip" && " skip은 완료로 치지 않아 오늘의 복습에 계속 보입니다."}
         </p>
       ) : (
