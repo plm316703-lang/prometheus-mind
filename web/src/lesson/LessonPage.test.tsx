@@ -162,17 +162,21 @@ describe("출처 배지와 튜터", () => {
     expect(within(panel).getByText("로컬 AI · 제안")).toBeTruthy();
   });
 
-  it("서버가 hint로 답하면(로컬 AI 꺼짐) '사전 작성' 배지를 붙인다", async () => {
-    const tutor: TutorClient = async () => ({ source: "hint", text: "서버가 준 첫 힌트", model: null });
+  it("서버가 hint로 답하면(로컬 AI 꺼짐) 다음 사전 작성 힌트를 '사전 작성' 배지와 함께 차례로 보여 준다", async () => {
+    const lesson = await loadBundledLesson("variables");
+    const tutor: TutorClient = async () => ({ source: "hint", text: lesson.hints[0], model: null });
     await renderLesson({ tutor });
     fireEvent.click(screen.getByRole("button", { name: "튜터에게 묻기" }));
-    fireEvent.change(screen.getByLabelText("튜터에게 보낼 질문"), { target: { value: "모르겠어요" } });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "보내기" }));
-    });
+    for (const question of ["모르겠어요", "아직도 모르겠어요"]) {
+      fireEvent.change(screen.getByLabelText("튜터에게 보낼 질문"), { target: { value: question } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "보내기" }));
+      });
+    }
     const panel = screen.getByRole("complementary", { name: "튜터" });
-    expect(within(panel).getByText("서버가 준 첫 힌트")).toBeTruthy();
-    expect(within(panel).getByText("사전 작성")).toBeTruthy();
+    expect(within(panel).getByText(lesson.hints[0])).toBeTruthy();
+    expect(within(panel).getByText(lesson.hints[1])).toBeTruthy(); // 같은 첫 힌트를 되풀이하지 않는다
+    expect(within(panel).getAllByText("사전 작성")).toHaveLength(2);
     expect(within(panel).queryByText("로컬 AI · 제안")).toBeNull();
   });
 

@@ -91,6 +91,12 @@ export function useTutorChat({ client, role, lessonId, speaker, fallback, initia
         .then((response) => {
           if (token.current !== mine || abort.signal.aborted) return; // 늦게 온 답 → 버림
           abortCurrent();
+          // 서버가 로컬 AI 대신 사전 작성 글(hint)로 답했으면: 서버는 늘 "첫" 힌트를 주므로,
+          // 화면이 가진 "다음" 사전 작성 글로 바꿔 보여 준다 (같은 힌트가 되풀이되지 않고, 연 힌트로도 기록된다)
+          if (response.source === "hint") {
+            pushPrepared("로컬 AI가 답하지 않아 사전 작성 내용을 보여 드립니다.");
+            return;
+          }
           push({ speaker, source: messageSource(response), text: response.text, model: response.model });
           onResponseRef.current?.(response);
         })
