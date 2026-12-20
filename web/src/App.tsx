@@ -1,47 +1,38 @@
-// 화면 전환: 주소(라우터) 대신 "지금 어떤 화면인지"를 useState 하나로 기억한다 (화면이 3개뿐이라 충분하다)
-//   home   : 오늘의 복습 → 기록 목록 → 첫 사례
-//   study  : 새로 공부하기 (학습 순환 ①~⑤ → POST /api/records)
-//   review : 복습하기 (⑥ → POST /api/records/{id}/reviews)
-// 홈으로 돌아올 때마다 홈 컴포넌트가 새로 그려지면서 목록을 다시 불러온다 (방금 저장한 기록이 바로 보인다)
-import { useState } from "react";
-import { CaseView } from "./components/CaseView";
-import { RecordList } from "./components/RecordList";
-import { ReviewList } from "./components/ReviewList";
-import { ReviewView } from "./components/ReviewView";
-import { StudyView } from "./components/StudyView";
-import type { LearningRecord } from "./types";
+// 화면 주소(라우트) 정하기
+//   /                        홈 (첫 방문: 소개 / 돌아온 학습자: 이어서 학습·오늘의 복습·최근 기록·미해결 질문·별자리)
+//   /learn                   과정 목록 (01~11, 열린 단원만 누를 수 있다)
+//   /learn/:unitId           단원 학습 (배우기 → 예측 → 작성·실행 → 가르치기 → 설명 수정 → 독립 수행)
+//   /review/:recordId/:day   복습하기 (기존 ReviewView)
+//   /study                   사례 학습 (기존 StudyView)
+//   /growth                  성장 (기록 목록 + 준비 중인 비교·지도 자리)
+// 라우터(BrowserRouter / 테스트의 MemoryRouter)는 바깥(main.tsx, 테스트)에서 감싼다
+// 단원 화면은 코드 편집기(CodeMirror)가 커서 필요할 때만 내려받는다 (lazy)
+import { lazy, Suspense } from "react";
+import { Route, Routes } from "react-router";
+import { HomePage } from "./home/HomePage";
+import { CoursePage } from "./pages/CoursePage";
+import { GrowthPage } from "./pages/GrowthPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
+import { ReviewPage } from "./pages/ReviewPage";
+import { StudyPage } from "./pages/StudyPage";
+import { AppShell } from "./shell/AppShell";
 
-type View =
-  | { name: "home"; saved?: LearningRecord } // saved: 방금 저장한 기록 (안내 문구와 "새 기록" 표시용)
-  | { name: "study" }
-  | { name: "review"; record: LearningRecord; day: number };
+const LessonPage = lazy(() => import("./lesson/LessonPage").then((module) => ({ default: module.LessonPage })));
 
 export function App() {
-  const [view, setView] = useState<View>({ name: "home" });
-  const goHome = () => setView({ name: "home" });
-
   return (
-    <main>
-      <header>
-        <h1>PROMETHEUS</h1>
-        <p className="muted">AI와 함께 풀었다면, AI 없이도 다시 풀 수 있을까?</p>
-      </header>
-      {view.name === "home" && (
-        <>
-          {view.saved && (
-            <p className="done" role="status">
-              기록을 저장했습니다: <strong>{view.saved.topic}</strong>. 1·3·7일 뒤 오늘의 복습에 나타납니다.
-            </p>
-          )}
-          <ReviewList onStart={(record, day) => setView({ name: "review", record, day })} />
-          <RecordList highlightId={view.saved?.id} />
-          <CaseView onStudy={() => setView({ name: "study" })} />
-        </>
-      )}
-      {view.name === "study" && (
-        <StudyView onSaved={(record) => setView({ name: "home", saved: record })} onCancel={goHome} />
-      )}
-      {view.name === "review" && <ReviewView record={view.record} day={view.day} onHome={goHome} />}
-    </main>
+    <AppShell>
+      <Suspense fallback={<p className="muted">불러오는 중…</p>}>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/learn" element={<CoursePage />} />
+          <Route path="/learn/:unitId" element={<LessonPage />} />
+          <Route path="/review/:recordId/:day" element={<ReviewPage />} />
+          <Route path="/study" element={<StudyPage />} />
+          <Route path="/growth" element={<GrowthPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </Suspense>
+    </AppShell>
   );
 }
