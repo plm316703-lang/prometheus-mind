@@ -35,6 +35,22 @@ uv sync
 uv run pytest
 ```
 
+## 화면 실행
+
+첫 화면(오늘의 복습 · 기록 목록 · 첫 사례)을 보려면 터미널 두 개가 필요합니다. [Node.js](https://nodejs.org/) 20.19 이상 또는 22.12 이상이 있어야 합니다.
+
+```bash
+# 터미널 1: 로컬 API (127.0.0.1:8000)
+PROMETHEUS_DATA_DIR=/tmp/prometheus-demo uv run uvicorn prometheus_mind.api:app --host 127.0.0.1 --port 8000
+
+# 터미널 2: 화면 (http://localhost:5173)
+cd web && npm install && npm run dev
+```
+
+- 화면의 `/api` 요청은 Vite 개발 서버가 API로 넘겨 줍니다(프록시). 그래서 API에 CORS 설정이 없습니다.
+- 시연이나 시험에는 `PROMETHEUS_DATA_DIR`로 **데모 전용 폴더**를 지정하세요. 폴더에 `records.json`이 없으면 빈 목록으로 시작합니다. `my_data/`(개인 기록)는 시연에 쓰지 않습니다.
+- 화면 테스트: `cd web && npm test`, 타입 검사와 빌드: `npm run build`
+
 ## 함께하기
 
 학습 사례 제안, 오류 제보, 번역 개선 모두 환영합니다. [기여 안내](CONTRIBUTING.md) · [v0.1 설계](docs/MVP.md) · [결정 기록](docs/decisions/)

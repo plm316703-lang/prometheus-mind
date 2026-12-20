@@ -1,0 +1,17 @@
+{
+  // TypeScript 검사 설정. 빌드(번들)는 Vite가 하므로 tsc는 타입 검사만 한다 (noEmit)
+  "compilerOptions": {
+    "target": "ES2022",              // 최신 브라우저 기준 문법
+    "lib": ["ES2022", "DOM", "DOM.Iterable"], // 사용할 수 있는 기본 기능: JS 표준 + 브라우저 화면(DOM)
+    "module": "ESNext",              // import/export 문법 그대로 둔다
+    "moduleResolution": "bundler",   // Vite 같은 번들러 방식으로 import 경로를 찾는다
+    "jsx": "react-jsx",              // .tsx의 JSX를 React 방식으로 해석한다
+    "strict": true,                  // 가장 엄격한 타입 검사
+    "noEmit": true,                  // 검사만 하고 .js 파일은 만들지 않는다
+    "skipLibCheck": true,            // node_modules 안의 타입 파일 검사는 건너뛴다 (속도)
+    "isolatedModules": true,         // 파일 하나씩 변환하는 Vite와 맞춘다
+    "noUnusedLocals": true,          // 쓰지 않는 변수를 오류로 알린다
+    "noUnusedParameters": true
+  },
+  "include": ["src", "vite.config.ts"]
+}
