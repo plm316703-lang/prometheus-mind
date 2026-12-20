@@ -17,6 +17,8 @@ import type { LessonProgress } from "./attempt";
 import { SourceBadge } from "./Chat";
 import { CodeWorkspace } from "./CodeWorkspace";
 import { outputMatches } from "./compare";
+import { ConceptMap, emptyDiagram } from "./Diagram";
+import type { Diagram } from "../types";
 import { StudentPanel } from "./StudentPanel";
 import { TutorPanel } from "./TutorPanel";
 import "./lesson.css";
@@ -76,6 +78,8 @@ export function LessonPage() {
 function Lesson({ lesson }: { lesson: Lesson }) {
   const { runner, tutor, saveAttempt } = useServices();
   const [step, setStep] = useState<StepKey>("learn");
+  const [graph, setGraph] = useState(emptyDiagram);
+  const [studentReply, setStudentReply] = useState<TutorResponse>();
   const [tutorOpen, setTutorOpen] = useState(false);
   const [hintsShown, setHintsShown] = useState(0); // 지금까지 연 사전 작성 힌트 수
   const hintsShownRef = useRef(0); // 튜터 fallback이 연속으로 불릴 때도 정확히 다음 힌트를 주기 위해
@@ -185,12 +189,19 @@ function Lesson({ lesson }: { lesson: Lesson }) {
             <>
               <StepTitle index={4} title="가르치기" />
               <p>이번에는 내가 선생님입니다. AI 학생이 헷갈려 하는 점을 내 말로 설명해 주세요.</p>
+              <ConceptMap graph={graph} onChange={setGraph} />
               <StudentPanel
+                graph={graph}
                 client={tutor}
                 lessonId={lesson.id}
                 studentQuestion={lesson.student_question}
-                onExplain={(text) => setProgress((p) => (p.explanationBefore ? p : { ...p, explanationBefore: text }))}
-                onResponse={addSource}
+                onExplain={(text) => {
+                  setStudentReply(undefined);
+                  const picture = graph.nodes.length ? graph : undefined;
+                  if (!progress.explanationBefore) update({ explanationBefore: text, diagramBefore: picture });
+                  else update({ explanationAfter: text, diagramAfter: picture ?? (progress.diagramBefore ? graph : undefined) });
+                }}
+                onResponse={response => { setStudentReply(response); addSource(response); }}
               />
             </>
           )}
@@ -198,7 +209,12 @@ function Lesson({ lesson }: { lesson: Lesson }) {
             <ReviseStep
               before={progress.explanationBefore}
               after={progress.explanationAfter}
-              onSave={(explanationAfter) => update({ explanationAfter })}
+              graph={graph}
+              setGraph={setGraph}
+              reply={studentReply}
+              onSave={(explanationAfter) => update({
+                explanationAfter, diagramAfter: graph.nodes.length || progress.diagramBefore ? graph : undefined,
+              })}
               onGoTeach={() => go("teach")}
             />
           )}
@@ -387,11 +403,15 @@ function HintList({ hints, shown, onOpen }: { hints: string[]; shown: number; on
 
 // 설명 수정: 처음 설명을 보면서 고친 설명을 쓴다. 두 판을 모두 이 화면 상태에 남긴다
 function ReviseStep({
+  graph, setGraph, reply,
   before,
   after,
   onSave,
   onGoTeach,
 }: {
+  graph: Diagram;
+  setGraph: (value: Diagram) => void;
+  reply?: TutorResponse;
   before: string;
   after: string;
   onSave: (text: string) => void;
@@ -415,6 +435,8 @@ function ReviseStep({
     <>
       <StepTitle index={5} title="설명 수정" />
       <p>AI 학생의 되물음을 떠올리며, 처음 설명에서 부족했던 곳을 고쳐 보세요.</p>
+      {reply && <p><SourceBadge source={reply.source === "hint" ? "prepared" : "local-ai"} /> {reply.text}</p>}
+      <ConceptMap graph={graph} onChange={setGraph} />
       <div className="versions">
         <div className="versions__item">
           <h4 className="output__title">처음 설명</h4>
@@ -441,7 +463,7 @@ function ReviseStep({
             setSavedAt(Date.now());
           }}
         >
-          고친 설명 담기
+          {graph.nodes.length ? "고친 그림과 설명 담기" : "고친 설명 담기"}
         </button>
         {savedAt > 0 && (
           <span key={savedAt} className="saved-check" role="status">

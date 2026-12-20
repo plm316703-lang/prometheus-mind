@@ -336,3 +336,55 @@ describe("설명 수정과 저장", () => {
     expect(body.code).toBe((await loadBundledLesson("variables")).starter_code);
   });
 });
+
+describe("개념 지도", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function draw(tutor: TutorClient | null, saveAttempt: LessonServices["saveAttempt"]) {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    await renderLesson({ tutor, saveAttempt });
+    goStep("가르치기");
+    fireEvent.click(screen.getByText(/사각형 추가/));
+    setEditor("도형 글", "출력");
+    fireEvent.click(screen.getByText(/원 추가/));
+    setEditor("도형 글", "변수");
+    const select = screen.getByLabelText("화살표 도착") as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: select.options[1].value } });
+    setEditor("AI 학생에게 할 설명", "변수 값을 출력해요");
+  }
+
+  it("보낼 때만 그림을 포함하고 독립 수행으로 전환하면 늦은 질문을 버린다", async () => {
+    const pending = deferredTutor();
+    const tutor = vi.fn(pending.client);
+    await draw(tutor, null);
+    expect(tutor).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("그림과 설명 보내기"));
+    expect(tutor.mock.calls[0][0]).toMatchObject({role: "student", diagram: {edges: [expect.any(Object)]}});
+    goStep("독립 수행");
+    expect(pending.calls[0].signal.aborted).toBe(true);
+    await act(async () => pending.calls[0].resolve({source:"ollama", model:"local", text:"늦은 질문"}));
+    expect(screen.queryByText("늦은 질문")).toBeNull();
+    expect(screen.queryByText(/사각형 추가/)).toBeNull();
+  });
+
+  it("미연결 질문과 그림 수정 전후를 보존하고 도형을 지우면 연결도 지운다", async () => {
+    const save = vi.fn(async (body: AttemptRequest) => body);
+    await draw(null, save);
+    fireEvent.click(screen.getByText("그림과 설명 보내기"));
+    expect(screen.getByText(/변수 → 출력.*화살표는/)).toBeTruthy();
+    goStep("설명 수정");
+    fireEvent.click(screen.getByText("선택 도형 삭제"));
+    expect(screen.queryByText("화살표 삭제")).toBeNull();
+    setEditor("도형 글", "변수 이름");
+    setEditor("고친 설명", "이름으로 값을 찾아요");
+    fireEvent.click(screen.getByText("고친 그림과 설명 담기"));
+    goStep("독립 수행");
+    fireEvent.click(screen.getByText("마치기"));
+    await act(async () => { fireEvent.click(screen.getByText("이번 시도 저장")); });
+    const body = save.mock.calls[0][0];
+    expect(body.diagram_before?.edges).toHaveLength(1);
+    expect(body.diagram_before?.nodes[1].label).toBe("변수");
+    expect(body.diagram_after).toMatchObject({nodes: [{label: "변수 이름"}], edges: []});
+    expect(body.ai_sources[0].source).toBe("hint");
+  });
+});

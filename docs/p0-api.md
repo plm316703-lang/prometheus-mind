@@ -1,7 +1,7 @@
 # 변수와 출력 시연 계약
 
 공개 단원은 content/python/units/variables.json 한 파일이며 id는 variables다.
-first_code 외 모든 필드는 필수이며 추가 키는 거부한다. version은 1 이상 정수다.
+물음표가 없는 필드는 필수이며 추가 키는 거부한다. version은 1 이상 정수다.
 web/src/types.ts에서 다음 타입을, web/src/api.ts에서 다음 함수를 각각 이름으로 가져온다.
 
 ```ts
@@ -21,7 +21,13 @@ export interface Lesson {
   independent_expected_output: string;
 }
 
+export interface Diagram {
+  nodes: { id: string; shape: "rectangle" | "circle"; label: string; x: number; y: number; size: number }[];
+  edges: { source: string; target: string }[];
+}
+
 export interface TutorRequest {
+  diagram?: Diagram;
   role: "tutor" | "student";
   lesson_id: string;
   input: string;
@@ -33,6 +39,8 @@ export interface TutorResponse {
   model: string | null;
 }
 export interface AttemptRequest {
+  diagram_before?: Diagram;
+  diagram_after?: Diagram;
   id: string;
   lesson_id: string;
   lesson_version: number;
@@ -60,6 +68,12 @@ export interface Attempt extends AttemptRequest {
 - getAttempts() → Promise<Attempt[]> (GET /api/attempts, 저장 순서)
 - saveAttempt(body: AttemptRequest) → Promise<Attempt> (POST /api/attempts)
 
+도형은 최대 8개, 글은 1~24자, x·y는 각각 0~480, 0~320, 크기는 64~120 정수다.
+도형 ID는 1~64자의 영문 소문자·숫자·하이픈이며 중복할 수 없다.
+서로 다른 두 도형을 잇는 방향 있는 화살표를 중복 없이 최대 12개 둔다.
+가르치기에서 처음 보낸 그림과 설명, 다시 보내거나 설명 수정에서 담은 그림과 설명을 각각 보존한다.
+그림이 없으면 생략한다. 처음 그림을 모두 지운 경우 수정본에 빈 목록 둘을 남긴다.
+그림과 설명 보내기를 누르면 student 요청에만 diagram을 넣고 모델에는 모양·글·연결과 설명만 보낸다.
 input은 사용자가 전송을 선택한 현재 문자열만 최대 4000자. 독립 수행 중 호출 금지(403).
 로컬 응답이 15초 안에 없으면 hint와 model null로 첫 힌트 또는 학생 질문을 준다.
 취소 버튼은 AbortController로 연결한다. 독립 수행 전 기존 요청도 취소한다.
