@@ -102,3 +102,21 @@ export interface Case {
   answer: CaseAnswer[]; // 정답 — 사례 보기 단계에서는 화면에 그리지 않는다
   helps: CaseHelp[];
 }
+
+// ---- 쓰기 요청 (0017) ---------------------------------------------------------
+// POST /api/records 본문 (models.NewRecordRequest). id·created_at·revision은 서버가 만들므로 칸이 없다
+export interface NewRecordRequest {
+  topic: string; // 빈 글자는 422
+  source_note: string;
+  case: { id: string; version: number } | null;
+  questions: { question: string; answer: string; feedback: string; written_by: Writer[] | null }[];
+  opened_helps: string[]; // 연 순서대로
+  exercise: { task: string; expected: string; result: "pass" | "fail"; note: string };
+  open_questions: string[];
+}
+
+// POST /api/records/{id}/reviews 본문 (models.NewReviewRequest). done_at은 서버가 정한다
+export interface NewReviewRequest {
+  day: number; // 1·3·7 중 하나. 다른 값이면 서버가 거부한다
+  result: "pass" | "fail" | "skip";
+}
