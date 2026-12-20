@@ -120,3 +120,51 @@ export interface NewReviewRequest {
   day: number; // 1·3·7 중 하나. 다른 값이면 서버가 거부한다
   result: "pass" | "fail" | "skip";
 }
+export interface Lesson {
+  id: string;
+  version: number;
+  title: string;
+  goal: string;
+  explanation: string;
+  example: string;
+  task: string;
+  starter_code: string;
+  expected_output: string;
+  hints: string[];
+  student_question: string;
+  independent_task: string;
+  independent_expected_output: string;
+}
+
+export interface TutorRequest {
+  role: "tutor" | "student";
+  lesson_id: string;
+  input: string;
+  independent: boolean;
+}
+export interface TutorResponse {
+  source: "ollama" | "hint";
+  text: string;
+  model: string | null;
+}
+export interface AttemptRequest {
+  id: string;
+  lesson_id: string;
+  lesson_version: number;
+  first_code?: string; // 실패를 포함한 최초 실습 실행 코드
+  code: string; // 최종 실습 코드
+  failures: string[];
+  output: string;
+  explanation_before: string;
+  explanation_after: string;
+  helps: string[];
+  ai_sources: TutorResponse[];
+  independent_code: string;
+  independent_output: string;
+  independent_result: "pass" | "fail" | "untried";
+  open_questions: string[];
+}
+export interface Attempt extends AttemptRequest {
+  schema_version: number;
+  created_at: string;
+}

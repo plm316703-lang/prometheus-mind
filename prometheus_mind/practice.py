@@ -1,0 +1,157 @@
+"""단원과 학습 시도. 기존 복습용 records.json은 건드리지 않는다."""
+
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from threading import Lock
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+from pydantic import (
+    AwareDatetime, BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter,
+    field_validator, model_validator,
+)
+
+from prometheus_mind.store import default_path
+
+UNITS = Path(__file__).resolve().parents[1] / "content/python/units"
+Text = Annotated[str, Field(pattern=r"\S")]
+LessonId = Annotated[str, Field(pattern=r"^[a-z0-9-]+$", max_length=64)]
+_lock = Lock()
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+class Lesson(Strict):
+    id: LessonId
+    version: PositiveInt
+    title: Text
+    goal: Text
+    explanation: Text
+    example: Text
+    task: Text
+    starter_code: str
+    expected_output: Text
+    hints: list[Text] = Field(min_length=1)
+    student_question: Text
+    independent_task: Text
+    independent_expected_output: Text
+
+
+class UnknownLesson(Exception):
+    """등록되지 않은 단원이다. 필수 파일 누락과 구분한다."""
+
+
+def load_lesson(lesson_id: str) -> Lesson:
+    if lesson_id != "variables":
+        raise UnknownLesson
+    lesson = Lesson.model_validate_json((UNITS / "variables.json").read_bytes())
+    if lesson.id != lesson_id:
+        raise ValueError
+    return lesson
+
+
+class TutorRequest(Strict):
+    role: Literal["tutor", "student"]
+    lesson_id: LessonId
+    input: Text = Field(max_length=4000)
+    independent: bool
+
+
+class TutorResponse(Strict):
+    source: Literal["ollama", "hint"]
+    text: Text
+    model: Text | None
+
+    @model_validator(mode="after")
+    def check_source(self) -> Self:
+        if (self.source == "hint") != (self.model is None):
+            raise ValueError("출처와 모델이 맞지 않습니다.")
+        return self
+
+
+class AttemptRequest(Strict):
+    id: str
+    lesson_id: LessonId
+    lesson_version: PositiveInt
+    first_code: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    code: str
+    failures: list[str]
+    output: str
+    explanation_before: str
+    explanation_after: str
+    helps: list[str]
+    ai_sources: list[TutorResponse]
+    independent_code: str
+    independent_output: str
+    independent_result: Literal["pass", "fail", "untried"]
+    open_questions: list[str]
+
+    @field_validator("first_code")
+    @classmethod
+    def check_first_code(cls, value: str | None) -> str:
+        # 생략하면 기본값을 쓰지만 명시적인 null은 문자열 계약에 맞지 않는다.
+        if value is None:
+            raise ValueError("최초 실행 코드가 없으면 이 항목을 생략하세요.")
+        return value
+
+    @field_validator("id")
+    @classmethod
+    def normalize_id(cls, value: str) -> str:
+        return str(UUID(value))
+
+
+class Attempt(AttemptRequest):
+    schema_version: Literal[1]
+    created_at: AwareDatetime
+
+
+_attempts = TypeAdapter(list[Attempt])
+
+
+class Conflict(Exception):
+    """재시도 본문 또는 단원 버전이 달라졌다."""
+
+
+def _read(path: Path) -> list[Attempt]:
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return []
+    rows = _attempts.validate_json(raw)
+    if len({row.id for row in rows}) != len(rows):
+        raise ValueError
+    return rows
+
+
+def list_attempts() -> list[Attempt]:
+    with _lock:
+        return _read(default_path().with_name("attempts.json"))
+
+
+def save_attempt(body: AttemptRequest) -> Attempt:
+    path = default_path().with_name("attempts.json")
+    with _lock:
+        rows = _read(path)
+        for row in rows:
+            if row.id == body.id:
+                if row.model_dump(exclude={"created_at", "schema_version"}) == body.model_dump():
+                    return row
+                raise Conflict("이미 다른 내용으로 저장한 시도입니다.")
+        if load_lesson(body.lesson_id).version != body.lesson_version:
+            raise Conflict("단원 버전이 달라졌습니다.")
+        row = Attempt(**body.model_dump(), schema_version=1, created_at=datetime.now(timezone.utc))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = NamedTemporaryFile(dir=path.parent, delete=False)
+        try:
+            with tmp:
+                tmp.write(_attempts.dump_json([*rows, row], indent=2))
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            os.replace(tmp.name, path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+        return row

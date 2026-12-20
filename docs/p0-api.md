@@ -1,0 +1,98 @@
+# 변수와 출력 시연 계약
+
+공개 단원은 content/python/units/variables.json 한 파일이며 id는 variables다.
+first_code 외 모든 필드는 필수이며 추가 키는 거부한다. version은 1 이상 정수다.
+web/src/types.ts에서 다음 타입을, web/src/api.ts에서 다음 함수를 각각 이름으로 가져온다.
+
+```ts
+export interface Lesson {
+  id: string;
+  version: number;
+  title: string;
+  goal: string;
+  explanation: string;
+  example: string;
+  task: string;
+  starter_code: string;
+  expected_output: string;
+  hints: string[];
+  student_question: string;
+  independent_task: string;
+  independent_expected_output: string;
+}
+
+export interface TutorRequest {
+  role: "tutor" | "student";
+  lesson_id: string;
+  input: string;
+  independent: boolean;
+}
+export interface TutorResponse {
+  source: "ollama" | "hint";
+  text: string;
+  model: string | null;
+}
+export interface AttemptRequest {
+  id: string;
+  lesson_id: string;
+  lesson_version: number;
+  first_code?: string; // 실패를 포함한 최초 실습 실행 코드
+  code: string; // 최종 실습 코드
+  failures: string[];
+  output: string;
+  explanation_before: string;
+  explanation_after: string;
+  helps: string[];
+  ai_sources: TutorResponse[];
+  independent_code: string;
+  independent_output: string;
+  independent_result: "pass" | "fail" | "untried";
+  open_questions: string[];
+}
+export interface Attempt extends AttemptRequest {
+  schema_version: number;
+  created_at: string;
+}
+```
+
+- getLesson(id: string) → Promise<Lesson> (GET /api/lessons/{id})
+- askTutor(body: TutorRequest, signal?: AbortSignal) → Promise<TutorResponse> (POST /api/tutor)
+- getAttempts() → Promise<Attempt[]> (GET /api/attempts, 저장 순서)
+- saveAttempt(body: AttemptRequest) → Promise<Attempt> (POST /api/attempts)
+
+input은 사용자가 전송을 선택한 현재 문자열만 최대 4000자. 독립 수행 중 호출 금지(403).
+로컬 응답이 15초 안에 없으면 hint와 model null로 첫 힌트 또는 학생 질문을 준다.
+취소 버튼은 AbortController로 연결한다. 독립 수행 전 기존 요청도 취소한다.
+도움 내역과 응답은 사용자가 저장할 때만 포함한다. 빈 문자열과 빈 목록으로 미수행을 표현한다.
+id는 저장 직전 crypto.randomUUID()로 발급하고 동일 본문 재시도에 재사용한다.
+최초 실습 실행이 없으면 first_code를 생략한다. 이전 기록에도 이 필드는 추가하지 않는다.
+실패한 첫 실행도 그대로 보존하며 같은 ID로 first_code를 바꿀 수 없다.
+미등록 단원은 404, 등록된 variables 파일이 누락되거나 손상되면 500이다.
+같은 ID와 다른 본문 또는 새 저장의 단원 버전 불일치는 409다.
+
+web/src/runner.ts는 run(code,{timeoutMs,maxOutput}), stop(), onStatus(listener)를 이름으로 내보낸다.
+onStatus는 구독 해제 함수를 반환하며 상태는 loading, ready, running, stopped 중 하나다.
+run 결과는 Promise<{stdout:string,stderr:string,error:{type:string,message:string,line:number|null}|null,timedOut:boolean,truncated:boolean,stopped:boolean}>다.
+
+## 실행과 저장
+
+기본 실행은 예열하지 않는다. `PROMETHEUS_WARMUP=1 ./run.sh --demo`는
+127.0.0.1:21567의 Ollama에 qwen3:8b 예열을 요청한다. 실패해도 학습을 계속한다.
+모델을 자동 설치하지 않는다. 현재 입력은 로컬 모델 정보 확인 후 전송한다.
+Ollama 자체의 구성과 로깅은 이 앱이 제어하지 않는다. 신뢰하는 로컬 서버를 사용한다.
+
+일반 실행은 local_data, --demo는 demo_data에 attempts.json을 보존한다.
+--demo-reset은 시연 시도를 지우고 기존 복습 기록을 시연 원본으로 복원한다.
+저장 잠금은 기존 기록처럼 단일 서버 프로세스 기준이다. 같은 폴더를 여러 서버에서 동시에 쓰지 않는다.
+독립 수행 여부와 도움 내역은 화면이 전달한 자기보고이며 서버에서 따로 채점하지 않는다.
+
+설치된 모델이 있다면 별도 터미널에서 아래처럼 실행한다. 두 경로는 설치 위치에 맞게 바꾼다.
+
+```bash
+OLLAMA_BIN=/path/to/bin/ollama OLLAMA_MODELS=/path/to/models ./serve-local.sh
+```
+
+임시 HOME과 OLLAMA_NO_CLOUD=1을 쓰며 전용 포트가 이미 사용 중이면 실행에 실패한다.
+이 경우 기존 서버의 신원을 확인하기 전까지 도움 요청과 예열을 하지 않는다.
+종료는 해당 터미널에서 Ctrl+C를 누른다. 질문 형식 검사에 실패하면 사전 작성 문구로 바꾼다.
+형식 검사로 의미상 정답 노출이나 사실 오류를 완전히 걸러낼 수는 없다.
