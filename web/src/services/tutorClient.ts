@@ -27,7 +27,7 @@ export const SOURCE_LABELS: Record<Exclude<MessageSource, "learner">, string> = 
   prepared: "사전 작성",
 };
 
-// 서버 응답의 source를 화면 메시지 source로 바꾼다 (ollama = 로컬 AI, hint = 사전 작성)
+// 서버 응답의 source를 화면 메시지 source로 바꾼다 (ollama·lmstudio = 로컬 AI, hint = 사전 작성)
 export function messageSource(response: TutorResponse): MessageSource {
-  return response.source === "ollama" ? "local-ai" : "prepared";
+  return response.source === "hint" ? "prepared" : "local-ai";
 }
