@@ -2,21 +2,27 @@
 // 실행기는 변수 대입·정수·문자열·덧셈·print만 지원한다. 내용에 그 밖의 문법이 섞이면 시연에서 SyntaxError가 난다
 import { describe, expect, it } from "vitest";
 import { interpret } from "../mocks/runner";
+import { interpret as realInterpret } from "../runner.worker"; // 실제 실행기의 해석기 (워커 없이 바로 부른다)
 import { lessonProblems, loadLesson } from "./lesson";
 import type { LessonContent } from "./lesson";
 import { PYTHON_COURSE } from "./course";
+import { outputMatches } from "../lesson/compare";
 
 const MAX = 10_000;
 
 // 오류 없이 끝나야 하는 코드를 실행하고 출력을 돌려준다
+// 모의 실행기와 실제 실행기 둘 다로 돌려서 결과가 같은지도 확인한다
 function runClean(code: string): string {
-  const result = interpret(code, MAX);
-  expect(result.error, `지원하지 않는 문법이나 오류: ${JSON.stringify(result.error)}\n---\n${code}`).toBeNull();
-  return result.stdout;
+  const mock = interpret(code, MAX);
+  expect(mock.error, `지원하지 않는 문법이나 오류: ${JSON.stringify(mock.error)}\n---\n${code}`).toBeNull();
+  const real = realInterpret(code, MAX);
+  expect(real.error, `실제 실행기 오류: ${JSON.stringify(real.error)}\n---\n${code}`).toBeNull();
+  expect(real.stdout).toBe(mock.stdout);
+  return mock.stdout;
 }
 
-// 기대 출력과 실제 출력 비교: 마지막 줄바꿈 차이는 무시한다 (화면 비교와 같은 규칙)
-const same = (actual: string, expected: string) => expect(actual.trimEnd()).toBe(expected.trimEnd());
+// 기대 출력과 실제 출력 비교: 화면과 같은 규칙(lesson/compare.ts)을 쓴다
+const same = (actual: string, expected: string) => expect(outputMatches(actual, expected), actual).toBe(true);
 
 // 과제가 실제로 풀리는지 확인하려고 테스트에만 두는 모범 답안 (화면에는 나오지 않는다)
 const TASK_SOLUTION = `fruit = "사과"

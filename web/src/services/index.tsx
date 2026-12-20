@@ -1,18 +1,15 @@
 // 화면이 쓰는 바깥 기능(코드 실행기, 튜터)을 한곳에서 골라 React context로 내려 준다.
 //
 // 지금 상태
-//   - 실제 실행기(web/src/runner.ts)와 튜터 API(api.ts의 askTutor)는 Codex가 만드는 중이라 아직 없다.
-//     → 기본값은 둘 다 null(연결 안 됨). 화면은 "아직 연결되지 않았습니다"를 보여 주고, 힌트는 사전 작성본만 쓴다.
+//   - 코드 실행기: 실제 실행기(web/src/runner.ts, 제한 문법 해석기 + 웹 워커)를 쓴다.
+//   - 튜터: api.ts에 askTutor가 아직 없어 null(연결 안 됨)이다. 화면은 사전 작성 힌트만 보여 준다.
+//     askTutor가 생기면 REAL의 tutor 칸만 askTutor로 바꾼다.
 //   - 개발용 모의(mock) 구현은 VITE_PROMETHEUS_MOCKS=1 일 때만 켠다 (기본 꺼짐).
 //     켜지면 화면 위에 "개발용 모의 응답" 띠를 보여 주어, 모의 답이 실제 AI로 보이지 않게 한다.
-//
-// 실제 연결 방법 (runner.ts·askTutor가 main에 들어온 뒤 이 파일만 고친다)
-//   import * as realRunner from "../runner";
-//   import { askTutor } from "../api";
-//   const REAL: LessonServices = { runner: realRunner, tutor: askTutor, mocked: false };
 import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
 import { createMockRunner } from "../mocks/runner";
+import * as realRunner from "../runner"; // run·stop·onStatus를 이름으로 내보내는 모듈 = CodeRunner 모양
 import { mockTutor } from "../mocks/tutor";
 import type { CodeRunner } from "./codeRunner";
 import type { TutorClient } from "./tutorClient";
@@ -28,9 +25,12 @@ export const MOCKS_ENABLED = import.meta.env.VITE_PROMETHEUS_MOCKS === "1";
 
 export const DISCONNECTED: LessonServices = { runner: null, tutor: null, mocked: false };
 
+// 실제로 연결된 기능 (앱 기본값)
+export const REAL: LessonServices = { runner: realRunner, tutor: null, mocked: false };
+
 export function defaultServices(): LessonServices {
   if (MOCKS_ENABLED) return { runner: createMockRunner(), tutor: mockTutor, mocked: true };
-  return DISCONNECTED;
+  return REAL;
 }
 
 const ServicesContext = createContext<LessonServices>(DISCONNECTED);

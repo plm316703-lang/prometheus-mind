@@ -42,3 +42,31 @@ describe("모의 실행기", () => {
     expect(seen).toEqual(["ready", "running", "stopped", "running", "stopped"]);
   });
 });
+
+describe("모의 실행기와 실제 실행기의 문법 범위", () => {
+  it("같은 입력에 같은 출력·오류 종류·줄 번호를 낸다", async () => {
+    const { interpret: realInterpret } = await import("../runner.worker");
+    const inputs = [
+      'a = 1 + 2\nprint("a", a)',
+      "이름 = 1", // 한글 변수 이름
+      "x = 3 - 1", // 뺄셈
+      "x = (1 + 2)", // 괄호
+      "x = -2\nprint(x)", // 음수
+      "print(1,)", // 끝 쉼표
+      "\uFEFFprint(1)", // BOM
+      "print(missing)",
+      'print("1" + 2)',
+      "  print(1)",
+      'name = input("이름")',
+    ];
+    for (const code of inputs) {
+      const mock = interpret(code, 100);
+      const real = realInterpret(code, 100);
+      expect({ stdout: mock.stdout, type: mock.error?.type, line: mock.error?.line }, code).toEqual({
+        stdout: real.stdout,
+        type: real.error?.type,
+        line: real.error?.line,
+      });
+    }
+  });
+});
