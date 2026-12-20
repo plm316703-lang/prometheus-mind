@@ -7,7 +7,8 @@
 #
 # 큰 흐름
 #   1. 옵션·프로그램 확인 → 2. 포트(8000, 5173)가 비어 있는지 확인 → 3. 의존성 설치
-#   → 4. 기록 폴더 정하기(시연 기록 복사는 여기서, 앞의 검사를 모두 통과한 뒤에만)
+#   → 4. 끄기 준비(정리 방법을 먼저 정해 둔다) → 기록 폴더 정하기(같은 폴더 중복 실행 거부,
+#        시연 기록 복사는 앞의 검사를 모두 통과한 뒤에만, --demo-reset은 사본을 두었다가 실패하면 되돌림)
 #   → 5. API 켜기 → API가 "이 스크립트가 켠 것"인지 확인(lsof로 프로세스 번호 비교) → 그다음 화면 켜기
 #   → 6. 화면도 같은 방법으로 확인한 뒤에 주소 출력
 #   → 7. Ctrl+C를 누르면 이 스크립트가 켠 프로세스만 끈다
@@ -145,8 +146,138 @@ if [ ! -f web/node_modules/.package-lock.json ] || [ ! -e web/node_modules/.bin/
   fi
 fi
 
-# --- 5. 기록을 저장할 폴더 정하기 -------------------------------
+# --- 5. 끄기 준비: 이 스크립트가 켠 프로세스만 끈다 ----------------
+# 기록 폴더를 손대기 전에 정리 방법부터 정해 둔다. 그래야 그다음 어디서 실패해도 아래 cleanup이 불린다.
+API_PID=""
+WEB_PID=""
+WARM_PID=""
+READY=0          # "준비 완료"를 알린 뒤에는 1
+LOCK_DIR=""      # 이 실행이 잡은 기록 폴더 잠금 (같은 폴더를 두 run.sh가 함께 쓰지 않게, #59)
+BACKUP_DIR=""    # --demo-reset 직전의 시연 기록 사본 (시작에 실패하면 되돌린다, #59)
+KNOWN_PIDS=""    # 지금까지 본 이 스크립트의 프로세스들 "번호 시작시각" (부모가 강제로 죽어 고아가 된 자식도 끄기 위해, #60)
+
+# 프로세스와 그 자식·손자까지 모두 끈다
+kill_tree() {
+  local pid
+  for pid in $(tree_pids "$1"); do
+    kill -TERM "$pid" 2>/dev/null || true
+  done
+}
+
+# 프로세스가 시작된 시각. 번호가 같아도 시작 시각이 다르면 다른 프로그램이다 (번호 재사용 대비)
+started_at() {
+  ps -o lstart= -p "$1" 2>/dev/null || true
+}
+
+# API·화면 프로세스 묶음을 "번호<TAB>시작시각" 줄로 기억해 둔다 (새로 본 것만 더한다)
+remember_pids() {
+  local root pid
+  for root in $API_PID $WEB_PID; do
+    for pid in $(tree_pids "$root"); do
+      if ! printf '%s\n' "$KNOWN_PIDS" | grep -q "^$pid	"; then
+        KNOWN_PIDS="$KNOWN_PIDS$pid	$(started_at "$pid")
+"
+      fi
+    done
+  done
+}
+
+# 기억해 둔 프로세스 중 아직 살아 있고 시작 시각도 같은 것 (= 정말 우리가 켠 것)
+still_ours() {
+  local pid when
+  printf '%s' "$KNOWN_PIDS" | while IFS='	' read -r pid when; do
+    [ -n "$pid" ] || continue
+    if kill -0 "$pid" 2>/dev/null && [ "$(started_at "$pid")" = "$when" ]; then
+      echo "$pid"
+    fi
+  done
+}
+
+# 부모(npm 등)가 강제로 죽어 자식(vite 등)이 남았어도 끈다. 5초 안에 안 꺼지면 강제로 끈다
+kill_known() {
+  local pid i
+  for pid in $(still_ours); do
+    kill -TERM "$pid" 2>/dev/null || true
+  done
+  for i in $(seq 1 50); do
+    [ -z "$(still_ours)" ] && return
+    sleep 0.1
+  done
+  for pid in $(still_ours); do
+    kill -KILL "$pid" 2>/dev/null || true
+  done
+}
+
+# 시작하지 못했으면 --demo-reset 전의 시연 기록으로 되돌린다. 준비가 끝났으면 사본만 지운다
+restore_demo_backup() {
+  local f
+  [ -n "$BACKUP_DIR" ] || return 0
+  if [ "$READY" != 1 ]; then
+    for f in records.json attempts.json; do
+      if [ -f "$BACKUP_DIR/$f" ]; then
+        cp -p "$BACKUP_DIR/$f" "$DEMO_DIR/$f"
+      else
+        rm -f "$DEMO_DIR/$f"  # 원래 없던 파일은 없는 상태로
+      fi
+    done
+    echo "↩️  시작하지 못해 시연 기록을 초기화하기 전 상태로 되돌렸습니다"
+  fi
+  rm -rf "$BACKUP_DIR"
+  BACKUP_DIR=""
+}
+
+cleanup() {
+  trap - INT TERM EXIT  # 정리 중에 다시 불리지 않게 한다
+  if [ -n "$API_PID$WEB_PID" ]; then
+    echo ""
+    echo "🛑 이 스크립트가 켠 서버를 끕니다..."
+    remember_pids  # 끄기 직전의 자식들까지 기억한다
+    # 예열은 먼저 끝날 수 있다. 아직 이 셸에서 실행 중일 때만 종료한다.
+    if [ -n "$WARM_PID" ] && jobs -pr | grep -qx "$WARM_PID"; then
+      kill_tree "$WARM_PID"
+    fi
+    for pid in $API_PID $WEB_PID; do
+      kill_tree "$pid"
+    done
+    kill_known  # 부모가 먼저 죽어 위에서 못 찾은 고아 프로세스까지 (#60)
+    wait 2>/dev/null || true  # 모두 끝날 때까지 기다린다
+    echo "끝났습니다."
+  fi
+  restore_demo_backup
+  if [ -n "$LOCK_DIR" ]; then
+    rm -rf "$LOCK_DIR"
+  fi
+}
+# Ctrl+C(INT)·종료 요청(TERM)·오류로 끝날 때(EXIT) 모두 정리한다. 종료 코드는 그대로 남긴다.
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+trap 'status=$?; cleanup; exit $status' EXIT
+
+# 기록 폴더 잠금: 같은 폴더를 쓰는 다른 run.sh가 살아 있으면 멈춘다 (포트가 달라도, #59)
+# mkdir은 "이미 있으면 실패"가 한 번에 일어나서 두 실행이 동시에 잡을 수 없다
+acquire_lock() {
+  local dir="$1/.run.lock" owner
+  if ! mkdir "$dir" 2>/dev/null; then
+    owner="$(cat "$dir/pid" 2>/dev/null || true)"
+    if [ -z "$owner" ] || kill -0 "$owner" 2>/dev/null; then
+      echo "❌ 같은 기록 폴더($1)를 다른 run.sh${owner:+(프로세스 $owner)}가 쓰고 있습니다."
+      echo "   그 창에서 Ctrl+C로 먼저 끄세요. 켜 둔 것이 없는데 이 안내가 나오면 $dir 폴더를 지우세요."
+      exit 1
+    fi
+    # 주인이 이미 끝난 낡은 잠금 (컴퓨터가 꺼지는 등): 지우고 다시 잡는다
+    rm -rf "$dir"
+    if ! mkdir "$dir" 2>/dev/null; then
+      echo "❌ 같은 기록 폴더($1)를 방금 다른 run.sh가 잡았습니다."
+      exit 1
+    fi
+  fi
+  echo $$ > "$dir/pid"
+  LOCK_DIR="$dir"
+}
+
+# --- 6. 기록을 저장할 폴더 정하기 -------------------------------
 # 앞의 검사(포트, 설치)를 모두 통과한 뒤에만 시연 기록을 복사한다. 실패한 실행이 시연 기록을 지우지 않게.
+# --demo-reset은 초기화 전 기록을 사본으로 두었다가, 서버를 끝내 켜지 못하면 되돌린다 (#59).
 # 개인 기록 폴더(my_data/)는 기본값으로 쓰지 않는다. local_data/, demo_data/는 .gitignore에 있어 커밋되지 않는다.
 if [ "$MODE" = normal ]; then
   # 따로 지정하지 않으면 저장소 안의 local_data/ 를 쓴다
@@ -162,7 +293,15 @@ else
     echo "❌ 별도의 시연 폴더를 지정하세요."
     exit 1
   fi
+  acquire_lock "$DEMO_DIR"  # 다른 포트로 켠 run.sh가 같은 시연 폴더를 쓰고 있으면 여기서 멈춘다 (#59)
   if [ "$MODE" = demo-reset ]; then
+    # 초기화 전 기록을 사본으로 남긴다. 서버를 켜지 못하면 cleanup이 이 사본으로 되돌린다 (#59)
+    BACKUP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/prometheus-demo-backup.XXXXXX")"
+    for f in records.json attempts.json; do
+      if [ -f "$DEMO_DIR/$f" ]; then
+        cp -p "$DEMO_DIR/$f" "$BACKUP_DIR/$f"
+      fi
+    done
     rm -f "$DEMO_DIR/attempts.json"
   fi
   if [ "$MODE" = demo-reset ] || [ ! -f "$PROMETHEUS_DATA_DIR/records.json" ]; then
@@ -175,41 +314,6 @@ fi
 mkdir -p "$PROMETHEUS_DATA_DIR"
 export PROMETHEUS_DATA_DIR
 export PROMETHEUS_API_PORT="$API_PORT"  # web/vite.config.ts의 /api 프록시가 이 값을 읽는다
-
-# --- 6. 끄기 준비: 이 스크립트가 켠 프로세스만 끈다 ----------------
-API_PID=""
-WEB_PID=""
-WARM_PID=""
-
-# 프로세스와 그 자식·손자까지 모두 끈다
-kill_tree() {
-  local pid
-  for pid in $(tree_pids "$1"); do
-    kill -TERM "$pid" 2>/dev/null || true
-  done
-}
-
-cleanup() {
-  trap - INT TERM EXIT  # 정리 중에 다시 불리지 않게 한다
-  if [ -z "$API_PID$WEB_PID" ]; then
-    return  # 아직 아무것도 켜지 않았다
-  fi
-  echo ""
-  echo "🛑 이 스크립트가 켠 서버를 끕니다..."
-  # 예열은 먼저 끝날 수 있다. 아직 이 셸에서 실행 중일 때만 종료한다.
-  if [ -n "$WARM_PID" ] && jobs -pr | grep -qx "$WARM_PID"; then
-    kill_tree "$WARM_PID"
-  fi
-  for pid in $API_PID $WEB_PID; do
-    kill_tree "$pid"
-  done
-  wait 2>/dev/null || true  # 모두 끝날 때까지 기다린다
-  echo "끝났습니다."
-}
-# Ctrl+C(INT)·종료 요청(TERM)·오류로 끝날 때(EXIT) 모두 정리한다. 종료 코드는 그대로 남긴다.
-trap 'cleanup; exit 130' INT
-trap 'cleanup; exit 143' TERM
-trap 'status=$?; cleanup; exit $status' EXIT
 
 # 그 포트에서 듣는 프로세스가 "모두" 이 스크립트가 켠 프로세스(또는 그 자식)인지 확인한다.
 # 0 = 모두 우리 것, 1 = 아직 아무도 없음(또는 lsof로 보이지 않음), 2 = 다른 프로그램이 하나라도 있음
@@ -288,6 +392,10 @@ if ! wait_ready "화면" "$WEB_PID" "$WEB_PORT" "http://localhost:$WEB_PORT/"; t
   exit 1
 fi
 
+READY=1
+remember_pids
+restore_demo_backup  # 준비가 끝났으니 초기화 전 사본은 지운다 (되돌리지 않는다)
+
 echo ""
 echo "============================================================"
 echo "✅ 준비 완료"
@@ -305,6 +413,7 @@ echo ""
 # 두 서버가 살아 있는 동안 기다린다. Ctrl+C를 누르면 trap이 정리한다.
 # 둘 중 하나가 혼자 멈추면 나머지도 끄고 실패로 끝낸다. (Mac 기본 bash 3.2에는 wait -n이 없어 1초마다 확인한다)
 while kill -0 "$API_PID" 2>/dev/null && kill -0 "$WEB_PID" 2>/dev/null; do
+  remember_pids  # 부모가 강제로 죽어도 자식을 끌 수 있게 계속 기억해 둔다 (#60)
   sleep 1
 done
 echo "❌ 서버 하나가 멈췄습니다. 나머지도 끕니다."

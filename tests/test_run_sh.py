@@ -321,3 +321,111 @@ def test_demo_reset_restores_original_records(tmp_path):
         assert not is_listening(web_port)
     finally:
         run.force_stop()
+
+
+# --- 4. 시연 초기화가 실패하거나 같은 폴더를 두 번 쓸 때 (#59) ---------------------
+
+def failing_npm(tmp_path):  # 항상 실패하는 가짜 npm (API는 켜지지만 화면은 켜지지 못한다)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake_npm = bin_dir / "npm"
+    fake_npm.write_text("#!/bin/sh\necho 'fake npm failure' >&2\nexit 1\n")
+    fake_npm.chmod(0o755)
+    return bin_dir
+
+
+def test_demo_reset_failure_restores_saved_demo(tmp_path):
+    # --demo-reset이 기록을 초기화한 뒤 화면 서버 시작에 실패하면, 초기화 전 기록(기록·시도)으로 되돌린다
+    api_port, web_port = free_port(), free_port()
+    demo_path, before = saved_demo(tmp_path)
+    attempts = demo_path.with_name("attempts.json")
+    attempts.write_text('[{"id": "saved-attempt"}]')
+    env = make_env(tmp_path, api_port, web_port, path_prefix=failing_npm(tmp_path))
+    backup_root = tmp_path / "tmp"
+    backup_root.mkdir()
+    env["TMPDIR"] = str(backup_root)
+    result = run_once(env, "--demo-reset")
+    assert result.returncode != 0
+    assert "준비 완료" not in result.stdout
+    assert demo_path.read_bytes() == before
+    assert attempts.read_text() == '[{"id": "saved-attempt"}]'
+    assert list(backup_root.glob("prometheus-demo-backup.*")) == []  # 사본은 남기지 않는다 (uv의 잠금 파일은 상관없다)
+    assert not (demo_path.parent / ".run.lock").exists()  # 잠금도 풀었다
+    assert not is_listening(api_port)
+
+
+def test_same_demo_folder_in_use_is_refused_even_on_other_ports(tmp_path):
+    # 다른 포트로 켠 run.sh가 같은 시연 폴더를 쓰고 있으면(잠금 주인이 살아 있으면) 초기화하지 않고 멈춘다
+    api_port, web_port = free_port(), free_port()
+    demo_path, before = saved_demo(tmp_path)
+    lock = demo_path.parent / ".run.lock"
+    lock.mkdir()
+    holder = subprocess.Popen(["sleep", "60"])  # 살아 있는 다른 run.sh 역할
+    try:
+        (lock / "pid").write_text(str(holder.pid))
+        result = run_once(make_env(tmp_path, api_port, web_port), "--demo-reset")
+        assert result.returncode != 0
+        assert "같은 기록 폴더" in result.stdout
+        assert demo_path.read_bytes() == before
+        assert (lock / "pid").read_text() == str(holder.pid)  # 남의 잠금은 건드리지 않는다
+        assert not is_listening(api_port)
+    finally:
+        holder.kill()
+        holder.wait()
+
+
+def test_stale_lock_from_finished_run_is_taken_over(tmp_path):
+    # 주인이 이미 끝난 잠금(강제 종료 등)은 지우고 진행한다. 진행한 뒤 실패해도 기록은 되돌린다
+    api_port, web_port = free_port(), free_port()
+    demo_path, before = saved_demo(tmp_path)
+    lock = demo_path.parent / ".run.lock"
+    lock.mkdir()
+    finished = subprocess.Popen(["true"])
+    finished.wait()
+    (lock / "pid").write_text(str(finished.pid))
+    result = run_once(make_env(tmp_path, api_port, web_port, path_prefix=failing_npm(tmp_path)), "--demo-reset")
+    assert "같은 기록 폴더" not in result.stdout
+    assert "시연 기록을 처음 상태" in result.stdout  # 잠금을 넘어 초기화 단계까지 갔다
+    assert demo_path.read_bytes() == before  # 화면을 켜지 못해 되돌렸다
+    assert not lock.exists()
+
+
+# --- 5. 화면 서버의 부모(npm)만 강제로 죽었을 때 (#60) ----------------------------
+
+def parent_of(pid):
+    out = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return int(out) if out else None
+
+
+@FULL_RUN_SKIP
+def test_npm_killed_leaves_no_server_and_same_ports_restart(tmp_path):
+    api_port, web_port = free_port(), free_port()
+    env = make_env(tmp_path, api_port, web_port)
+    run = Running(env, "--demo")
+    try:
+        run.wait_ready()
+        # 화면 포트를 듣는 프로세스(vite)에서 위로 올라가, run.sh 바로 아래의 npm 프로세스를 찾는다
+        vite = int(subprocess.run(["lsof", "-nP", "-t", f"-iTCP:{web_port}", "-sTCP:LISTEN"],
+                                  capture_output=True, text=True).stdout.split()[0])
+        npm = vite
+        while parent_of(npm) not in (run.proc.pid, None, 1):
+            npm = parent_of(npm)
+        assert parent_of(npm) == run.proc.pid
+        os.kill(npm, signal.SIGKILL)  # 정리할 틈 없이 부모만 죽인다
+        assert run.proc.wait(timeout=60) != 0
+        for _ in range(100):
+            if not is_listening(api_port) and not is_listening(web_port):
+                break
+            time.sleep(0.1)
+        assert not is_listening(api_port), "API가 남았다"
+        assert not is_listening(web_port), "화면 서버(vite)가 남았다"
+    finally:
+        run.force_stop()
+
+    again = Running(env, "--demo")  # 같은 포트로 다시 켤 수 있다
+    try:
+        again.wait_ready()
+        assert again.ctrl_c() == 130
+        assert not is_listening(web_port)
+    finally:
+        again.force_stop()
