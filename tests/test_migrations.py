@@ -33,8 +33,8 @@ def _columns(url, table):
 def test_upgrade_head_creates_users_and_auth_identities(db):
     url, config = db
     command.upgrade(config, "head")  # 터미널의 "alembic upgrade head"와 같다
-    # 0002 이후: 비밀번호는 users에 없고 auth_identities에 있다 / 0004: 탈퇴 요청 시각
-    assert _columns(url, "users") == {"id", "email", "display_name", "is_active", "created_at", "updated_at", "deletion_requested_at"}
+    # 0002 이후: 비밀번호는 users에 없고 auth_identities에 있다 / 0004: 탈퇴 요청 시각 / 0006: 역할
+    assert _columns(url, "users") == {"id", "email", "display_name", "is_active", "created_at", "updated_at", "deletion_requested_at", "role"}
     assert _columns(url, "auth_identities") == {"id", "user_id", "provider", "provider_uid", "password_hash", "created_at"}
 
 

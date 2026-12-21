@@ -20,6 +20,7 @@ import uuid  # 겹치지 않는 ID를 만드는 도구 (0001: 기록 ID는 UUID)
 from datetime import datetime, timezone
 from typing import Optional
 from sqlalchemy import String, DateTime, Boolean, Integer, ForeignKey, UniqueConstraint, true
+from sqlalchemy.dialects import mysql
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -64,6 +65,9 @@ class User(Base):
 
     # 마지막으로 바뀐 시각. onupdate: 이 행을 고쳐 저장할 때마다 자동으로 지금 시각으로 바뀐다
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now, onupdate=_utc_now)
+
+    # 역할 (8단계, 0019 4항): "user"(일반) 또는 "admin"(좁은 관리자). API로는 바꿀 수 없고 서버 명령으로만 바꾼다
+    role: Mapped[str] = mapped_column(String(20), nullable=False, default="user", server_default="user")
 
     # 탈퇴를 요청한 시각 (7단계, 0019 3항). 비어 있으면 탈퇴 요청 없음
     # 이 시각부터 7일 안에 다시 로그인하면 복구, 7일이 지나면 purge_deleted_users()가 완전히 지운다
@@ -153,3 +157,26 @@ class LoginFailure(Base):
     fail_count: Mapped[int] = mapped_column(Integer, nullable=False)          # 이번 15분 창 안에서 틀린 횟수
     first_failed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)  # 15분 창이 시작된 시각
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)  # 이 시각까지 잠금
+
+
+# ------------------------------------------------------------
+# audit_logs: 관리자(와 서버 명령)가 한 일의 기록 (8단계, 0019 4항)
+#   누가(actor), 언제(created_at), 누구에게(target), 무엇을(action), 왜(reason)
+#   이 표에는 "추가"만 한다. 고치거나 지우는 코드를 만들지 않는다 (관리자도 자기 기록을 지울 수 없게)
+#   외래 키를 걸지 않는 이유: 탈퇴한 사람의 행이 지워져도 "그때 그 일이 있었다"는 기록은 남아야 해서
+#   대신 이메일은 남기지 않는다 (탈퇴 뒤 개인정보가 기록에 남지 않게, id만 남김)
+# ------------------------------------------------------------
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    # 감사 로그는 "순서"가 중요하다. MySQL의 기본 DATETIME은 초 단위까지만 저장해서 같은 초에 생긴 기록의 순서가 섞일 수 있다
+    # → MySQL에서는 마이크로초(fsp=6)까지 저장한다. with_variant: "MySQL일 때만 이 모양으로"
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True).with_variant(mysql.DATETIME(fsp=6), "mysql"), nullable=False, default=_utc_now, index=True
+    )
+    actor_user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)   # 한 사람 (서버 명령이면 비움)
+    actor_kind: Mapped[str] = mapped_column(String(20), nullable=False)                 # "admin" 또는 "cli"(서버 명령)
+    action: Mapped[str] = mapped_column(String(50), nullable=False)                     # 예: "user.suspend"
+    target_user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)  # 대상 사람 (없으면 비움)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)                    # 왜 했는지 (빈칸 금지)
