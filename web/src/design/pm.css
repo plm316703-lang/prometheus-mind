@@ -1,0 +1,941 @@
+/* ============================================================
+   Codex 통합 시안(prometheus-six.html)의 화면 구조 — 홈·복습·성장 (AI 작성: Claude)
+   색·크기는 시안 값을 그대로 옮겼다. 라이트·다크는 light-dark()로 한 번에.
+   ============================================================ */
+.shell {
+  --pm-bg: light-dark(#f9fafc, #0b0e14);
+  --pm-surface: light-dark(#fff, #12161f);
+  --pm-fg: light-dark(#121620, #f5f7fa);
+  --pm-sub: light-dark(#5b6576, #a5aec0);
+  --pm-rule: light-dark(#dfe4ed, #282e3b);
+  --pm-blue: light-dark(#2c55af, #98bcff);
+  --pm-tint: light-dark(#eaf1ff, #1b2a43);
+  --pm-hot: light-dark(#b74709, #ffa369);
+}
+
+/* 화면 끝까지 넓힌 은하(100vw)가 스크롤바 폭만큼 옆으로 넘치지 않게 */
+.shell {
+  overflow-x: clip;
+}
+.shell .pm-home section.pm-universe {
+  margin-top: calc(-1 * var(--space-6));
+}
+
+/* 화면 읽기 프로그램에만 보이는 글 */
+.pm-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 기본 규칙(base.css)은 모든 section을 카드로 그린다. 시안은 카드 없이 선으로 나누므로 이 화면들 안에서만 끈다 */
+.shell :is(.pm-home, .pm-review, .pm-growth) section {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin-top: 0;
+  box-shadow: none;
+}
+
+/* 공통 조각 */
+.pm-subheading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.pm-subheading h2 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.04em;
+}
+.pm-subheading a,
+.pm-summary > a {
+  color: var(--pm-sub);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.pm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 40px;
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 32px;
+  background: var(--pm-fg);
+  color: var(--pm-surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.pm-pill:hover {
+  background: var(--pm-blue);
+  color: var(--pm-surface);
+}
+.pm-meta {
+  font-size: 12px;
+  color: var(--pm-sub);
+}
+.pm-pair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pm-lead {
+  color: var(--pm-sub);
+  margin: 7px 0 0;
+  font-size: 14px;
+}
+
+/* ---------------- 홈 ---------------- */
+.pm-home {
+  word-break: keep-all;
+}
+/* ① 은하 첫 화면: 본문 폭을 벗어나 화면 끝까지 (shell__main의 위·옆 여백만큼 당긴다) */
+.pm-universe {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  margin: calc(-1 * var(--space-6)) calc(50% - 50vw) 0;
+  min-height: clamp(400px, 42vw, 560px);
+  background: #060913;
+  color: #fff;
+  overflow: hidden;
+}
+.pm-universe .artwork {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.pm-copy {
+  margin: 32px max(5.5%, calc(50vw - var(--page-width) / 2 + var(--space-5)));
+  max-width: 43%;
+}
+.pm-copy small {
+  color: #ffac6c;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+}
+.pm-copy h2 {
+  color: #fff;
+  font-size: clamp(32px, 4.2vw, 53px);
+  letter-spacing: -0.055em;
+  line-height: 1.18;
+  margin: 14px 0;
+}
+.pm-copy p {
+  color: #d1d6e1;
+  font-size: clamp(13px, 1.3vw, 16px);
+  margin: 0;
+}
+.pm-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: 27px;
+  padding: 12px 22px;
+  border-radius: 30px;
+  background: #fff;
+  color: #131620;
+  font-weight: 650;
+  text-decoration: none;
+}
+.pm-start:hover {
+  opacity: 0.85;
+}
+.pm-pause,
+.pm-map {
+  position: absolute;
+  color: #e2e6ef;
+  font-size: 12px;
+}
+.pm-pause {
+  top: 14px;
+  right: 16px;
+  width: 33px;
+  height: 33px;
+  border: 1px solid #ffffff40;
+  border-radius: 50%;
+  background: #080b1b70;
+  cursor: pointer;
+}
+.pm-map {
+  right: 4%;
+  bottom: 20px;
+  text-decoration: none;
+}
+
+/* ② 오늘의 복습 한 줄 */
+.pm-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--pm-rule);
+  font-size: 14px;
+}
+.pm-summary strong {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  white-space: nowrap;
+}
+.pm-summary__items {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: 12px;
+  color: var(--pm-sub);
+}
+.pm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--pm-rule);
+  border-radius: 20px;
+  background: var(--pm-surface);
+  color: var(--pm-fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pm-chip:hover {
+  border-color: var(--pm-blue);
+  color: var(--pm-blue);
+}
+
+/* ③ 학습 여정 */
+.shell .pm-home .pm-pathway {
+  padding-top: 22px;
+}
+.pm-journey {
+  display: grid;
+  grid-template-columns: 1.32fr 1fr;
+  align-items: center;
+  gap: 5%;
+  margin-top: 15px;
+}
+.pm-track {
+  position: relative;
+  height: 168px;
+  color: light-dark(#426295, #b5d4ff);
+  background: radial-gradient(ellipse 32% 46% at 68% 50%, light-dark(#dce9fe99, #233a64aa), transparent 100%);
+}
+.pm-track svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-opacity: 0.28;
+  vector-effect: non-scaling-stroke;
+}
+.pm-track path {
+  vector-effect: non-scaling-stroke;
+}
+.pm-track .pm-lit {
+  stroke-opacity: 0.7;
+}
+.pm-track button {
+  position: absolute;
+  translate: -50% -50%;
+  width: 76px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pm-track i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: light-dark(#4f6f98, #d5e8ff);
+  box-shadow: 0 0 8px #579af999;
+}
+.pm-track button[aria-pressed="true"] i {
+  width: 11px;
+  height: 11px;
+  background: light-dark(#3163ae, #fff);
+  box-shadow: 0 0 0 6px #76abff22, 0 0 0 7px #76abff80, 0 0 18px 5px #69a6ff8c;
+}
+.pm-track button[aria-pressed="true"] i::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  background: inherit;
+  clip-path: polygon(50% 0, 54% 46%, 100% 50%, 54% 54%, 50% 100%, 46% 54%, 0 50%, 46% 46%);
+}
+.pm-track button span {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  top: calc(50% + 14px);
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--pm-sub);
+}
+.pm-track button.up span {
+  top: auto;
+  bottom: calc(50% + 12px);
+}
+.pm-track button[aria-pressed="true"] span {
+  color: var(--pm-fg);
+  font-weight: 700;
+}
+.pm-track small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--pm-sub);
+}
+.pm-thread {
+  padding: 6px 0 6px 9%;
+  border-left: 1px solid var(--pm-rule);
+}
+.pm-thread small {
+  color: var(--pm-sub);
+  font-size: 12px;
+}
+.pm-thread h3 {
+  margin: 9px 0 16px;
+  font-size: clamp(17px, 1.8vw, 22px);
+  line-height: 1.48;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+.pm-thread a {
+  font-size: 13px;
+  color: light-dark(#315ea4, #adcfff);
+  text-decoration: none;
+}
+
+/* ④ 최근 기록 · 미해결 질문 */
+.pm-below {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6%;
+  padding-top: 40px;
+}
+.pm-below section {
+  min-width: 0;
+}
+.pm-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pm-rows li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 12px 0;
+  border-top: 1px solid var(--pm-rule);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.pm-rows small,
+.pm-rows .muted {
+  color: var(--pm-sub);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .pm-universe {
+    align-items: start;
+    min-height: 550px;
+  }
+  .shell .pm-home section.pm-universe {
+    margin-top: calc(-1 * var(--space-5));
+  }
+  .pm-copy {
+    max-width: 95%;
+    margin: 26px 6%;
+  }
+  .pm-start {
+    margin-top: 16px;
+    padding: 10px 17px;
+  }
+  .pm-summary {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+  }
+  .pm-summary__items {
+    margin: 0;
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .pm-journey,
+  .pm-below {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .pm-thread {
+    padding: 14px 0 0;
+    border-left: none;
+    border-top: 1px solid var(--pm-rule);
+  }
+  .pm-track button {
+    width: 64px;
+  }
+}
+
+/* ---------------- 복습 ---------------- */
+.pm-review {
+  word-break: keep-all;
+}
+.pm-review h1,
+.pm-growth h1 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 720;
+  letter-spacing: -0.055em;
+  line-height: 1.28;
+}
+.pm-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--pm-blue);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pm-reviewbox {
+  margin-top: 24px;
+  border: 1px solid var(--pm-rule);
+  border-radius: 20px;
+  background: var(--pm-surface);
+  overflow: hidden;
+}
+.pm-task {
+  display: grid;
+  grid-template-columns: 1fr 1.18fr;
+  gap: 22px;
+  align-items: center;
+  padding: 24px 4%;
+  background: radial-gradient(ellipse 46% 85% at 76% 53%, light-dark(#e1eaff, #172b53), transparent), var(--pm-surface);
+}
+.pm-task h2 {
+  margin: 14px 0 10px;
+  font-size: clamp(24px, 2.8vw, 34px);
+  letter-spacing: -0.05em;
+  line-height: 1.3;
+}
+.pm-task .pm-pill {
+  margin-top: 24px;
+}
+.pm-late {
+  color: var(--pm-hot);
+  font-size: 13px;
+  font-weight: 650;
+}
+.pm-desc {
+  color: var(--pm-sub);
+  line-height: 1.7;
+  font-size: 14px;
+  margin: 0;
+}
+.pm-others {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+}
+.pm-others small {
+  width: 100%;
+  color: var(--pm-sub);
+  font-size: 12px;
+}
+.pm-orbit {
+  position: relative;
+  aspect-ratio: 1.75;
+  min-height: 184px;
+  color: var(--pm-blue);
+}
+.pm-orbit svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pm-sun circle:first-child {
+    animation: pm-breathe 3.6s ease-in-out infinite;
+    transform-origin: center;
+    transform-box: fill-box;
+  }
+}
+@keyframes pm-breathe {
+  50% {
+    transform: scale(1.12);
+    opacity: 0.8;
+  }
+}
+.pm-station {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 86px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--pm-fg);
+}
+.pm-station small {
+  display: block;
+  font-size: 11px;
+  color: var(--pm-sub);
+}
+.pm-station.is-now {
+  font-weight: 700;
+}
+.pm-station--1 {
+  left: 14.55%;
+  top: 84%;
+}
+.pm-station--3 {
+  left: 50%;
+  top: 77%;
+}
+.pm-station--7 {
+  left: 85.45%;
+  top: 84%;
+}
+.pm-week {
+  padding: 22px 4% 0;
+  border-top: 1px solid var(--pm-rule);
+}
+.pm-week h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.pm-dates {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  margin: 14px 0;
+}
+.pm-dates button {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 7px 0;
+  border: 0;
+  border-radius: 13px;
+  background: none;
+  color: var(--pm-sub);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pm-dates b {
+  font: 600 18px/1.6 system-ui, sans-serif;
+  color: var(--pm-fg);
+}
+.pm-dates button:hover {
+  background: var(--pm-bg);
+}
+.pm-dates button[aria-pressed="true"] {
+  background: var(--pm-tint);
+  color: var(--pm-blue);
+  box-shadow: inset 0 0 0 1px var(--pm-blue);
+}
+.pm-dates i {
+  width: 6px;
+  height: 6px;
+  margin-top: 3px;
+  border-radius: 50%;
+}
+.pm-dates [data-kind="due"] i {
+  background: #fc8434;
+}
+.pm-dates [data-kind="done"] i {
+  background: var(--pm-blue);
+}
+.pm-dates [data-kind="next"] i {
+  border: 1px solid var(--pm-blue);
+}
+.pm-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 0;
+  border-top: 1px solid var(--pm-rule);
+  font-size: 13px;
+}
+.pm-event b {
+  color: var(--pm-blue);
+  font-size: 12px;
+}
+.pm-event .pm-link {
+  margin-left: auto;
+}
+.shell .pm-review section.pm-past {
+  margin-top: 30px;
+}
+.pm-past h3 {
+  margin: 0 0 14px;
+  font-size: 17px;
+}
+.pm-history {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 13px;
+}
+.pm-entry {
+  padding: 18px;
+  border: 1px solid var(--pm-rule);
+  border-radius: 15px;
+  background: var(--pm-surface);
+}
+.pm-entry small {
+  color: var(--pm-sub);
+  font-size: 12px;
+}
+.pm-entry strong {
+  display: block;
+  margin: 11px 0 15px;
+  font-size: 15px;
+}
+.pm-entry b {
+  color: var(--pm-blue);
+  font-size: 12px;
+}
+.pm-entry b[data-result="fail"] {
+  color: var(--pm-hot);
+}
+@media (max-width: 680px) {
+  .pm-task,
+  .pm-history {
+    grid-template-columns: 1fr;
+  }
+  .pm-task {
+    gap: 0;
+    padding: 24px 6% 18px;
+  }
+  .pm-orbit {
+    margin-top: 10px;
+  }
+  .pm-dates b {
+    font-size: 15px;
+  }
+}
+
+/* ---------------- 성장 ---------------- */
+.pm-growth {
+  word-break: keep-all;
+}
+.pm-kicker {
+  color: var(--pm-blue);
+  font-weight: 650;
+  font-size: 12px;
+}
+.pm-atlas {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  margin-top: 22px;
+  border: 1px solid var(--pm-rule);
+  border-radius: 20px;
+  background: var(--pm-surface);
+  overflow: hidden;
+}
+.pm-sky {
+  position: relative;
+  isolation: isolate;
+  min-height: 312px;
+  background: radial-gradient(ellipse at 50% 60%, #192843, #070b14 77%);
+  color: #fff;
+}
+.pm-sky canvas,
+.pm-sky svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.pm-sky svg path {
+  fill: none;
+  stroke: #b0ceff;
+  stroke-opacity: 0.38;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.pm-sky h3 {
+  position: absolute;
+  top: 19px;
+  left: 23px;
+  margin: 0;
+  color: #f4f8ff;
+  font-size: 16px;
+}
+.pm-sky__hint {
+  position: absolute;
+  bottom: 13px;
+  left: 22px;
+  font-size: 11px;
+  color: #bbcae3;
+}
+.pm-sky__empty {
+  position: absolute;
+  inset: 45% 10% auto;
+  text-align: center;
+  color: #bbcae3;
+  font-size: 13px;
+}
+.pm-sky button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 68px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #deebff;
+  font: inherit;
+  cursor: pointer;
+}
+.pm-sky button i {
+  position: relative;
+  display: block;
+  margin: auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #eef5ff;
+  box-shadow: 0 0 9px #bde0ff, 0 0 20px #88beff;
+}
+.pm-sky button[aria-pressed="true"] i {
+  width: 12px;
+  height: 12px;
+  background: #fff8df;
+  box-shadow: 0 0 8px #ffc27a, 0 0 19px 5px #ffa557aa, 0 0 45px 11px #ffa55738;
+  outline: 1px solid #f9c18899;
+  outline-offset: 10px;
+}
+.pm-sky button[aria-pressed="true"] i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 46px;
+  height: 46px;
+  translate: -17px -17px;
+  background: #ffe4bc;
+  clip-path: polygon(50% 0, 53% 45%, 100% 50%, 53% 55%, 50% 100%, 47% 55%, 0 50%, 47% 45%);
+}
+.pm-sky button span {
+  position: absolute;
+  top: calc(50% + 16px);
+  left: 50%;
+  translate: -50% 0;
+  font-size: 12px;
+  white-space: nowrap;
+  text-shadow: 0 1px 5px #06102a;
+}
+.pm-sky button[aria-pressed="true"] span {
+  top: calc(50% + 22px);
+  font-weight: 700;
+  color: #fff;
+}
+.pm-readout {
+  align-self: center;
+  padding: 26px;
+}
+.pm-readout h2 {
+  margin: 8px 0;
+  font-size: clamp(21px, 2.2vw, 28px);
+  letter-spacing: -0.05em;
+}
+.pm-measures {
+  display: flex;
+  gap: 22px;
+  margin: 20px 0;
+}
+.shell .pm-growth .pm-measures section {
+  font-size: 12px;
+  color: var(--pm-sub);
+}
+.shell .pm-growth .pm-measures section + section {
+  padding-left: 22px;
+  border-left: 1px solid var(--pm-rule);
+}
+.pm-measures strong {
+  display: block;
+  color: var(--pm-fg);
+  font: 600 24px/1.5 system-ui, sans-serif;
+  letter-spacing: -0.06em;
+}
+.pm-readout__actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.pm-plots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 18px;
+}
+.pm-plot {
+  min-width: 0;
+  padding: 21px;
+  border: 1px solid var(--pm-rule);
+  border-radius: 17px;
+  background: var(--pm-surface);
+}
+.pm-plot h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.pm-days {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  grid-template-rows: repeat(7, 12px);
+  grid-auto-flow: column;
+  gap: 4px;
+  margin: 18px 0 11px;
+}
+.pm-days i {
+  border-radius: 3px;
+  background: light-dark(#edf0f5, #272e3b);
+}
+.pm-days [data-n="1"] {
+  background: light-dark(#b7d5ff, #365583);
+}
+.pm-days [data-n="2"] {
+  background: light-dark(#699bf0, #608cd5);
+}
+.pm-days [data-n="3"] {
+  background: light-dark(#285cc0, #acd4ff);
+}
+.pm-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 8%;
+  height: 135px;
+  margin: 8px 0 9px;
+}
+.pm-bars div {
+  display: grid;
+  justify-items: center;
+  flex: 1;
+  gap: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.pm-bars i {
+  display: block;
+  width: 60%;
+  border-radius: 6px 6px 1px 1px;
+  background: linear-gradient(#86b6ff, #3665c4);
+}
+.pm-bars i[data-empty] {
+  background: var(--pm-rule);
+}
+.pm-bars small {
+  font-size: 11px;
+  color: var(--pm-sub);
+}
+.pm-lognav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin: 28px 0 0;
+  border-bottom: 1px solid var(--pm-rule);
+}
+.pm-lognav a {
+  padding: 10px 0;
+  color: var(--pm-sub);
+  font-size: 14px;
+  text-decoration: none;
+}
+.pm-lognav [aria-current] {
+  box-shadow: inset 0 -2px #ff7e33;
+  color: var(--pm-fg);
+  font-weight: 700;
+}
+.pm-journal {
+  margin-top: 8px;
+}
+.shell .pm-growth .pm-journal section {
+  margin-top: 22px;
+}
+.pm-journal h2 {
+  font-size: 17px;
+}
+.pm-logrow {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--pm-rule);
+}
+.pm-logrow small {
+  color: var(--pm-sub);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pm-logrow b {
+  color: var(--pm-blue);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pm-logrow pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+@media (max-width: 750px) {
+  .pm-atlas,
+  .pm-plots {
+    grid-template-columns: 1fr;
+  }
+  .pm-readout {
+    padding: 20px;
+  }
+  .pm-sky {
+    min-height: 290px;
+  }
+  .pm-logrow {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pm-lognav {
+    gap: 13px;
+  }
+}

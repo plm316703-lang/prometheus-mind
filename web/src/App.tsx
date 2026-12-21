@@ -11,6 +11,7 @@ import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router";
 import { HomePage } from "./home/HomePage";
 import "./design/studio.css";
+import "./design/pm.css"; // 통합 시안 화면 구조 (홈·복습·성장)
 import { CoursePage, PythonPage } from "./pages/CoursePage";
 import { GrowthPage } from "./pages/GrowthPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
