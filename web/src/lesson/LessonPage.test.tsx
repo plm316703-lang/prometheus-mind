@@ -69,6 +69,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("단원 바탕 자료", () => {
+  it("배우기 단계 맨 아래에 참고한 오픈소스의 이름·라이선스·저작권·참고한 것을 보여 준다", async () => {
+    const source = { name: "futurecoder", url: "https://github.com/alexmojaki/futurecoder", license: "MIT",
+      copyright: "(c) 2020 Alex Hall", used_for: "설명 순서 참고" };
+    const getLesson = async (id: string) => ({ ...(await loadBundledLesson(id)), sources: [source] });
+    await renderLesson({ getLesson });
+    const box = within(screen.getByRole("contentinfo", { name: "바탕 자료" }));
+    expect(box.getByRole("link", { name: "futurecoder" }).getAttribute("href")).toBe(source.url);
+    expect(box.getByText(/MIT · \(c\) 2020 Alex Hall/)).toBeTruthy();
+    expect(box.getByText("설명 순서 참고")).toBeTruthy();
+  });
+
+  it("직접 쓴 단원(바탕 자료 없음)은 아무것도 그리지 않는다", async () => {
+    await renderLesson(); // variables: sources []
+    expect(screen.queryByRole("contentinfo", { name: "바탕 자료" })).toBeNull();
+  });
+});
+
 describe("단원 불러오기", () => {
   it("서비스의 getLesson으로 단원을 불러와 배우기 단계를 보여 준다", async () => {
     const getLesson = vi.fn(loadBundledLesson);

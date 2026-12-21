@@ -12,7 +12,7 @@
 .shell .shell__brand { letter-spacing: .16em; }
 .shell .shell__nav { margin-inline: auto; }
 .shell .shell__nav a.active { background: transparent; }
-.shell .shell__nav a.active, .filters [aria-current] { box-shadow: inset 0 -2px var(--ember); border-radius: 0; }
+.shell .shell__nav a.active { box-shadow: inset 0 -2px var(--ember); border-radius: 0; }
 .shell :is(.account, .primary):is(button,.button) {
   border: none; color: var(--surface-card); background: var(--text-primary);
 }
@@ -46,38 +46,13 @@
 .cosmos :is(.muted,p,small) { color:#ced9ed; }
 .cosmos a:not(.button) { color:#fff; font-size:14px; }
 .cosmos .button { margin-top: 12px; color:#111624; background:white; border: none; padding-inline:22px; }
-.feature,.sky,.home__constellation { display:flex; align-items:center; justify-content:space-between; gap:20px; }
-.shell .feature h2 { font-size:clamp(26px,3vw,38px); margin:8px 0; letter-spacing:-.05em; }
-.orbit { width:46%; filter:drop-shadow(0 0 8px #91b8ff88); }
-.orbit path { filter:drop-shadow(0 0 15px #ff7612); }
-.tiles,.charts,.units,.bench { display:grid; gap:18px; grid-template-columns:repeat(3,minmax(0,1fr)); }
-.tiles { margin-top:6px; }
+.sky { display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.units,.bench { display:grid; gap:18px; grid-template-columns:repeat(3,minmax(0,1fr)); }
 .units { grid-template-columns:minmax(0,2fr) minmax(0,3fr); margin-top:30px; align-items:start; }
-.units .feature { flex-direction:column; align-items:start; position:sticky; top:92px; }
-.units .orbit { width:100%; }
 .units .course__item--locked { opacity:.8; }
 .units .course__item--open { border-color:var(--ember); }
-.shell .home__grid { align-items:stretch; }
-.home__reviews section { height:100%; }
-.shell .home__continue { margin:0; padding:28px; background:radial-gradient(circle at 84% 42%,#ff853722,transparent 38%),var(--surface-card); }
-.home__continue img { float:right; width:min(28%,120px); margin:18px 0 0 8px; }
-.shell .home__constellation { grid-row:2; min-height:210px; }
-.cosmos .constellation { width:64%; text-align:center; }
-.cosmos .constellation svg { height:186px; }
-.cosmos .constellation figcaption { font-size:12px; }
-.cosmos .constellation__label { fill:white; font-size:12px; }
-.cosmos .constellation__link { stroke:#b5d4ff99; }
-.cosmos .constellation__star { fill:#ffd4a0; filter:drop-shadow(0 0 5px #ff7814); }
-.expanded .constellation { width:100%; }
-.expanded .constellation svg { max-height:none; height:clamp(230px,42vw,490px); }
-.expanded .constellation__label { font-size:8px; }
 .shell .cosmos h2 { margin:6px 0 14px; }
-.filters { display:flex; gap:22px; margin:20px 0; overflow:auto; }
-.filters a { padding:10px 0; white-space:nowrap; color:var(--text-secondary); font-size:15px; }
-.filters [aria-current] { color:var(--text-primary); font-weight:650; }
-.stats strong { display:block; font-size:1.7rem; margin-top:6px; }
-.charts { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.charts small,.entry small { display:block; color:var(--text-secondary); font-size:13px; }
+.entry small { display:block; color:var(--text-secondary); font-size:13px; }
 .calendar { display:grid; grid-auto-flow:column; grid-template:repeat(7,14px)/repeat(12,1fr); gap:4px; margin:16px 0; }
 .calendar span { border-radius:3px; background:var(--surface-sunken); }
 .calendar [data-level="1"] { background:#ffb471; }
@@ -116,9 +91,7 @@
 .history span { display:block; margin:12px 0; }
 .history span::before { content:"✦"; color:#ffbc80; margin-right:12px; }
 @media(max-width:850px) {
-  .tiles:not(.stats),.units,.charts,.bench,.bench.teach { grid-template-columns:minmax(0,1fr); }
-  .units .feature { position:static; flex-direction:row-reverse; }
-  .units .orbit { width:36%; }
+  .units,.bench,.bench.teach { grid-template-columns:minmax(0,1fr); }
   .shell .stepper__item { padding-inline:3px; font-size:13px; }
   .shell .shell__theme-label { display:none; }
 }
@@ -127,14 +100,8 @@
   .shell .shell__header,.shell:has(.landing) .shell__header { gap:4px; padding:9px; }
   .shell .shell__nav a,.shell:has(.landing) .shell__nav a { padding-inline:clamp(4px,1.5vw,8px); font-size:13px; }
   .shell :is(.account,.shell__theme) { padding:5px 8px; font-size:13px; }
-  .feature,.sky,.home__constellation,.units .feature { flex-direction:column; align-items:stretch; }
-  .orbit,.units .orbit { width:75%; max-height:140px; align-self:center; }
-  .cosmos .constellation,.intervals { width:100%; }
-  .stats { gap:6px; }
-  .shell .stats section { padding:14px 6px; font-size:12px; text-align:center; }
-  .stats strong { font-size:20px; }
-  .filters { gap:14px; }
-  .filters a { font-size:14px; }
+  .sky { flex-direction:column; align-items:stretch; }
+  .intervals { width:100%; }
   .shell .course__item { gap:8px; padding:12px; }
   .shell .course__number { min-width:0; }
   .shell .stepper__item { gap:3px; padding:1px; }

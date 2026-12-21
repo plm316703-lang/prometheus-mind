@@ -8,12 +8,19 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
 from pathlib import Path
 
 import pytest
+
+# run.sh는 bash 스크립트(Mac·Linux·Codespaces용)다. Windows에는 bash 경로 규칙·sleep·pgrep이 없어서
+# 코드가 아니라 환경 때문에 실패한다 → 파일 전체를 건너뛴다 (Windows는 README의 "터미널 두 개" 방식으로 실행)
+# 아래 pgrep 호출보다 먼저 있어야 한다 (Windows에서 pgrep을 부르면 파일을 읽는 순간 오류)
+if sys.platform == "win32":
+    pytest.skip("run.sh는 bash 전용이라 Windows에서는 확인하지 않습니다", allow_module_level=True)
 
 ROOT = Path(__file__).parent.parent
 RUN_SH = ROOT / "run.sh"

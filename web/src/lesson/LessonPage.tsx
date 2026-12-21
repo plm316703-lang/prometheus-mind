@@ -330,7 +330,33 @@ function LearnStep({ lesson }: { lesson: Lesson }) {
       <h3>예시</h3>
       <pre className="code-sample">{lesson.example}</pre>
       <p className="muted">다음 단계에서 이 코드가 무엇을 출력할지 먼저 예측해 봅니다.</p>
+      <LessonSources lesson={lesson} />
     </>
+  );
+}
+
+// 바탕 자료 표시 (결정 0020 6항): 참고한 오픈소스의 이름·라이선스·저작권과 무엇을 참고했는지
+// MIT 라이선스는 "저작권 표시를 함께 남길 것"을 조건으로 쓰게 해 준다 → 학습자가 보는 화면에도 남긴다
+// 직접 쓴 단원(sources가 빈 목록)은 아무것도 그리지 않는다
+function LessonSources({ lesson }: { lesson: Lesson }) {
+  if (lesson.sources.length === 0) return null;
+  return (
+    <footer className="lesson__sources" aria-label="바탕 자료">
+      <strong>바탕 자료</strong>
+      <ul>
+        {lesson.sources.map((source) => (
+          <li key={source.url}>
+            <a href={source.url} target="_blank" rel="noreferrer">
+              {source.name}
+            </a>{" "}
+            <span>
+              {source.license} · {source.copyright}
+            </span>
+            <small>{source.used_for}</small>
+          </li>
+        ))}
+      </ul>
+    </footer>
   );
 }
 

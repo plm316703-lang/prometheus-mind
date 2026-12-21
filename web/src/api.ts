@@ -22,6 +22,18 @@ function errorDetail(body: unknown): string {
   return NO_SERVER_DETAIL;
 }
 
+// 서버가 실패로 답했을 때 던지는 오류
+// - message: "문장 (HTTP 500)" — 개발 중 원인을 찾기 쉽게 상태 번호를 붙인다 (기존 화면은 그대로 이것을 보여 준다)
+// - detail: 문장만 — 로그인 창처럼 사용자에게 보여 줄 곳은 번호 없이 이것을 쓴다
+export class ApiError extends Error {
+  constructor(
+    readonly detail: string,
+    readonly status: number,
+  ) {
+    super(`${detail} (HTTP ${status})`);
+  }
+}
+
 // 요청을 보내고 JSON을 돌려준다. 실패하면 화면에 그대로 보여 줄 문장을 담은 Error를 던진다
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
@@ -33,7 +45,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null); // 본문이 JSON이 아니면 null
-    throw new Error(`${errorDetail(body)} (HTTP ${response.status})`);
+    throw new ApiError(errorDetail(body), response.status);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
