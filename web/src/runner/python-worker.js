@@ -54,14 +54,8 @@ self.onmessage = async (event) => {
         jsglobals: {},                                  // Python의 `import js`가 브라우저 기능을 바로 보지 못하게
         stdin: () => null,
       });
-      // input()은 막는다: 기다리는 동안 실행이 멈춰 버리기 때문 (초보자용 안내 문구로)
-      pyodide.runPython(
-        "import builtins\n" +
-        "def _no_input(prompt=''):\n" +
-        "    raise RuntimeError('이 실습기에서는 input()을 쓸 수 없어요. 값을 변수에 직접 넣어 보세요.')\n" +
-        "builtins.input = _no_input\n",
-        { filename: "<prometheus>" }, // 학습자 코드("<exec>")와 다른 이름 → 오류 줄 번호를 찾을 때 섞이지 않게
-      );
+      // input()을 "미리 정한 입력값을 차례로 받는 함수"로 바꾼다 (input_shim.py, 키보드를 기다리며 멈추지 않게)
+      pyodide.runPython(msg.inputShim, { filename: "<prometheus>" }); // 학습자 코드("<exec>")와 다른 이름 → 오류 줄 번호가 섞이지 않게
       self.postMessage({ type: "ready" });
     } catch (error) {
       self.postMessage({ type: "failed", message: String((error && error.message) || error) });
@@ -70,7 +64,20 @@ self.onmessage = async (event) => {
   }
 
   if (msg.type === "run") {
-    const { id, code, maxOutput } = msg;
+    const { id, code, maxOutput, inputs } = msg;
+    // 이번 실행의 입력값을 넣어 둔다 (빈 목록·없음 = 이 단원엔 입력값이 없음 → input()은 안내 오류)
+    try {
+      const setInputs = pyodide.globals.get("_prometheus_set_inputs");
+      // 입력값이 없으면 undefined를 넘긴다: Python에서 None이 된다 (null은 None이 아니라 JsNull이 되어 오류)
+      const values = Array.isArray(inputs) && inputs.length ? pyodide.toPy(inputs) : undefined;
+      setInputs(values);
+      setInputs.destroy();
+      if (values) values.destroy();
+    } catch (error) {
+      // 준비 단계에서 실패해도 "시간 초과"로 숨지 않게, 실행기 오류로 바로 알린다
+      self.postMessage({ type: "result", id, result: { stdout: "", stderr: "", error: { type: "RunnerError", message: String((error && error.message) || error), line: null }, truncated: false } });
+      return;
+    }
     let stdout = "";
     let stderr = "";
     let count = 0;          // 지금까지 내보낸 글자 수 (유니코드 문자 단위)

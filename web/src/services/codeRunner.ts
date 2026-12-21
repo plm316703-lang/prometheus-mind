@@ -23,6 +23,7 @@ export interface RunResult {
 export interface RunOptions {
   timeoutMs: number;
   maxOutput: number; // 글자 수
+  inputs?: string[]; // (선택) input()이 차례로 받을 미리 정한 값. 없거나 비면 input()은 안내 오류
 }
 
 export interface CodeRunner {
@@ -36,4 +37,4 @@ export interface CodeRunner {
 export const DEFAULT_RUN_OPTIONS: RunOptions = { timeoutMs: 2000, maxOutput: 10_000 };
 
 // 실행기 안내 (결정 0020). 편집기 옆에 늘 보여 준다
-export const SUPPORTED_SYNTAX_NOTE = "브라우저 안의 진짜 Python으로 실행해요. input()과 인터넷 연결은 쓸 수 없어요.";
+export const SUPPORTED_SYNTAX_NOTE = "브라우저 안의 진짜 Python으로 실행해요. input()은 단원에서 미리 정한 값을 받고, 인터넷 연결은 쓸 수 없어요.";

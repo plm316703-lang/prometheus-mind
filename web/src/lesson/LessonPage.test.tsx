@@ -95,6 +95,23 @@ describe("코드 실행", () => {
     expect(screen.getByText("기대 출력과 같아요!")).toBeTruthy();
   });
 
+  it("단원에 미리 정한 입력값이 있으면 보여 주고 실행기에 넘긴다 (0020)", async () => {
+    const runner = createMockRunner({ loadDelayMs: 0, runDelayMs: 0 });
+    const run = vi.spyOn(runner, "run");
+    const getLesson = async (id: string) => ({ ...(await loadBundledLesson(id)), inputs: ["민혁", "20"] });
+    await renderLesson({ runner, getLesson });
+    goStep("직접 작성·실행");
+    expect(screen.getByText(/이번 실행의 입력값/).textContent).toContain("민혁");
+    await runAndWait();
+    expect(run).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ inputs: ["민혁", "20"] }));
+  });
+
+  it("입력값이 없는 단원은 입력값 줄을 보여 주지 않는다", async () => {
+    await renderLesson();
+    goStep("직접 작성·실행");
+    expect(screen.queryByText(/이번 실행의 입력값/)).toBeNull();
+  });
+
   it("멈춤을 누르면 멈췄다고 알리고, 멈춘 뒤 다시 실행할 수 있다", async () => {
     await renderLesson();
     goStep("직접 작성·실행");

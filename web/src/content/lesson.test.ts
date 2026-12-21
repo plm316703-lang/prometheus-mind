@@ -18,6 +18,7 @@ describe("variables 단원 내용", async () => {
     expect(lessonProblems(withoutHints)).toContain("필수 칸이 없습니다: hints");
     expect(lessonProblems({ ...lesson, extra: 1 })).toContain("모르는 칸이 있습니다: extra");
     expect(lessonProblems({ ...lesson, version: 0 })).toContain("version는 1 이상 정수여야 합니다.");
+    expect(lessonProblems({ ...lesson, sources: [{ name: "x" }] })[0]).toContain("sources는 출처 목록");
   });
 });
 
@@ -26,5 +27,11 @@ describe("과정 목차", () => {
     const numbers = PYTHON_COURSE.flatMap((unit) => unit.numbers.split("–"));
     expect(numbers).toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"]);
     expect(PYTHON_COURSE.filter((unit) => unit.lessonId).map((unit) => unit.lessonId)).toEqual(["variables"]);
+  });
+
+  it("목차에서 연 단원은 모두 번들 단원으로 불러올 수 있다", async () => {
+    for (const unit of PYTHON_COURSE.filter((u) => u.lessonId)) {
+      expect((await loadBundledLesson(unit.lessonId!)).id).toBe(unit.lessonId);
+    }
   });
 });

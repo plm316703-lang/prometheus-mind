@@ -1,5 +1,6 @@
 """단원과 학습 시도. 기존 복습용 records.json은 건드리지 않는다."""
 
+import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +17,7 @@ from pydantic import (
 from prometheus_mind.store import default_path
 
 UNITS = Path(__file__).resolve().parents[1] / "content/python/units"
+COURSE = Path(__file__).resolve().parents[1] / "content/python/course.json"  # 목차 (화면과 같은 파일, 0020)
 Text = Annotated[str, Field(pattern=r"\S")]
 LessonId = Annotated[str, Field(pattern=r"^[a-z0-9-]+$", max_length=64)]
 _lock = Lock()
@@ -23,6 +25,24 @@ _lock = Lock()
 
 class Strict(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+
+
+# 단원이 다루는 개념 (결정 0020, 문법 사다리 순서). 단원 순서 검사와 과정 목차에 쓴다
+Concept = Literal[
+    "print", "variables", "strings", "numbers", "conversion", "input",
+    "booleans", "conditionals", "loops", "lists", "functions", "dicts",
+]
+# 가져와 고쳐 쓸 수 있는 라이선스만 (0020 6항: NC·ND 자료는 가져오지 않는다)
+SourceLicense = Literal["MIT", "Apache-2.0", "CC-BY-4.0", "PSF-2.0"]
+
+
+class LessonSource(Strict):
+    """단원을 만들 때 바탕으로 삼은 자료 (0020 6항). 없으면 직접 쓴 단원이다."""
+    name: Text                                       # 예: "futurecoder"
+    url: Annotated[str, Field(pattern=r"^https://")]  # 원본 주소
+    license: SourceLicense
+    copyright: Text                                  # 예: "(c) 2020 Alex Hall"
+    used_for: Text                                   # 무엇을 바탕으로 했는지 (예: "설명 순서, 흔한 실수 목록")
 
 
 class Lesson(Strict):
@@ -39,16 +59,27 @@ class Lesson(Strict):
     student_question: Text
     independent_task: Text
     independent_expected_output: Text
+    concepts: list[Concept] = Field(min_length=1)  # 이 단원이 쓰는 개념 (0020)
+    sources: list[LessonSource]                    # 바탕 자료. 빈 목록 = 직접 쓴 단원 (0020 6항)
+    inputs: list[str] = Field(max_length=100)      # input()이 차례로 받을 값. 빈 목록 = 입력 없는 단원 (0020)
 
 
 class UnknownLesson(Exception):
     """등록되지 않은 단원이다. 필수 파일 누락과 구분한다."""
 
 
+# 목차에서 열린 단원(lessonId가 있는 것)의 id 목록
+# 여기 없는 id는 404(없는 단원), 여기 있는데 파일이 없거나 깨졌으면 500(서버 쪽 문제)으로 구분한다
+def registered_lessons() -> list[str]:
+    course = json.loads(COURSE.read_text(encoding="utf-8"))
+    return [unit["lessonId"] for unit in course if unit["lessonId"]]
+
+
 def load_lesson(lesson_id: str) -> Lesson:
-    if lesson_id != "variables":
+    if lesson_id not in registered_lessons():
         raise UnknownLesson
-    lesson = Lesson.model_validate_json((UNITS / "variables.json").read_bytes())
+    # lesson_id는 등록 목록에 있는 값만 지나오므로 "../" 같은 경로 장난이 끼어들 수 없다
+    lesson = Lesson.model_validate_json((UNITS / f"{lesson_id}.json").read_bytes())
     if lesson.id != lesson_id:
         raise ValueError
     return lesson

@@ -62,9 +62,10 @@ interface Props {
   expected?: string; // 기대 출력. 있으면 실행 뒤 비교한다
   editorLabel: string;
   onResult?: (result: RunResult, passed: boolean) => void; // 실행이 끝날 때마다 부모에게 알린다 (실패 기록 등)
+  inputs?: string[]; // 단원에서 미리 정한 input() 값. 있으면 실행기에 넘기고 화면에 보여 준다 (0020)
 }
 
-export function CodeWorkspace({ runner, code, onCodeChange, initialCode, expected, editorLabel, onResult }: Props) {
+export function CodeWorkspace({ runner, code, onCodeChange, initialCode, expected, editorLabel, onResult, inputs = [] }: Props) {
   const status = useRunnerStatus(runner);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<RunResult | null>(null);
@@ -80,7 +81,7 @@ export function CodeWorkspace({ runner, code, onCodeChange, initialCode, expecte
     if (!runner) return;
     setRunning(true);
     setResult(null);
-    const next = await runner.run(code, DEFAULT_RUN_OPTIONS);
+    const next = await runner.run(code, { ...DEFAULT_RUN_OPTIONS, inputs });
     if (!mounted.current) return; // 실행 중에 다른 단계로 넘어갔으면 결과를 버린다
     setRunning(false);
     setResult(next);
@@ -96,6 +97,12 @@ export function CodeWorkspace({ runner, code, onCodeChange, initialCode, expecte
       <p className="workspace__note" role="note">
         {SUPPORTED_SYNTAX_NOTE}
       </p>
+      {inputs.length > 0 && (
+        // 키보드 대신 들어갈 값을 미리 보여 준다 (코딩 시험의 "입력 예시"처럼)
+        <p className="workspace__inputs">
+          이번 실행의 입력값: {inputs.map((value, i) => <code key={i}>{value}</code>)}
+        </p>
+      )}
       <CodeEditor value={code} onChange={onCodeChange} label={editorLabel} />
       <div className="workspace__bar">
         <button type="button" className="primary" onClick={run} disabled={!runner || busy}>

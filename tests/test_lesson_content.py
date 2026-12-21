@@ -5,6 +5,7 @@
 # 확인하는 것: 예시·시작 코드가 오류 없이 돌고, 모범 답안이 기대 출력을 내고, 힌트 속 코드 조각도 돈다.
 # 비교 규칙은 화면(web/src/lesson/compare.ts)과 같다: 마지막 줄바꿈 "하나"만 떼고 그대로 비교
 
+import ast
 import json
 import re
 import subprocess
@@ -23,12 +24,20 @@ SOLUTIONS = {
 }
 
 
-def run_python(code):
+# 브라우저 실행기와 똑같은 input() 바꿔치기 (한 파일을 둘이 같이 쓴다, 0020)
+INPUT_SHIM = (Path(__file__).parent.parent / "web/src/runner/input_shim.py").read_text(encoding="utf-8")
+
+
+def run_python(code, inputs=None, check=True):
+    # inputs: 단원의 미리 정한 입력값. 빈 목록·None이면 input()은 안내 오류 (브라우저와 같다)
+    code = f"{INPUT_SHIM}\n_prometheus_set_inputs({(inputs or None)!r})\n{code}"
     # 새 Python 프로세스에서 실행: 테스트끼리 변수가 섞이지 않고, 끝나지 않는 코드는 5초 뒤 멈춘다
     # -I: 환경 변수·사용자 설정에 휘둘리지 않는 격리 모드
     # -X utf8: 출력을 반드시 UTF-8로. 한국어 Windows는 파이프로 내보낼 때 기본이 cp949라서 한글이 깨진다 (2026-12-21 학원 PC)
     #          (-I 모드는 PYTHONIOENCODING 같은 환경 변수를 무시하므로 옵션으로 직접 준다)
     done = subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=5)
+    if not check:
+        return done
     assert done.returncode == 0, f"오류가 났습니다:\n{done.stderr}\n---\n{code}"
     return done.stdout
 
@@ -44,15 +53,15 @@ def load(unit_id):
 @pytest.mark.parametrize("unit_id", sorted(SOLUTIONS))
 def test_example_and_starter_code_run(unit_id):
     lesson = load(unit_id)
-    run_python(lesson["example"])
-    run_python(lesson["starter_code"])
+    run_python(lesson["example"], lesson["inputs"])
+    run_python(lesson["starter_code"], lesson["inputs"])
 
 
 @pytest.mark.parametrize("unit_id", sorted(SOLUTIONS))
 def test_solutions_give_expected_output(unit_id):
     lesson = load(unit_id)
-    assert without_final_newline(run_python(SOLUTIONS[unit_id]["task"])) == lesson["expected_output"]
-    assert without_final_newline(run_python(SOLUTIONS[unit_id]["independent"])) == lesson["independent_expected_output"]
+    assert without_final_newline(run_python(SOLUTIONS[unit_id]["task"], lesson["inputs"])) == lesson["expected_output"]
+    assert without_final_newline(run_python(SOLUTIONS[unit_id]["independent"], lesson["inputs"])) == lesson["independent_expected_output"]
 
 
 def test_variables_example_output():
@@ -77,3 +86,100 @@ def test_child_python_speaks_utf8():
     # 위 run_python이 어느 OS에서든 한글을 UTF-8로 주고받는지 (Linux CI에서는 원래 UTF-8이라 이 테스트로 규칙을 고정한다)
     assert run_python("import sys; print(sys.stdout.encoding)").strip().lower().replace("-", "") == "utf8"
     assert run_python('print("하늘")') == "하늘\n"
+
+
+# ---- 단원 코드가 concepts에 적은 개념만 쓰는가 (결정 0020) ----
+# 예: concepts에 "loops"가 없는 단원의 예시·정답에 for가 나오면, 아직 안 배운 것을 쓴 것이다
+
+def used_concepts(code):
+    found = set()
+    for node in ast.walk(ast.parse(code)):
+        if isinstance(node, (ast.For, ast.While, ast.comprehension)):
+            found.add("loops")
+        elif isinstance(node, (ast.If, ast.IfExp)):
+            found.add("conditionals")
+        elif isinstance(node, (ast.Compare, ast.BoolOp)) or (isinstance(node, ast.Constant) and isinstance(node.value, bool)):
+            found.add("booleans")
+        elif isinstance(node, (ast.FunctionDef, ast.Lambda, ast.Return)):
+            found.add("functions")
+        elif isinstance(node, (ast.List, ast.ListComp)):
+            found.add("lists")
+        elif isinstance(node, (ast.Dict, ast.DictComp)):
+            found.add("dicts")
+        elif isinstance(node, (ast.Assign, ast.AugAssign)):
+            found.add("variables")
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id == "print":
+                found.add("print")
+            elif node.func.id == "input":
+                found.add("input")
+            elif node.func.id in {"str", "int", "float", "len"}:
+                found.add("conversion")
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            found.add("strings")
+        elif isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            found.add("numbers")
+    return found
+
+
+def test_used_concepts_detects_constructs():
+    assert used_concepts('for i in range(3):\n    print(i)') == {"loops", "print", "numbers"}
+    assert used_concepts('x = int("3")') >= {"variables", "conversion", "strings"}
+    assert "input" in used_concepts('name = input()')
+
+
+@pytest.mark.parametrize("unit_id", sorted(SOLUTIONS))
+def test_unit_code_uses_only_declared_concepts(unit_id):
+    lesson = load(unit_id)
+    declared = set(lesson["concepts"])
+    codes = [lesson["example"], lesson["starter_code"], SOLUTIONS[unit_id]["task"], SOLUTIONS[unit_id]["independent"]]
+    for code in codes:
+        extra = used_concepts(code) - declared
+        assert not extra, f"concepts에 없는 개념을 씁니다: {sorted(extra)}\n---\n{code}"
+
+
+# ---- 목차(course.json)와 단원 파일이 서로 맞는가 (0020) ----
+COURSE = json.loads((Path(__file__).parent.parent / "content/python/course.json").read_text(encoding="utf-8"))
+
+
+def test_course_and_unit_files_match():
+    # 목차에서 연 단원마다 파일이 있고, 목차에 없는 단원 파일은 없다 (열어 놓고 파일을 빠뜨리거나, 파일만 두고 잊는 실수 방지)
+    opened = {unit["lessonId"] for unit in COURSE if unit["lessonId"]}
+    assert opened == {p.stem for p in UNITS.glob("*.json")}
+
+
+def test_every_opened_unit_is_served_by_api():
+    from fastapi.testclient import TestClient
+    from prometheus_mind.api import app
+    client = TestClient(app)
+    for unit in COURSE:
+        if unit["lessonId"]:
+            response = client.get(f"/api/lessons/{unit['lessonId']}")
+            assert response.status_code == 200, unit
+            assert response.json()["id"] == unit["lessonId"]
+    assert client.get("/api/lessons/functions").status_code == 404  # 아직 열지 않은 단원
+    assert client.get("/api/lessons/..%2Fcourse").status_code in (404, 422)  # 경로 장난
+
+
+# ---- input() 바꿔치기 (input_shim.py, 0020) ----
+def test_input_reads_prepared_values_like_a_terminal():
+    code = 'name = input("이름: ")\nage = int(input("나이: "))\nprint(name, "님은 내년에", age + 1, "살")'
+    # 터미널에서 직접 친 것처럼: 질문 + 값 + 줄바꿈
+    assert run_python(code, ["민혁", "20"]) == "이름: 민혁\n나이: 20\n민혁 님은 내년에 21 살\n"
+
+
+def test_input_without_prepared_values_explains():
+    done = run_python('input("이름: ")', [], check=False)
+    assert done.returncode != 0 and "미리 정한 입력값이 없어요" in done.stderr
+
+
+def test_input_used_too_many_times_explains():
+    done = run_python('input()\ninput()', ["하나"], check=False)
+    assert done.returncode != 0 and "EOFError" in done.stderr and "모두 썼어요" in done.stderr
+
+
+def test_units_with_input_concept_have_inputs():
+    # input 개념을 쓰는 단원은 입력값이 있어야 하고, 안 쓰는 단원은 입력값이 없어야 한다 (빠뜨림·남김 방지)
+    for unit_id in SOLUTIONS:
+        lesson = load(unit_id)
+        assert ("input" in lesson["concepts"]) == bool(lesson["inputs"]), unit_id

@@ -134,6 +134,18 @@ export interface Lesson {
   student_question: string;
   independent_task: string;
   independent_expected_output: string;
+  concepts: string[]; // 이 단원이 쓰는 개념 (결정 0020)
+  sources: LessonSource[]; // 바탕 자료. 빈 목록 = 직접 쓴 단원
+  inputs: string[]; // input()이 차례로 받을 미리 정한 값. 빈 목록 = 입력 없는 단원
+}
+
+// 단원의 바탕 자료와 라이선스 표시 (결정 0020 6항)
+export interface LessonSource {
+  name: string;
+  url: string;
+  license: string;
+  copyright: string;
+  used_for: string;
 }
 
 export interface DiagramNode {
