@@ -11,7 +11,9 @@
 # ============================================================
 
 import os  # 환경 변수(os.environ)를 읽는 도구
-from sqlalchemy import create_engine, text  # create_engine: 엔진 만들기 / text: SQL 문장을 그대로 보내기
+from functools import lru_cache  # 함수 결과를 기억해 두는 도구 (엔진을 한 번만 만들려고)
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session  # create_engine: 엔진 만들기 / text: SQL 문장을 그대로 보내기
 from sqlalchemy.engine import URL  # 접속 주소를 안전하게 조립하는 도구
 
 DEFAULT_HOST = "127.0.0.1"  # docker-compose.yml이 내 컴퓨터(127.0.0.1)에만 포트를 열어 둔다
@@ -68,6 +70,20 @@ def make_engine(url=None):
 def check_connection(engine):
     with engine.connect() as conn:  # with: 블록이 끝나면 연결을 자동으로 돌려준다 (안 닫는 실수 방지)
         return conn.execute(text("SELECT 1")).scalar() == 1  # scalar(): 결과 표의 첫 칸 값 하나만 꺼낸다
+
+
+# API 서버가 쓰는 엔진. 처음 부를 때 한 번만 만들고 그 뒤로는 같은 엔진을 돌려준다 (6단계)
+# 파일을 불러올 때가 아니라 "처음 쓸 때" 만드는 이유: 서버 시작(lifespan) 때 .env를 읽은 뒤에 주소를 만들어야 해서
+@lru_cache(maxsize=1)
+def get_engine():
+    return make_engine()
+
+
+# FastAPI 의존성: 요청 하나마다 DB 대화 창구(Session)를 빌려주고, 응답이 끝나면 닫는다 (6단계)
+# 테스트는 app.dependency_overrides로 이 함수를 임시 SQLite 창구로 바꿔치기한다
+def get_db():
+    with Session(get_engine()) as session:
+        yield session  # yield 앞: 요청 시작 / yield 뒤(with 끝): 응답이 끝나면 자동으로 닫힘
 
 
 # 터미널에서 직접 확인하는 용도: uv run python -m prometheus_mind.db

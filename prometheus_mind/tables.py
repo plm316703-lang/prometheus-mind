@@ -102,3 +102,25 @@ class AuthIdentity(Base):
     # 해시는 일부러 빼 둔다 (print나 로그에 남지 않게)
     def __repr__(self):
         return f"AuthIdentity(provider={self.provider!r}, user_id={self.user_id!r})"
+
+
+# ------------------------------------------------------------
+# user_sessions: 로그인 유지 (6단계, 마이그레이션 0003)
+#   로그인에 성공하면 긴 무작위 "출입증 번호"(토큰)를 만들어 브라우저 쿠키에 준다.
+#   DB에는 토큰 원문이 아니라 해시(SHA-256)만 저장한다 → DB가 유출돼도 그 값으로 로그인할 수 없다.
+#   요청이 오면 쿠키의 토큰을 같은 방식으로 해시해서 이 표에서 찾는다.
+#   이름이 sessions가 아닌 이유: SQLAlchemy의 Session(DB 대화 창구)과 헷갈리지 않게
+# ------------------------------------------------------------
+class UserSession(Base):
+    __tablename__ = "user_sessions"
+
+    # 토큰의 SHA-256 해시(16진수 64글자). 이 값 자체가 행을 찾는 열쇠라서 primary_key
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", name="fk_user_sessions_user_id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)  # 이 시각이 지나면 출입증 무효
+
+    def __repr__(self):  # 토큰 해시도 로그에 남기지 않는다
+        return f"UserSession(user_id={self.user_id!r}, expires_at={self.expires_at!r})"
