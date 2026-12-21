@@ -4,3 +4,6 @@ node_modules/
 dist/
 # npm run dev/build 때 node_modules/pyodide에서 복사하는 실행기 파일 (scripts/copy-pyodide.mjs)
 public/pyodide/
+# Playwright 실행 결과물
+test-results/
+playwright-report/

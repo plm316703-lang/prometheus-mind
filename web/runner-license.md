@@ -28,7 +28,18 @@ pyodide.http.pyfetch로 같은 출처의 가짜 텍스트 파일을 읽을 수 �
 일부러 CORS를 열어 둔 가짜 API를 두고, 방 안의 Python에서 다음을 시도했다. 모두 실패했고 서버에 도착한 요청은 0건이었다.
 pyfetch, urllib, 숨은 통로로 꺼낸 진짜 fetch(`WorkerGlobalScope.prototype.fetch`), XMLHttpRequest,
 WebSocket, EventSource, importScripts, sendBeacon. eval을 막은 뒤로는 숨은 통로(`Function("return this")`)부터 막힌다.
-이 시험을 저장소의 진짜 브라우저 테스트로 옮기는 것은 다음 단계다 (0020 4항).
+이 시험은 `web/e2e/runner-isolation.spec.ts`(Playwright, 진짜 Chromium)로 옮겼고 CI(`web.yml`의 runner-isolation)가 늘 돌린다.
+- 감시 서버(`web/e2e/canary.ts`)가 도착한 요청을 센다. 대조 실험(바깥 페이지 요청은 쿠키와 함께 도착)으로 감시 장치부터 확인한다
+- "가장 나쁜 경우" 테스트: 다른 방어 층을 다 뚫고 방 안에서 진짜 fetch·XHR·WebSocket·새 Worker를 쓴다고 가정해도 CSP가 막는지
+- 변이 시험(일부러 규칙을 깨뜨려 테스트가 실패하는지)으로 확인함: `connect-src *`로 풀면 실패, CSP를 지우면 실패
+
+방어 층 (하나가 풀려도 다음 층이 막는다):
+1. 방의 출처가 null (sandbox에 allow-same-origin 없음) → 우리 쿠키·저장소에 닿지 않음
+2. 방의 CSP `connect-src blob:` → 바깥 요청 금지
+3. 방의 CSP에 `'unsafe-eval'` 없음 → Python이 `Function("return this")`로 진짜 전역 객체를 꺼내는 통로부터 막힘
+4. Worker 안 가짜 fetch, 빈 `js` 모듈(`jsglobals: {}`)
+
+로컬에서 돌리기: `cd web` → `npx playwright install chromium`(처음 한 번) → `npm run test:e2e`
 
 ## 라이선스
 
