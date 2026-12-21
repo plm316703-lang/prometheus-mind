@@ -24,5 +24,6 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom", // 테스트에서 브라우저 대신 쓰는 가짜 화면(DOM)
+    include: ["src/**/*.test.{ts,tsx}"], // e2e/(진짜 브라우저 테스트, Playwright)는 vitest가 돌리지 않는다
   },
 });

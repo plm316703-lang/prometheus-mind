@@ -98,6 +98,8 @@ function Lesson({ lesson }: { lesson: Lesson }) {
     openQuestions: "",
   });
   const update = (patch: Partial<LessonProgress>) => setProgress((p) => ({ ...p, ...patch }));
+  // ① 배우기를 읽는 동안 Python을 미리 켜 둔다 → ② 예측하기·③ 실습에서 바로 실행된다 (결정 0020)
+  useEffect(() => { runner?.preload?.(); }, [runner]);
 
   const independent = step === "independent";
   const stepIndex = STEPS.findIndex((s) => s.key === step);

@@ -86,10 +86,10 @@ describe("단원 불러오기", () => {
 });
 
 describe("코드 실행", () => {
-  it("지원 문법 안내를 늘 보여 주고, 기대 출력과 같으면 통과를 알린다", async () => {
+  it("실행기 안내를 늘 보여 주고, 기대 출력과 같으면 통과를 알린다", async () => {
     await renderLesson();
     goStep("직접 작성·실행");
-    expect(screen.getByRole("note").textContent).toContain("변수 대입, 정수, 문자열, 덧셈(+), print()만 지원해요");
+    expect(screen.getByRole("note").textContent).toContain("진짜 Python으로 실행해요");
     setEditor("연습 코드 편집기", SOLUTION);
     await runAndWait();
     expect(screen.getByText("기대 출력과 같아요!")).toBeTruthy();
@@ -113,15 +113,15 @@ describe("코드 실행", () => {
     expect(screen.getByText("기대 출력과 같아요!")).toBeTruthy();
   });
 
-  it("지원하지 않는 문법이면 오류 종류·줄 번호와 친절한 안내를 보여 준다", async () => {
+  it("문법 오류면 오류 종류·줄 번호와 친절한 안내를 보여 준다", async () => {
     await renderLesson();
     goStep("직접 작성·실행");
-    setEditor("연습 코드 편집기", 'fruit = "사과"\nx = 3 * 2');
+    setEditor("연습 코드 편집기", 'fruit = "사과"\nx = 3 * 2'); // 모의 실행기는 곱셈을 몰라 SyntaxError를 낸다
     await runAndWait();
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("SyntaxError");
     expect(alert.textContent).toContain("2번째 줄");
-    expect(alert.textContent).toContain("이 실습기가 모르는 문법이 있어요");
+    expect(alert.textContent).toContain("문법이 맞지 않아요");
   });
 
   it("움직임 줄이기가 켜져 있으면 성공 불꽃이 움직이지 않는다", async () => {

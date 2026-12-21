@@ -1,6 +1,8 @@
-// 개발·테스트용 모의(mock) 코드 실행기. 실제 실행기(web/src/runner.ts, Codex)와 같은 모양(CodeRunner)이다.
+// 개발·테스트용 모의(mock) 코드 실행기. 실제 실행기(web/src/runner.ts)와 같은 모양(CodeRunner)이다.
 //
-// 지원 문법은 실제 실행기와 똑같이 제한한다: 변수 대입, 정수, 문자열, 덧셈(+), print() (주석 # 허용)
+// 결정 0020 이후 실제 실행기는 진짜 Python(Pyodide)이라 훨씬 많은 문법을 안다.
+// 이 모의 실행기는 화면 테스트를 빠르고 예측 가능하게 하려는 "작은 가짜"로만 남긴다 (실제 실행기와 같은 범위가 아님).
+// 지원 문법: 변수 대입, 정수, 문자열, 덧셈(+), print() (주석 # 허용)
 //   - 그 밖의 문법은 SyntaxError, 없는 변수는 NameError, 정수+문자열은 TypeError, 줄 앞 공백은 IndentationError
 // 모의 전용 기능 (실제 실행기에는 없다)
 //   - "# mock:timeout" 줄이 있으면 끝나지 않는 코드처럼 timeoutMs까지 기다렸다가 timedOut을 돌려준다 (멈춤 시험용)
