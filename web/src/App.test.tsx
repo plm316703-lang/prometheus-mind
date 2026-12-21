@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { App } from "./App";
-import { Constellation } from "./home/Constellation";
+import { JourneyMap } from "./home/JourneyMap";
 import { makeRecord, mockApi, renderAt, stubReducedMotion } from "./test/helpers";
 import type { Attempt, Case } from "./types";
 
@@ -101,10 +101,13 @@ describe("로그인과 성장 화면", () => {
   it("복습 메뉴에서도 질문의 답을 노출하지 않는다", async () => {
     mockApi({"/api/reviews/today": [200, [{ record: records[0], days:[1] }]]});
     renderAt("/review", <App />);
-    expect(await screen.findByRole("button", { name:/1일 차 복습하기/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name:/혼자 다시 풀기/ })).toBeTruthy();
     expect(screen.queryByText(/지난 풀이 메모/)).toBeNull();
   });
 });
+
+// 개인 홈은 로그인한 사람에게만 보인다 (로그인 안 하면 소개 화면)
+const ME: Record<string, [number, unknown]> = { "/api/auth/me": [200, { email: "learner@example.com" }] };
 
 describe("홈 화면", () => {
   it("첫 방문(기록 0건)이면 철학과 첫 단원 링크를 보여 준다", async () => {
@@ -147,8 +150,16 @@ describe("홈 화면", () => {
     expect(chart.getAllByText("2 / 4")).toHaveLength(2);
   });
 
-  it("돌아온 학습자면 이어서 학습·오늘의 복습·최근 기록·미해결 질문·별자리를 보여 준다", async () => {
+  it("로그인하지 않았으면 기록이 있어도 소개 화면을 보여 준다", async () => {
+    mockApi({ "/api/records": [200, records], "/api/reviews/today": [200, []] });
+    renderAt("/", <App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "함께 배우고, 스스로 해내는 힘." })).toBeTruthy();
+    expect(screen.queryByText("오늘의 학습")).toBeNull();
+  });
+
+  it("로그인했으면 이어서 학습·오늘의 복습·학습 여정·최근 기록·미해결 질문을 보여 준다", async () => {
     mockApi({
+      ...ME,
       "/api/records": [200, records],
       "/api/reviews/today": [200, [{ record: records[0], days: [1] }]],
     });
@@ -158,13 +169,13 @@ describe("홈 화면", () => {
     expect(screen.getByRole("link", { name: "이어서 학습하기" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: /1일 차 복습하기/ })).toBeTruthy();
     expect(screen.getByText("=는 왜 같다가 아닐까?")).toBeTruthy();
-    // 별은 기록에 실제로 있는 주제 수만큼 (같은 주제는 하나로)
-    expect(screen.getAllByTestId("star")).toHaveLength(2);
+    // 학습 여정의 별 = 실제 기록 하나하나 (날짜순으로 잇는다, 지어낸 별 없음)
+    expect(screen.getAllByTestId("star")).toHaveLength(records.length);
     expect(screen.queryByRole("heading", { name: "함께 배우고, 스스로 해내는 힘." })).toBeNull();
   });
 
   it("단원 시도에서 남긴 미해결 질문도 단원 이름과 함께 보여 준다 (빈 줄은 빼고)", async () => {
-    mockApi({ "/api/records": [200, records], "/api/attempts": [200, [attempt]], "/api/reviews/today": [200, []] });
+    mockApi({ ...ME, "/api/records": [200, records], "/api/attempts": [200, [attempt]], "/api/reviews/today": [200, []] });
     renderAt("/", <App />);
     const section = (await screen.findByRole("heading", { name: "미해결 질문" })).closest("section")!;
     expect(await within(section).findByText("문자열과 숫자를 더하면?")).toBeTruthy();
@@ -175,6 +186,7 @@ describe("홈 화면", () => {
 
   it("오늘의 복습에서 복습하기를 누르면 /review/:id/:day 화면으로 간다", async () => {
     mockApi({
+      ...ME,
       "/api/records": [200, records],
       "/api/reviews/today": [200, [{ record: records[0], days: [1] }]],
     });
@@ -200,8 +212,8 @@ describe("홈 화면", () => {
     expect(screen.queryByTestId("embers")).toBeNull();
   });
 
-  it("별자리는 기록이 없으면 아무것도 지어내지 않고 안내만 보여 준다", () => {
-    renderAt("/", <Constellation records={[]} />);
+  it("학습 여정은 기록이 없으면 아무것도 지어내지 않고 안내만 보여 준다", () => {
+    renderAt("/", <JourneyMap records={[]} />);
     expect(screen.queryAllByTestId("star")).toHaveLength(0);
     expect(screen.getByText(/기록을 저장하면/)).toBeTruthy();
   });
@@ -223,8 +235,8 @@ describe("주소별 화면", () => {
     mockApi({ "/api/records": [200, records] });
     renderAt("/growth", <App />);
     expect(await screen.findByText("기록 목록")).toBeTruthy();
-    expect(screen.getByText("코드 변화")).toBeTruthy();
-    expect(screen.getByText("개념 지도")).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "코드 변화" }));
+    expect(await screen.findByText("개념 지도")).toBeTruthy();
   });
 
   it("/growth의 단원 시도는 단원 이름·AI 답·실습 실패·남긴 질문을 보여 준다", async () => {

@@ -10,7 +10,7 @@ import "./shell.css";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { theme, cycle } = useTheme();
-  const [signedIn, setSignedIn] = useState(false);
+  const [signedIn, setSignedIn] = useState<boolean | null>(null); // null = 로그인 확인 중
   const { mocked } = useServices();
 
   return (

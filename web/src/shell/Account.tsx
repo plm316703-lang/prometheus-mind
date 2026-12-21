@@ -1,10 +1,11 @@
 import { createContext, useEffect, useRef, useState } from "react";
 import { getJson, postJson } from "../api";
 
-export const SignedIn = createContext(false);
+// 로그인 상태: true = 로그인, false = 로그인 안 함, null = 아직 확인 중 (첫 화면이 잠깐 잘못 보이지 않게)
+export const SignedIn = createContext<boolean | null>(false);
 type User = {email: string; display_name: string | null; deletion_cancelled?: boolean};
 
-export function Account({onChange}: {onChange: (value: boolean) => void}) {
+export function Account({onChange}: {onChange: (value: boolean | null) => void}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [user, setUser] = useState<User | null>(null);
   const [register, setRegister] = useState(false);
@@ -19,8 +20,8 @@ export function Account({onChange}: {onChange: (value: boolean) => void}) {
       if (active && profile?.email) {
         setUser(profile);
         onChange(true);
-      }
-    }).catch(() => {}).finally(() => { if (active) setChecking(false); });
+      } else if (active) onChange(false);
+    }).catch(() => { if (active) onChange(false); }).finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
   }, [onChange]);
 

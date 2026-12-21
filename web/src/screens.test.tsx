@@ -215,7 +215,10 @@ describe("복습하기", () => {
 
     expect(screen.getByText("함수 작성")).toBeTruthy();
     expect(screen.queryByText(/통과 기준:/)).toBeNull();
-    expect(screen.queryByRole("note")).toBeNull();
+    // "다시 풀 내용이 없다"는 안내가 없어야 한다.
+    // (role="note" 전체로 찾으면 안 된다: 코드 편집기를 늦게 불러오는(lazy) 편집기 안내문도 note라서,
+    //  앞 테스트가 편집기를 이미 불러왔는지에 따라 결과가 바뀌었다 — 가끔 실패하던 원인, 2026-12-21)
+    expect(screen.queryByText(/다시 풀 내용/)).toBeNull();
     for (const name of [/^pass/, /^fail/, /^skip/]) {
       expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(false);
     }
