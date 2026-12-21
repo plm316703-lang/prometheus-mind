@@ -14,5 +14,5 @@ export interface CourseUnit {
 // 목차는 content/python/course.json 한 곳에 있다 (서버가 "등록된 단원"을 알 때도 같은 파일을 읽는다, 0020)
 export const PYTHON_COURSE: CourseUnit[] = course;
 
-// 처음 시작하거나 이어서 할 단원 (지금은 열린 단원이 하나뿐이다)
+// 처음 시작하는 단원 (목차에서 처음 열린 단원 = 01–02 변수와 출력)
 export const FIRST_OPEN_UNIT = PYTHON_COURSE.find((unit) => unit.lessonId !== null)!;

@@ -1,0 +1,36 @@
+{
+  "id": "operators",
+  "version": 1,
+  "title": "연산자",
+  "goal": "산술 연산자(+, -, *, /, //, %, **)로 계산하고, 비교 연산자로 참(True)·거짓(False)을 확인할 수 있다.",
+  "explanation": "연산자는 값에 일을 시키는 기호입니다. 더하기 `+`, 빼기 `-`, 곱하기 `*`는 수학과 같습니다.\n\n나누기는 세 가지가 있습니다. `/`는 소수점까지 계산합니다(`7 / 2` → 3.5). `//`는 몫만 남깁니다(`7 // 2` → 3). `%`는 나머지만 남깁니다(`7 % 2` → 1). 몫과 나머지는 '몇 묶음이 되고 몇 개가 남는가'를 셀 때 자주 씁니다.\n\n`**`는 거듭제곱입니다. `2 ** 3`은 2를 세 번 곱한 8입니다.\n\n비교 연산자는 두 값을 비교해서 참이면 `True`, 거짓이면 `False`를 돌려줍니다. `>`, `<`, `>=`(크거나 같다), `<=`(작거나 같다), `==`(같다), `!=`(다르다)가 있습니다.\n\n주의할 점: `=` 하나는 '값을 넣는다'(변수 저장)이고, `==` 두 개는 '같은가?'라고 묻는 비교입니다.",
+  "example": "apples = 17\nprint(apples // 5)\nprint(apples % 5)\nprint(7 / 2)\nprint(2 ** 3)\nprint(apples > 10)\nprint(apples == 20)",
+  "task": "학생 23명을 한 조에 4명씩 나누려고 합니다. 조가 몇 개 생기는지, 조에 들지 못하고 남는 학생이 몇 명인지, 조가 5개 이상인지를 아래 기대 출력과 똑같이 보여 주세요.",
+  "starter_code": "students = 23\nteam = 4\n\n# 몫은 //, 나머지는 %, 비교는 >= 를 써 보세요\n",
+  "expected_output": "조 수: 5\n남는 학생: 3\n조가 5개 이상인가: True",
+  "hints": [
+    "몇 묶음인지는 몫(//)입니다. 예: print(\"조 수:\", students // team)",
+    "남는 수는 나머지(%)입니다. 예: print(\"남는 학생:\", students % team)",
+    "비교한 결과(True/False)도 print로 바로 보여 줄 수 있습니다. 예: print(students // team >= 5)"
+  ],
+  "student_question": "선생님, 17 / 5는 3.4인데 17 // 5는 왜 3이에요? 그리고 = 하나랑 == 두 개는 뭐가 달라요?",
+  "independent_task": "minutes 변수에 125를 저장하세요. 이것이 몇 시간 몇 분인지, 그리고 2시간(120분)보다 긴지를 아래 기대 출력과 똑같이 보여 주세요.",
+  "independent_expected_output": "시간: 2\n분: 5\n2시간보다 긴가: True",
+  "concepts": [
+    "print",
+    "variables",
+    "strings",
+    "numbers",
+    "booleans"
+  ],
+  "sources": [
+    {
+      "name": "Exercism Python",
+      "url": "https://github.com/exercism/python",
+      "license": "MIT",
+      "copyright": "(c) 2021 Exercism",
+      "used_for": "주제 구성 참고: 산술 연산(몫·나머지)과 비교 결과(True/False)를 한 단원에서 다루는 구성 (문장·예제는 직접 작성)"
+    }
+  ],
+  "inputs": []
+}

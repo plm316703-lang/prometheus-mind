@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { App } from "./App";
 import { JourneyMap } from "./home/JourneyMap";
+import { PYTHON_COURSE } from "./content/course";
 import { makeRecord, mockApi, renderAt, stubReducedMotion } from "./test/helpers";
 import type { Attempt, Case } from "./types";
 
@@ -220,15 +221,18 @@ describe("홈 화면", () => {
 });
 
 describe("주소별 화면", () => {
-  it("/learn에서 Python을 선택하면 단원 01~11을 보여 주고, 변수와 출력만 열려 있다", () => {
+  it("/learn에서 Python을 선택하면 단원 01~11을 보여 주고, 목차에서 연 단원만 링크다", () => {
     renderAt("/learn", <App />);
     fireEvent.click(screen.getByRole("link", { name: /단원 선택/ }));
     const list = screen.getByRole("list", { name: "" }) ?? screen.getAllByRole("list")[0];
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(10); // 01–02를 한 칸으로 합쳐 10칸 = 단원 01~11
-    expect(within(list).getAllByRole("link")).toHaveLength(1);
-    expect(within(list).getByRole("link").getAttribute("href")).toBe("/learn/variables");
-    expect(within(list).getAllByText("준비 중")).toHaveLength(9);
+    // 열린 단원 수는 목차(course.json)에서 센다 → 단원을 하나씩 열 때마다 테스트를 고치지 않아도 된다
+    const opened = PYTHON_COURSE.filter((unit) => unit.lessonId);
+    const links = within(list).getAllByRole("link").map((a) => a.getAttribute("href"));
+    expect(links).toEqual(opened.map((unit) => `/learn/${unit.lessonId}`));
+    expect(links[0]).toBe("/learn/variables"); // 첫 단원은 늘 변수와 출력
+    expect(within(list).queryAllByText("준비 중")).toHaveLength(PYTHON_COURSE.length - opened.length); // 다 열리면 0개
   });
 
   it("/growth는 기록 목록과 준비 중인 자리를 보여 준다", async () => {

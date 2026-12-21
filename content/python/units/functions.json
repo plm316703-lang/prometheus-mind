@@ -1,0 +1,44 @@
+{
+  "id": "functions",
+  "version": 1,
+  "title": "함수",
+  "goal": "def로 함수를 만들고, 매개변수로 값을 받아 return으로 결과를 돌려주며, 같은 함수를 여러 번 불러 쓸 수 있다.",
+  "explanation": "함수는 자주 쓰는 코드 묶음에 이름을 붙인 것입니다. 한 번 만들어 두면 이름만 불러서 몇 번이든 다시 씁니다. print, len도 Python이 미리 만들어 둔 함수입니다.\n\n`def 이름(매개변수):`로 만들고, 아래에 네 칸 들여 쓴 코드가 함수의 몸통입니다. 만들기만 하면 아무 일도 일어나지 않고, `이름(값)`으로 불러야 실행됩니다.\n\n매개변수는 함수가 받는 값의 자리입니다. `greet(\"하늘\")`로 부르면 name 자리에 \"하늘\"이 들어갑니다.\n\n`return 값`은 결과를 부른 곳으로 돌려주고 함수를 끝냅니다. 돌려받은 값은 변수에 저장하거나, 다시 계산하거나, 다른 함수에 넘길 수 있습니다.\n\nprint와 return은 다릅니다. print는 화면에 보여 주기만 하고 값을 돌려주지 않습니다. return은 화면에 아무것도 보여 주지 않지만 값을 돌려주어서 다음 계산에 쓸 수 있게 합니다.",
+  "example": "def greet(name):\n    print(\"안녕, \" + name + \"!\")\n\ndef double(n):\n    return n * 2\n\ngreet(\"하늘\")\ngreet(\"바다\")\nresult = double(7)\nprint(result)\nprint(double(result))",
+  "task": "가로(w)와 세로(h)를 받아 사각형의 넓이를 돌려주는 함수 area를 만드세요. area를 써서 3×4, 5×6 사각형의 넓이와 둘의 합을 아래 기대 출력과 똑같이 보여 주세요.",
+  "starter_code": "# def area(w, h): 로 시작하고, 넓이를 return 하세요\n",
+  "expected_output": "넓이: 12\n넓이: 30\n두 넓이의 합: 42",
+  "hints": [
+    "매개변수 두 개는 쉼표로 나눕니다. 예: def area(w, h):",
+    "계산한 값은 print가 아니라 return으로 돌려줍니다. 예: return w * h",
+    "돌려받은 값끼리 바로 더할 수 있습니다. 예: area(3, 4) + area(5, 6)"
+  ],
+  "student_question": "선생님, 함수 안에서 print로 보여 주는 거랑 return으로 돌려주는 거랑 결국 화면에 똑같이 나오는 거 아니에요? 왜 굳이 return을 써요?",
+  "independent_task": "섭씨 온도를 받아 화씨(섭씨 × 9 / 5 + 32)를 돌려주는 함수 to_f를 만드세요. 0도, 100도, 20도를 바꾼 결과를 아래 기대 출력과 똑같이 보여 주세요.",
+  "independent_expected_output": "0도 → 32.0\n100도 → 212.0\n20도 → 68.0",
+  "concepts": [
+    "print",
+    "variables",
+    "strings",
+    "numbers",
+    "conversion",
+    "functions"
+  ],
+  "sources": [
+    {
+      "name": "futurecoder",
+      "url": "https://github.com/alexmojaki/futurecoder",
+      "license": "MIT",
+      "copyright": "(c) 2020 Alex Hall",
+      "used_for": "설명 순서 참고: 함수 정의와 호출 → 매개변수 → return과 print의 차이 (문장·예제는 직접 작성)"
+    },
+    {
+      "name": "Exercism Python",
+      "url": "https://github.com/exercism/python",
+      "license": "MIT",
+      "copyright": "(c) 2021 Exercism",
+      "used_for": "주제 구성 참고: 작은 계산 함수를 여러 개 만들어 조합하는 연습 방식 (문장·예제는 직접 작성)"
+    }
+  ],
+  "inputs": []
+}

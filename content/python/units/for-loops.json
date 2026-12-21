@@ -1,0 +1,36 @@
+{
+  "id": "for-loops",
+  "version": 1,
+  "title": "for 반복문",
+  "goal": "for와 range()로 정해진 횟수만큼 코드를 되풀이하고, 반복하면서 값을 모아 계산할 수 있다.",
+  "explanation": "같은 일을 여러 번 해야 할 때 같은 줄을 여러 번 쓰는 대신 반복문을 씁니다.\n\n`for i in range(3):`은 '0, 1, 2를 차례로 i에 넣으면서 아래 들여 쓴 코드를 실행하라'는 뜻입니다. 들여쓰기 규칙은 조건문과 같습니다.\n\n`range(시작, 끝)`은 시작부터 끝 바로 앞까지입니다. `range(1, 6)`은 1, 2, 3, 4, 5이고 6은 들어가지 않습니다. 끝 숫자는 '여기서 멈춰라'라는 표시라고 생각하면 됩니다.\n\n반복하면서 값을 모으려면, 반복 전에 `total = 0`처럼 빈 상자를 만들고 반복 안에서 `total = total + n`으로 하나씩 더합니다. 반복이 끝난 뒤 total에는 전부 더한 값이 남습니다.\n\n반복이 끝나고 들여쓰기 없이 쓴 print는 반복이 다 끝난 뒤에 한 번만 실행됩니다.",
+  "example": "for i in range(3):\n    print(\"안녕\", i)\n\ntotal = 0\nfor n in range(1, 6):\n    total = total + n\nprint(\"합계:\", total)",
+  "task": "for와 range()를 써서 구구단 3단을 1부터 5까지 아래 기대 출력과 똑같이 보여 주세요.",
+  "starter_code": "# range(1, 6)은 1, 2, 3, 4, 5입니다\n",
+  "expected_output": "3 x 1 = 3\n3 x 2 = 6\n3 x 3 = 9\n3 x 4 = 12\n3 x 5 = 15",
+  "hints": [
+    "1부터 5까지는 range(1, 6)입니다. 예: for i in range(1, 6):",
+    "print에 쉼표로 여러 값을 넘기면 사이에 빈칸이 들어갑니다. 예: print(3, \"x\", 2, \"=\", 3 * 2)",
+    "반복 안의 코드는 네 칸 들여 씁니다."
+  ],
+  "student_question": "선생님, range(1, 6)이면 1부터 6까지 아니에요? 왜 5에서 멈춰요?",
+  "independent_task": "for 반복문으로 1부터 100까지 모두 더한 값을 구해서 아래 기대 출력과 똑같이 보여 주세요.",
+  "independent_expected_output": "1부터 100까지 합: 5050",
+  "concepts": [
+    "print",
+    "variables",
+    "strings",
+    "numbers",
+    "loops"
+  ],
+  "sources": [
+    {
+      "name": "futurecoder",
+      "url": "https://github.com/alexmojaki/futurecoder",
+      "license": "MIT",
+      "copyright": "(c) 2020 Alex Hall",
+      "used_for": "설명 순서 참고: 반복 → range → 반복하며 값을 모으기(누적) (문장·예제는 직접 작성)"
+    }
+  ],
+  "inputs": []
+}
