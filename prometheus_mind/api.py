@@ -9,6 +9,8 @@ from prometheus_mind.learn import due_reviews, new_record, set_case, add_questio
 from prometheus_mind.models import NewRecordRequest, SavedRecord, NewReviewRequest  # POST 요청·응답 모양 (0017)
 from prometheus_mind.cases import load_case, CaseNotFoundError, CaseFileError
 from prometheus_mind.practice_api import router as practice_router
+from prometheus_mind.auth_api import router as auth_router  # 회원가입·로그인 API (DB 6단계, 0019)
+from prometheus_mind.admin_api import router as admin_router  # 관리자 API (DB 8단계, 0019 4항)
 
 ENV_PATH = Path(__file__).parent.parent / ".env"  # 저장소 폴더의 .env 위치 (실행 위치와 관계없이 같은 파일)
 DAMAGED_DETAIL = "기록 파일이 손상되어 읽을 수 없습니다. 원본 파일은 바꾸지 않았습니다."
@@ -40,6 +42,8 @@ async def lifespan(app):  # FastAPI가 서버를 켤 때 부르는 함수 (FastA
 
 app = FastAPI(lifespan=lifespan)  # lifespan을 이 가게의 문 열기·닫기 담당으로 등록한다
 app.include_router(practice_router)
+app.include_router(auth_router)  # /api/auth/... 주소 등록. DB는 이 주소로 요청이 올 때만 처음 접속한다
+app.include_router(admin_router)  # /api/admin/... 주소 등록 (관리자만)
 
 
 @app.get("/api/health")  # GET /api/health 요청이 오면 아래 함수를 부른다
