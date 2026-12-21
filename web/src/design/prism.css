@@ -1,0 +1,564 @@
+/* 개인 홈 */
+.shell {
+  --mist: light-dark(#eaf0ff, #19253e);
+  --ink: light-dark(#3256a0, #a6c5ff);
+  --panel: 1px solid var(--border-subtle);
+}
+.shell .prism-home .home__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.prism-home .page-title {
+  position: absolute;
+  clip-path: inset(100%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.shell .prism-home .page-lead {
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+.prism-home .home__grid > * {
+  min-width: 0;
+}
+.shell .prism-home .home__continue {
+  flex-direction: column;
+  text-align: left;
+  grid-column: 1/-1;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: clamp(350px, 37vw, 480px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  background: #070b14;
+  color: white;
+  padding: 5%;
+  border: none;
+  border-radius: 26px;
+}
+.prism-home .artwork {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.shell .prism-home .home__continue h2 {
+  font-size: clamp(34px, 4vw, 56px);
+  letter-spacing: -0.06em;
+  margin: 10px 0;
+  color: white;
+}
+.shell .prism-home .home__continue .muted {
+  color: #c1cada;
+  font-size: 15px;
+  margin: 0 0 24px;
+}
+.shell .prism-home .home__continue .eyebrow {
+  color: #fdaf76;
+  font-size: 12px;
+  letter-spacing: 0.09em;
+}
+.shell .prism-home .home__continue a.primary {
+  background: white;
+  color: #101622;
+  padding: 14px 23px;
+}
+.shell .prism-home .motion-control {
+  position: absolute;
+  bottom: 18px;
+  right: 18px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid #ffffff35;
+  background: #151e3099;
+  color: white;
+  border-radius: 50%;
+}
+.prism-home .home__reviews {
+  grid-column: 1/-1;
+}
+.shell .journey-link {
+  color: #c8d2e6;
+  position: absolute;
+  bottom: 26px;
+  font-size: 13px;
+}
+.shell #map-title {
+  scroll-margin-top: 120px;
+}
+.prism-home .home__constellation > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shell .prism-home .home__constellation {
+  grid-row: auto;
+  grid-column: 1/-1;
+}
+.prism-home .home__grid .list li {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-block: 14px;
+}
+.prism-home .list .muted {
+  font-size: 13px;
+}
+.shell .prism-home .home__reviews section {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.prism-home .home__reviews :is(h2, p, ul) {
+  margin: 0;
+}
+/* 과정과 단원 */
+.library-title,
+.volumes footer,
+.upcoming section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.volumes,
+.upcoming,
+.review-desk {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.volumes {
+  margin: 20px 0 32px;
+}
+.volumes article {
+  display: flex;
+  flex-direction: column;
+  border: var(--panel);
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--surface-card);
+}
+.volumes article > div,
+.volumes footer {
+  padding: 6%;
+}
+.volumes footer {
+  margin-top: auto;
+  border-top: var(--panel);
+  padding-block: 18px;
+}
+.volumes .artwork {
+  width: 100%;
+  aspect-ratio: 1.55;
+  object-fit: contain;
+  background:
+    radial-gradient(
+      ellipse at 50% 80%,
+      light-dark(#becff5, #283964),
+      transparent 60%
+    ),
+    var(--mist);
+}
+.volumes .artwork--case {
+  background:
+    radial-gradient(
+      ellipse at 50% 70%,
+      light-dark(#eed8ca, #4a3240),
+      transparent 63%
+    ),
+    light-dark(#f7f2f2, #201e29);
+}
+.library :is(article, section) h2 {
+  font-size: clamp(24px, 3vw, 34px);
+  letter-spacing: -0.05em;
+  margin: 8px 0;
+}
+.library small,
+.library p {
+  color: var(--text-secondary);
+}
+.library :is(article > div, section) > small {
+  color: var(--ink);
+  font-weight: 650;
+  letter-spacing: 0.08em;
+}
+.library .catalogue {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+}
+.catalogue section {
+  position: sticky;
+  top: 90px;
+  min-width: 0;
+  padding: clamp(20px, 3vw, 36px);
+}
+.shell .catalogue .course__item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 53px 1fr auto;
+  gap: 8px;
+  text-align: left;
+  padding: 15px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: none;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+.catalogue .course__item span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.shell .catalogue .course__item:is(a, [aria-pressed="true"], :hover) {
+  background: var(--mist);
+  color: var(--ink);
+}
+.catalogue .example,
+.shell .lesson__page .code-sample {
+  background:
+    radial-gradient(ellipse at 90% 0, #1c2944, transparent 65%), #0c111c;
+  color: #e0eaff;
+  padding: 22px;
+  border-radius: 16px;
+  font:
+    15px/1.85 Consolas,
+    monospace;
+  margin: 20px 0;
+}
+.catalogue .example small {
+  color: #b5c8ea;
+}
+.catalogue .example pre {
+  background: none;
+  border: none;
+  padding: 18px 0;
+  color: white;
+  min-height: 120px;
+  white-space: pre-wrap;
+}
+/* 복습과 성장 */
+.review-desk {
+  grid-template-columns: 1.25fr 1fr;
+  align-items: stretch;
+}
+.review-desk h1 {
+  grid-column: 1/-1;
+}
+.review-art,
+.review-desk .due-panel {
+  border-radius: 22px;
+  background: var(--surface-card);
+  border: var(--panel);
+  padding: clamp(20px, 3vw, 36px);
+  margin: 0;
+  min-width: 0;
+}
+.review-art {
+  background: linear-gradient(145deg, var(--surface-card) 12%, var(--mist));
+}
+.review-art small {
+  color: var(--ink);
+  font-weight: 700;
+}
+.review-art h2 {
+  letter-spacing: -0.05em;
+  font-size: clamp(23px, 3vw, 34px);
+  margin: 12px 0;
+}
+.review-art p,
+.due-week small {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.ribbon {
+  color: var(--ink);
+  max-width: 460px;
+  margin: auto;
+}
+.ribbon svg {
+  display: block;
+  width: 100%;
+}
+.ribbon > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 10%;
+  font-size: 13px;
+}
+.ribbon .sun {
+  filter: drop-shadow(0 0 12px #ffa663);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ribbon .sat {
+    offset-path: ellipse(186px 39px at 220px 95px);
+    cx: 0;
+    cy: 0;
+    animation: travel 19s linear infinite;
+  }
+}
+@keyframes travel {
+  to {
+    offset-distance: 100%;
+  }
+}
+.due-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 20px 0;
+  gap: 2px;
+}
+.due-week div {
+  display: grid;
+  justify-items: center;
+  grid-template-rows: 24px 26px 6px;
+  padding: 10px 0;
+  border-radius: 16px;
+}
+.due-week small {
+  font-size: 11px;
+}
+.due-week [aria-current] {
+  background: var(--mist);
+  color: var(--ink);
+  font-weight: 700;
+}
+.due-week i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ember);
+}
+.review-desk .list li {
+  display: grid;
+  gap: 10px;
+  padding-block: 16px;
+}
+.shell .cosmos.sky {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  overflow: hidden;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  border: var(--panel);
+  padding: 0;
+}
+.shell .star-map {
+  background:
+    radial-gradient(1px 1px at 25px 31px, #cddfffaa, transparent) 0 0/71px 59px,
+    radial-gradient(1px 1px at 19px 52px, #fff8, transparent) 0 0/49px 83px,
+    radial-gradient(ellipse at 55% 66%, #1a2a4b, #060b16 85%);
+  padding: 22px;
+  color: white;
+  min-height: 290px;
+}
+.shell .star-map .constellation {
+  width: 100%;
+  margin: 0;
+}
+.shell .star-map .constellation svg {
+  height: 230px;
+  width: 100%;
+}
+.shell .star-detail {
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.shell .star-detail :is(small, p) {
+  color: var(--text-secondary);
+}
+.shell .star-detail a {
+  color: var(--ink);
+}
+.shell .cosmos .constellation__star {
+  fill: #fff;
+  filter: drop-shadow(0 0 4px #8ac5ff);
+}
+.shell .cosmos .constellation__link {
+  stroke: #b5d4ff66;
+  stroke-width: 0.6;
+}
+.shell .cosmos .constellation__label {
+  font-size: 9px;
+  paint-order: stroke;
+  stroke: #121c33;
+  stroke-width: 2px;
+}
+.constellation g[role="button"] {
+  cursor: pointer;
+}
+.shell .cosmos :is(.chosen, g:hover, g:focus) .constellation__star {
+  fill: #ffe4b4;
+  stroke: #ffbf76;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 6px #ffa45a);
+}
+.shell .charts section,
+.shell .stats section {
+  margin-block: 10px;
+}
+/* 여섯 단계의 공통 표지 */
+.shell .lesson .lesson__column {
+  max-width: 68rem;
+}
+.shell .lesson .stepper {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border: none;
+  padding: 0;
+  gap: 6px;
+}
+.lesson .stepper li {
+  min-width: 0;
+}
+.shell .lesson .stepper__item {
+  border: 0;
+  border-radius: 0;
+  border-top: 2px solid var(--border-subtle);
+  width: 100%;
+  padding: 12px 0;
+  justify-content: flex-start;
+  white-space: normal;
+  font-size: 13px;
+  text-align: left;
+}
+.shell .lesson .stepper__item[aria-current] {
+  border-color: var(--ember);
+}
+.shell .lesson .stepper__item .stepper__dot {
+  background: none;
+  color: inherit;
+  font-family: monospace;
+}
+.shell .lesson .stepper__dot:before {
+  content: "0";
+}
+.shell .lesson .stepper__dot {
+  display: inline;
+}
+.shell .lesson .stepper__item[aria-current] .stepper__dot {
+  color: var(--color-accent-strong);
+  background: none;
+}
+.shell .lesson .lesson__page {
+  --inset: clamp(18px, 3vw, 38px);
+  padding: var(--inset);
+  font-size: 16px;
+  border-radius: 24px;
+}
+.shell .lesson__page .lesson__head {
+  margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) 28px;
+  padding: var(--inset);
+  border-radius: 24px 24px 0 0;
+  background:
+    url("./thread.svg") no-repeat right center / 36% auto,
+    linear-gradient(105deg, var(--surface-card) 26%, var(--mist));
+}
+.shell .lesson__head h1 {
+  font-size: clamp(24px, 3vw, 34px);
+  letter-spacing: -0.05em;
+  max-width: 72%;
+  margin: 8px 0;
+}
+.shell .lesson__head .eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.shell .lesson__page textarea {
+  border-radius: 13px;
+  padding: 16px;
+}
+.shell .lesson__page .cm-editor {
+  border-radius: 14px;
+  overflow: hidden;
+}
+@media (min-width: 900px) {
+  .lesson:not(.lesson--with-panel) .lesson__page[data-step="predict"] {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    column-gap: 30px;
+    align-items: start;
+  }
+  .lesson__page[data-step="predict"] > :is(header, p, .output) {
+    grid-column: 1/-1;
+  }
+  .lesson__page[data-step="predict"] > .code-sample {
+    grid-row: span 2;
+    margin: 0;
+  }
+  .lesson:not(.lesson--with-panel) .lesson__page[data-step="learn"] {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    column-gap: 30px;
+    align-items: start;
+  }
+  .lesson__page[data-step="learn"] > header {
+    grid-column: 1/-1;
+  }
+  .lesson__page[data-step="learn"] > p {
+    grid-column: 1;
+  }
+  .lesson__page[data-step="learn"] > h3 {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .lesson__page[data-step="learn"] > .code-sample {
+    grid-column: 2;
+    grid-row: 3 / span 4;
+  }
+  .lesson:not(.lesson--with-panel)
+    .lesson__page[data-step="learn"]
+    .code-sample {
+    min-height: 180px;
+  }
+}
+@media (max-width: 780px) {
+  .shell .prism-home .home__grid,
+  .shell .cosmos.sky,
+  .library .catalogue,
+  .review-desk,
+  .volumes,
+  .upcoming {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .catalogue section {
+    position: static;
+    grid-row: 1;
+  }
+  .shell .prism-home .home__continue {
+    min-height: 475px;
+    justify-content: flex-start;
+    padding: 26px;
+  }
+  .shell .prism-home .home__reviews section {
+    display: block;
+  }
+  .shell .prism-home .home__reviews h2 {
+    margin-bottom: 12px;
+  }
+  .shell .lesson .stepper__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .shell .lesson .stepper__label {
+    display: inline;
+    word-break: keep-all;
+  }
+  .shell .lesson .stepper__dot {
+    height: auto;
+  }
+  .shell .lesson .stepper {
+    gap: 3px;
+  }
+}

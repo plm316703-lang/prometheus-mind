@@ -1,89 +1,141 @@
-// 과정 목록 (/learn): 단원 01~11을 보여 준다. 열린 단원만 누를 수 있고, 나머지는 "준비 중"으로 잠가 둔다
-// 아래에는 기존 사례 학습("오늘 복습할 기록 고르기")으로 가는 길도 남겨 둔다
+import { useState } from "react";
+import { Artwork, usePause } from "../design/Artwork";
 import { Link } from "react-router";
 import { FIRST_OPEN_UNIT, PYTHON_COURSE } from "../content/course";
 import "./pages.css";
 
 export function CoursePage() {
+  const [paused, pause] = usePause();
   return (
-    <div>
-      <h1 className="page-title">전체 학습 과정</h1>
-      <p className="page-lead">개념을 배우고, 직접 만들어 보고, 혼자서 다시 풀어 보세요.</p>
-      <div className="cosmos feature">
-        <div><small>01 — 11</small><h2>Python 기초</h2>
-          <p>첫 변수부터 작은 프로그램까지.</p>
-          <Link to="/learn/python" className="button">단원 선택 →</Link>
-        </div>
-        <Orbit />
+    <div className="library">
+      <div className="library-title">
+        <h1 className="page-title">전체 학습 과정</h1>
+        <button className="ghost small" onClick={() => pause(!paused)}>
+          {paused ? "▷ 회전 재생" : "Ⅱ 회전 정지"}
+        </button>
       </div>
-      <div className="tiles">
-        <section><h2>사례로 공부하기</h2>
-          <p className="muted">오늘 복습할 기록을 고르는 과정을 코드로 옮겨 보세요.</p>
-          <Link to="/study">사례 학습 열기 →</Link>
-        </section>
-        {["웹 개발 기초", "데이터 분석 입문"].map(name => <section key={name}><h2>{name}</h2><span className="badge locked">준비 중</span></section>)}
+      <div className="volumes">
+        <article>
+          <Artwork kind="python" paused={paused} />
+          <div>
+            <small>01　/　기초 과정</small>
+            <h2>Python 기초</h2>
+            <p>
+              변수에 값을 담고, 조건과 반복을 다루며 나만의 함수를 만들어
+              봅니다.
+            </p>
+          </div>
+          <footer>
+            <small>첫 단원　{FIRST_OPEN_UNIT.title}</small>
+            <Link to="/learn/python" className="button primary">
+              단원 선택 →
+            </Link>
+          </footer>
+        </article>
+        <article>
+          <Artwork kind="case" paused={paused} />
+          <div>
+            <small>02　/　사례 학습</small>
+            <h2>오늘 복습할 기록 고르기</h2>
+            <p>
+              복습 날짜가 지난 기록을 찾아내는 규칙을 직접 설명하고 코드로 옮겨
+              봅니다.
+            </p>
+          </div>
+          <footer>
+            <small>판단　→　설명　→　코드</small>
+            <Link to="/study" className="button">
+              사례 학습 열기 →
+            </Link>
+          </footer>
+        </article>
+      </div>
+      <h3>준비 중인 과정</h3>
+      <div className="upcoming">
+        {["웹 개발 기초", "데이터 분석 입문"].map((name) => (
+          <section key={name}>
+            {name}
+            <span className="badge locked">준비 중</span>
+          </section>
+        ))}
       </div>
     </div>
   );
 }
 
-export function Orbit() {
-  return <svg className="orbit" viewBox="0 0 400 200" aria-hidden="true">
-    {[-22, 0, 22].map(angle => <g key={angle} transform={`rotate(${angle} 200 100)`}>
-      <ellipse cx="200" cy="100" rx="175" ry="48" stroke="#b7d9ff" strokeOpacity=".48" fill="none"/>
-      <circle cx="340" cy="71.2" r="3" fill="white" />
-    </g>)}
-    <path d="M200 64 Q202 98 232 100 Q202 102 200 136 Q198 102 168 100 Q198 98 200 64" fill="#ffb66c" />
-  </svg>;
-}
-
+// 단원 미리보기의 짧은 예시. 실제 실행은 학습 화면에서만 한다.
+const previews: [string[], string][] = [
+  [['name = "하늘"', "print(name)"], "하늘"],
+  [['age = "20"', "print(int(age) + 1)"], "21"],
+  [["price = 1200", "print(price * 3)"], "3600"],
+  [['name = input("이름은? ")', "print(name)"], "하늘 입력 시 → 하늘"],
+  [["days = 3", "if days >= 3:", '    print("복습할 시간")'], "복습할 시간"],
+  [
+    ["total = 0", "for day in [1, 3, 7]:", "    total += day", "print(total)"],
+    "11",
+  ],
+  [["n = 0", "while n < 3:", "    n += 1", "print(n)"], "3"],
+  [["days = [1, 3, 7]", "print(days[1])"], "3"],
+  [['user = {"name": "하늘"}', 'print(user["name"])'], "하늘"],
+  [["def double(n):", "    return n * 2", "print(double(7))"], "14"],
+];
 export function PythonPage() {
+  const [selected, choose] = useState(0);
+  const unit = PYTHON_COURSE[selected];
+  const preview = previews[selected];
   return (
-    <div>
+    <div className="library">
       <Link to="/learn">← 전체 학습 과정</Link>
       <h1 className="page-title">Python 기초</h1>
-      <div className="units">
-        <div className="cosmos feature">
-          <Orbit />
-          <div><small>첫 단원 · {FIRST_OPEN_UNIT.numbers}</small>
-            <h2>{FIRST_OPEN_UNIT.title}</h2><p>{FIRST_OPEN_UNIT.summary}</p>
-            <Link className="button" to={`/learn/${FIRST_OPEN_UNIT.lessonId}`}>학습 시작하기 →</Link>
-          </div>
-        </div>
-      <ol className="course">
-        {PYTHON_COURSE.map((unit) => {
-          const body = (
-            <>
-              <span className="course__number">{unit.numbers}</span>
-              <span className="course__text">
-                <strong>{unit.title}</strong>
-                <span className="muted">{unit.summary}</span>
-              </span>
-              {unit.lessonId ? (
-                <span className="course__go" aria-hidden="true">
-                  →
-                </span>
-              ) : (
-                <span className="badge locked">준비 중</span>
-              )}
-            </>
-          );
-          return (
-            <li key={unit.numbers}>
-              {unit.lessonId ? (
-                <Link to={`/learn/${unit.lessonId}`} className="course__item course__item--open">
-                  {body}
-                </Link>
-              ) : (
-                // 잠긴 단원은 링크가 아니다. aria-disabled로 화면 읽기 프로그램에도 잠김을 알린다
-                <div className="course__item course__item--locked" aria-disabled="true">
-                  {body}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+      <p className="muted">01–11 단원　·　첫 두 단원은 함께 배워요.</p>
+      <div className="units catalogue">
+        <ol className="course">
+          {PYTHON_COURSE.map((item, i) => {
+            const body = (
+              <>
+                <span className="course__number">{item.numbers}</span>
+                <strong>{item.title}</strong>
+                <span>{item.lessonId ? "→" : "준비 중"}</span>
+              </>
+            );
+            return (
+              <li key={item.numbers}>
+                {item.lessonId ? (
+                  <Link className="course__item" to={`/learn/${item.lessonId}`}>
+                    {body}
+                  </Link>
+                ) : (
+                  <button
+                    className="course__item"
+                    aria-pressed={selected === i}
+                    onClick={() => choose(i)}
+                  >
+                    {body}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        <section aria-live="polite">
+          <small>UNIT　{unit.numbers}</small>
+          <h2>{unit.title}</h2>
+          <p>{unit.summary}</p>
+          {preview && (
+            <div className="example">
+              <small>example.py　·　Python</small>
+              <pre>{preview[0].join("\n")}</pre>
+              <small>예상 출력　 {preview[1]}</small>
+            </div>
+          )}
+          {unit.lessonId ? (
+            <Link className="button primary" to={`/learn/${unit.lessonId}`}>
+              학습 시작하기 →
+            </Link>
+          ) : (
+            <button onClick={() => choose(0)}>첫 단원 보기 ←</button>
+          )}
+        </section>
       </div>
     </div>
   );
