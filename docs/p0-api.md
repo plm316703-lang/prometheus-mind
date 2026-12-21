@@ -1,6 +1,7 @@
 # 변수와 출력 시연 계약
 
-공개 단원은 content/python/units/variables.json 한 파일이며 id는 variables다.
+단원 목차는 content/python/course.json 하나다(01~11, 0020). 열린 단원(lessonId가 있는 것)마다
+content/python/units/{lessonId}.json이 있다. 서버와 화면이 같은 목차 파일을 읽는다.
 물음표가 없는 필드는 필수이며 추가 키는 거부한다. version은 1 이상 정수다.
 web/src/types.ts에서 다음 타입을, web/src/api.ts에서 다음 함수를 각각 이름으로 가져온다.
 
@@ -81,7 +82,10 @@ input은 사용자가 전송을 선택한 현재 문자열만 최대 4000자. �
 id는 저장 직전 crypto.randomUUID()로 발급하고 동일 본문 재시도에 재사용한다.
 최초 실습 실행이 없으면 first_code를 생략한다. 이전 기록에도 이 필드는 추가하지 않는다.
 실패한 첫 실행도 그대로 보존하며 같은 ID로 first_code를 바꿀 수 없다.
-미등록 단원은 404, 등록된 variables 파일이 누락되거나 손상되면 500이다.
+목차에 없는 단원은 404, 목차에 있는데 단원 파일이 없거나 손상되면 500이다.
+단원 JSON에는 기존 칸에 더해 `concepts`(다루는 개념, 1개 이상), `sources`(바탕 자료·라이선스, 빈 목록 가능),
+`inputs`(input()이 차례로 받을 미리 정한 값, 빈 목록 가능)가 있다 (0020). 실행기 `run(code, options)`의 options에도
+`inputs?: string[]`가 있다(최대 100개, 하나 1,000자).
 같은 ID와 다른 본문 또는 새 저장의 단원 버전 불일치는 409다.
 
 web/src/runner.ts는 run(code,{timeoutMs,maxOutput}), stop(), onStatus(listener)를 이름으로 내보낸다 (0020부터 preload()도 내보낸다: 미리 Python 켜기).

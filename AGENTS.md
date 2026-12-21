@@ -9,10 +9,11 @@ AI별 추가 규칙은 각 도구의 파일(예: CLAUDE.md)에 두고, 공통 �
 - 목적: 지식과 기술을 보존하고, 앞선 시도와 실패에서 배워 이어 갈 수 있게 하는 것 (0006 1항).
   첫 기능은 AI를 활용하면서도 "AI 없이도 할 수 있게 되었는가"를 증거로 확인하는 코딩 학습 프로그램이다
 - 성격: 공공의 이익을 위한 오픈소스. 원칙은 CHARTER.md, 결정 기록은 docs/decisions/
-- 현재 단계: v0.1 개발 중 (개발자 1명). 설계는 docs/MVP.md
-  - 있는 것: Python 학습 규칙·저장(`learn.py`, `store.py`)과 pytest 테스트. 개인 기록은 로컬 JSON(`my_data/`)
-  - 앞으로: 사례 기반 학습(공개 사례 `cases/`, 받은 도움 기록), 데이터 경로, 로컬 HTTP API,
-    React + TypeScript 웹 화면 (0006·0007의 작업 순서를 따른다)
+- 현재 단계: v0.1 개발 중 (개발자 1명). 설계와 현재 상태는 docs/MVP.md (0장)
+  - 있는 것: 학습 규칙·저장(`learn.py`, `store.py`, 기록은 로컬 JSON `my_data/`), FastAPI 로컬 API,
+    React + TypeScript 화면, 사례 기반 학습(`cases/`), Python 기초 01~11 단원(`content/python/`, 0018·0020),
+    격리된 Pyodide 실행기(`web/src/runner/`, 0020), 로컬 AI 튜터(LM Studio·Ollama), 계정(MySQL·로그인, 0019)
+  - 앞으로: 학습 기록 DB 이전 + 계정별 분리, 로그인 강화, 배포 (0019 순서)
 
 ## 2. 개발자는 학습 중이다
 
