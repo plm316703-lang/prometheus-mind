@@ -84,7 +84,8 @@ id는 저장 직전 crypto.randomUUID()로 발급하고 동일 본문 재시도�
 미등록 단원은 404, 등록된 variables 파일이 누락되거나 손상되면 500이다.
 같은 ID와 다른 본문 또는 새 저장의 단원 버전 불일치는 409다.
 
-web/src/runner.ts는 run(code,{timeoutMs,maxOutput}), stop(), onStatus(listener)를 이름으로 내보낸다.
+web/src/runner.ts는 run(code,{timeoutMs,maxOutput}), stop(), onStatus(listener)를 이름으로 내보낸다 (0020부터 preload()도 내보낸다: 미리 Python 켜기).
+실행기는 격리된 방(sandbox iframe) 안의 Pyodide다 (결정 0020, web/runner-license.md).
 onStatus는 구독 해제 함수를 반환하며 상태는 loading, ready, running, stopped 중 하나다.
 run 결과는 Promise<{stdout:string,stderr:string,error:{type:string,message:string,line:number|null}|null,timedOut:boolean,truncated:boolean,stopped:boolean}>다.
 

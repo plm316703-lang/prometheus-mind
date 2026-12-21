@@ -1,0 +1,70 @@
+# 단원 내용이 진짜 Python에서 도는지 검사한다 (결정 0020, AI 작성: Claude)
+# 실행기가 브라우저 안의 진짜 Python(Pyodide)이 되었으므로, 같은 Python인 CPython으로 확인한다.
+# (예전에는 web/src/content/lesson.test.ts가 손으로 짠 해석기로 "지원 문법만 쓰는가"를 확인했다)
+#
+# 확인하는 것: 예시·시작 코드가 오류 없이 돌고, 모범 답안이 기대 출력을 내고, 힌트 속 코드 조각도 돈다.
+# 비교 규칙은 화면(web/src/lesson/compare.ts)과 같다: 마지막 줄바꿈 "하나"만 떼고 그대로 비교
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+import pytest
+
+UNITS = Path(__file__).parent.parent / "content" / "python" / "units"
+
+# 과제가 실제로 풀리는지 확인하려고 테스트에만 두는 모범 답안 (화면에는 나오지 않는다)
+SOLUTIONS = {
+    "variables": {
+        "task": 'fruit = "사과"\ncount = 3\nprint("과일:", fruit)\nprint("개수:", count)\nprint("두 개를 더 사면:", count + 2)',
+        "independent": 'city = "서울"\ntemp = 2\nprint("도시:", city)\nprint("아침 기온:", temp)\ntemp = temp + 5\nprint("오후 기온:", temp)',
+    },
+}
+
+
+def run_python(code):
+    # 새 Python 프로세스에서 실행: 테스트끼리 변수가 섞이지 않고, 끝나지 않는 코드는 5초 뒤 멈춘다
+    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=5)
+    assert done.returncode == 0, f"오류가 났습니다:\n{done.stderr}\n---\n{code}"
+    return done.stdout
+
+
+def without_final_newline(text):
+    return text[:-1] if text.endswith("\n") else text
+
+
+def load(unit_id):
+    return json.loads((UNITS / f"{unit_id}.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("unit_id", sorted(SOLUTIONS))
+def test_example_and_starter_code_run(unit_id):
+    lesson = load(unit_id)
+    run_python(lesson["example"])
+    run_python(lesson["starter_code"])
+
+
+@pytest.mark.parametrize("unit_id", sorted(SOLUTIONS))
+def test_solutions_give_expected_output(unit_id):
+    lesson = load(unit_id)
+    assert without_final_newline(run_python(SOLUTIONS[unit_id]["task"])) == lesson["expected_output"]
+    assert without_final_newline(run_python(SOLUTIONS[unit_id]["independent"])) == lesson["independent_expected_output"]
+
+
+def test_variables_example_output():
+    assert run_python(load("variables")["example"]) == "하늘\n나이: 20\n내년 나이: 21\n"
+
+
+def test_variables_hint_snippets_run():
+    # 힌트 속 "예: 코드" 조각도 실제로 돌아야 한다 (앞에 필요한 변수를 준비해 두고 실행)
+    setup = 'fruit = "사과"\ncount = 3\n'
+    snippets = [m.group(1) for hint in load("variables")["hints"] if (m := re.search(r"예: (.+)$", hint))]
+    assert snippets
+    for snippet in snippets:
+        run_python(setup + snippet)
+
+
+def test_every_unit_file_has_solutions():
+    # 새 단원을 넣었는데 모범 답안을 안 넣으면 여기서 알린다
+    assert {p.stem for p in UNITS.glob("*.json")} == set(SOLUTIONS)

@@ -2,3 +2,5 @@
 node_modules/
 # npm run build 결과물
 dist/
+# npm run dev/build 때 node_modules/pyodide에서 복사하는 실행기 파일 (scripts/copy-pyodide.mjs)
+public/pyodide/
