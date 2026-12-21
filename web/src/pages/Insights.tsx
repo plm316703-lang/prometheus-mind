@@ -34,7 +34,7 @@ export function Insights({ attempts, records, tab }: Props) {
   }
 
   if (tab === "stars") return <>
-    <div className="cosmos expanded"><h2>지식 별자리</h2><Constellation records={records} /></div>
+    <div className="cosmos expanded"><h2>지식 별자리</h2><Constellation records={records} selected={topic} onSelect={select} /></div>
     <section><h2>주제별 기록</h2>
       <div className="actions"><button aria-pressed={!topic} onClick={() => select("")}>전체</button>
         {stars.map(s => <button key={s.topic} aria-pressed={topic === s.topic} onClick={() => select(s.topic)}>{s.topic} · {s.count}</button>)}
@@ -60,8 +60,10 @@ export function Insights({ attempts, records, tab }: Props) {
   const peak = Math.max(1, ...weeks.map(w => w.total));
   return <>
     <div className="cosmos sky">
-      <div><small>기록한 주제 {stars.length}개</small><h2>지식 별자리</h2><Link to="?tab=stars">확대해서 보기 ↗</Link></div>
-      <Constellation records={records} />
+      <div className="star-map"><h2>지식 별자리</h2><Constellation records={records} selected={topic} onSelect={select} /></div>
+ <div className="star-detail" aria-live="polite"><small>기록한 주제 {stars.length}개</small><h2>{topic||"주제별 기록"}</h2>
+ {topic?<p>학습 기록 {stars.find(s=>s.topic===topic)?.count}건　·　복습 {records.filter(r=>r.topic.trim()===topic).flatMap(r=>r.reviews).length}건</p>:<p>별을 선택하면 주제별 기록이 열려요.</p>}
+ <Link to="?tab=stars">확대해서 보기 ↗</Link></div>
     </div>
     <div className="tiles stats">
       <section>독립 수행 통과<strong>{independent.filter(a => a.independent_result === "pass").length} / {independent.length}</strong></section>

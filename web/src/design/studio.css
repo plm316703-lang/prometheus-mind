@@ -1,3 +1,4 @@
+@import "./prism.css";
 /* 학습 화면과 계정 창이 공유하는 색과 간격 */
 .shell {
   --surface-page: light-dark(#f8f9fb,#090b10);
