@@ -1,5 +1,5 @@
 import { createContext, useEffect, useRef, useState } from "react";
-import { getJson, postJson } from "../api";
+import { ApiError, getJson, postJson } from "../api";
 
 // 로그인 상태: true = 로그인, false = 로그인 안 함, null = 아직 확인 중 (첫 화면이 잠깐 잘못 보이지 않게)
 export const SignedIn = createContext<boolean | null>(false);
@@ -36,7 +36,8 @@ export function Account({onChange}: {onChange: (value: boolean | null) => void})
       onChange(Boolean(next));
       dialog.current?.close();
     } catch (err) {
-      setError((err as Error).message);
+      // 로그인 창에는 "(HTTP 401)" 같은 번호 없이 문장만 보여 준다
+      setError(err instanceof ApiError ? err.detail : (err as Error).message);
     } finally {
       setBusy(false);
     }
