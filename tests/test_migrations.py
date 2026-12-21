@@ -78,3 +78,10 @@ def test_new_user_gets_id_and_created_at(db):
 def test_user_repr_hides_password_hash():
     shown = repr(User(id="1", email="a@example.com", password_hash="secret-hash"))
     assert "secret-hash" not in shown
+
+
+def test_alembic_ini_is_ascii_only():
+    # Alembic은 alembic.ini를 컴퓨터 기본 글자 방식으로 읽는다. 한국어 Windows(cp949)에서
+    # UTF-8 한글이 있으면 깨진다. Linux CI는 UTF-8이라 그냥 두면 이 실수를 못 잡으므로 직접 검사한다
+    text = ALEMBIC_INI.read_bytes()
+    assert text.isascii(), "alembic.ini에는 영어·숫자·기호만 쓴다 (설명은 alembic/env.py에)"

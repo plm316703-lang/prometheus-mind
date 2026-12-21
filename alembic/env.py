@@ -1,6 +1,18 @@
 # ============================================================
 # Alembic이 명령을 실행할 때마다 가장 먼저 읽는 파일 (DB 3단계, AI 작성: Claude)
 # 하는 일: ① 어느 DB에 접속할지 정하고 ② 설계도(tables.py)를 알려 주고 ③ 마이그레이션을 실행한다
+#
+# 자주 쓰는 명령 (저장소 맨 위 폴더에서):
+#   uv run alembic upgrade head      # 아직 안 한 변경을 차례로 DB에 적용 (head = 가장 최신)
+#   uv run alembic current           # 이 DB가 지금 몇 번까지 적용됐는지
+#   uv run alembic history           # 변경 파일 목록
+#   uv run alembic downgrade -1      # 마지막 변경 하나 되돌리기 (개발 중에만)
+#   uv run alembic upgrade head --sql  # DB는 건드리지 않고 실행될 SQL만 화면에 보기
+#
+# 주의: alembic.ini에는 한글을 쓰지 않는다 (영어·숫자·기호만).
+#   Alembic은 .ini를 "컴퓨터 기본 글자 방식"으로 읽는데, 한국어 Windows는 cp949라서
+#   UTF-8 한글이 있으면 UnicodeDecodeError로 멈춘다 (2026-12-21 학원 PC에서 겪음).
+#   한글 설명은 이 파일처럼 .py에 쓴다. tests/test_migrations.py가 이 규칙을 지키는지 검사한다.
 # ============================================================
 
 from pathlib import Path
