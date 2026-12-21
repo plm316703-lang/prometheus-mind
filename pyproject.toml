@@ -29,7 +29,9 @@ license-files = ["LICENSE"]
 dependencies = [
     "fastapi>=0.168.0",
     "httpx2>=2.18.1",  # 로컬 Ollama에 비동기 요청을 보낸다
+    "pymysql>=1.2.4",  # 파이썬에서 MySQL에 접속하는 드라이버 (순수 파이썬이라 Windows·Mac 모두 설치가 쉽다)
     "python-dotenv>=1.2.4",
+    "sqlalchemy>=2.0",  # 파이썬 코드 ↔ SQL 번역기. 주소만 바꾸면 MySQL·SQLite를 같은 코드로 쓴다 (DB 2단계)
     "uvicorn>=0.56.0",
 ]
 
