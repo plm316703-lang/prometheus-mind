@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { lessonProblems, loadBundledLesson } from "./lesson";
 import type { Lesson } from "../types";
-import { PYTHON_COURSE } from "./course";
+import { PYTHON_COURSE, FIRST_OPEN_UNIT } from "./course";
 
 describe("variables 단원 내용", async () => {
   const lesson: Lesson = await loadBundledLesson("variables");
@@ -23,10 +23,10 @@ describe("variables 단원 내용", async () => {
 });
 
 describe("과정 목차", () => {
-  it("01~11을 모두 담고, 열린 단원은 variables 하나뿐이다", () => {
+  it("01~11을 모두 담고, 첫 열린 단원은 variables다", () => {
     const numbers = PYTHON_COURSE.flatMap((unit) => unit.numbers.split("–"));
     expect(numbers).toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"]);
-    expect(PYTHON_COURSE.filter((unit) => unit.lessonId).map((unit) => unit.lessonId)).toEqual(["variables"]);
+    expect(FIRST_OPEN_UNIT.lessonId).toBe("variables");
   });
 
   it("목차에서 연 단원은 모두 번들 단원으로 불러올 수 있다", async () => {

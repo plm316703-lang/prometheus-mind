@@ -21,6 +21,10 @@ SOLUTIONS = {
         "task": 'fruit = "사과"\ncount = 3\nprint("과일:", fruit)\nprint("개수:", count)\nprint("두 개를 더 사면:", count + 2)',
         "independent": 'city = "서울"\ntemp = 2\nprint("도시:", city)\nprint("아침 기온:", temp)\ntemp = temp + 5\nprint("오후 기온:", temp)',
     },
+    "numbers-strings": {
+        "task": 'price = "1500"\ncount = 3\nprint("가격: " + price + "원")\nprint("개수: " + str(count) + "개")\ntotal = int(price) * count\nprint("총액: " + str(total) + "원")',
+        "independent": 'score = "85"\nbonus = 5\nprint("원래 점수: " + score + "점")\nprint("보너스: " + str(bonus) + "점")\nprint("최종 점수: " + str(int(score) + bonus) + "점")',
+    },
 }
 
 
@@ -183,3 +187,22 @@ def test_units_with_input_concept_have_inputs():
     for unit_id in SOLUTIONS:
         lesson = load(unit_id)
         assert ("input" in lesson["concepts"]) == bool(lesson["inputs"]), unit_id
+
+
+# ---- 03 숫자와 문자열 ----
+def test_numbers_strings_example_output():
+    assert run_python(load("numbers-strings")["example"]) == "34\n7\n나이: 20살\n"
+
+
+def test_numbers_strings_hint_snippets_run():
+    setup = 'price = "1500"\ncount = 3\n'
+    snippets = [m.group(1) for hint in load("numbers-strings")["hints"] if (m := re.search(r"예: (.+)$", hint))]
+    assert len(snippets) == 3
+    for snippet in snippets:
+        run_python(setup + snippet)
+
+
+def test_numbers_strings_mixing_types_really_fails():
+    # 설명에 쓴 "섞으면 TypeError"가 사실인지 (학생 질문의 답이 되는 부분)
+    done = run_python('print("나이: " + 20)', check=False)
+    assert done.returncode != 0 and "TypeError" in done.stderr
