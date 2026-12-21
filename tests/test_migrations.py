@@ -150,3 +150,16 @@ def test_alembic_ini_is_ascii_only():
     # UTF-8 한글이 있으면 깨진다. Linux CI는 UTF-8이라 그냥 두면 이 실수를 못 잡으므로 직접 검사한다
     text = ALEMBIC_INI.read_bytes()
     assert text.isascii(), "alembic.ini에는 영어·숫자·기호만 쓴다 (설명은 alembic/env.py에)"
+
+
+def test_upgrade_0005_logs_out_existing_sessions_but_keeps_users(db):
+    # 0005는 기존 로그인 줄을 지운다(다시 로그인하면 됨). 사람·열쇠는 남아야 한다
+    url, config = db
+    command.upgrade(config, "0004")
+    with make_engine(url).begin() as conn:
+        conn.exec_driver_sql("INSERT INTO users (id, email, is_active, created_at, updated_at) VALUES ('u1', 'a@example.com', 1, '2026-12-21 00:00:00', '2026-12-21 00:00:00')")
+        conn.exec_driver_sql("INSERT INTO user_sessions (id, user_id, created_at, expires_at) VALUES ('h1', 'u1', '2026-12-21 00:00:00', '2027-01-04 00:00:00')")
+    command.upgrade(config, "head")
+    with make_engine(url).connect() as conn:
+        assert conn.exec_driver_sql("SELECT COUNT(*) FROM user_sessions").scalar() == 0
+        assert conn.exec_driver_sql("SELECT COUNT(*) FROM users").scalar() == 1

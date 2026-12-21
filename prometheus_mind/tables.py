@@ -118,6 +118,7 @@ class AuthIdentity(Base):
 # ------------------------------------------------------------
 class UserSession(Base):
     __tablename__ = "user_sessions"
+    __table_args__ = (UniqueConstraint("public_id", name="uq_user_sessions_public_id"),)
 
     # 토큰의 SHA-256 해시(16진수 64글자). 이 값 자체가 행을 찾는 열쇠라서 primary_key
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -126,6 +127,14 @@ class UserSession(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)  # 이 시각이 지나면 출입증 무효
+
+    # ---- 로그인한 기기 목록용 (8단계, 마이그레이션 0005) ----
+    # 화면에 보여 줄 번호. id(토큰 해시)를 밖에 보이지 않으려고 따로 둔다 ("이 기기 로그아웃" 버튼이 이 번호를 쓴다)
+    public_id: Mapped[str] = mapped_column(String(36), nullable=False, default=_new_id)
+    # 브라우저가 스스로 밝히는 이름표 (예: "Mozilla/5.0 (Windows NT 10.0...) Chrome/...") → "Windows의 Chrome"처럼 알아보는 데 쓴다
+    user_agent: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # 마지막으로 이 밴드로 요청한 시각 (요청마다 쓰면 DB가 바빠서 5분에 한 번만 고친다)
+    last_seen_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     def __repr__(self):  # 토큰 해시도 로그에 남기지 않는다
         return f"UserSession(user_id={self.user_id!r}, expires_at={self.expires_at!r})"
