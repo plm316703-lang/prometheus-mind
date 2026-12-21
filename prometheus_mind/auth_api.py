@@ -5,10 +5,12 @@
 #   요청 모양 검사(Pydantic) → 규칙 함수 부르기 → 결과를 HTTP 응답·쿠키로 바꾸기
 #
 # 주소 (모두 /api/auth 아래):
-#   POST /register  가입 + 바로 로그인 (쿠키 발급)   → 201
-#   POST /login     로그인 (쿠키 발급)               → 200, 틀리면 401
-#   POST /logout    로그아웃 (쿠키·장부 줄 삭제)      → 204
-#   GET  /me        지금 로그인한 사람                → 200, 아니면 401
+#   POST /register        가입 + 바로 로그인 (쿠키 발급)          → 201
+#   POST /login           로그인 (쿠키 발급)                      → 200, 틀리면 401, 너무 많이 틀리면 429
+#   POST /logout          로그아웃 (쿠키·장부 줄 삭제)             → 204
+#   GET  /me              지금 로그인한 사람                       → 200, 아니면 401
+#   POST /password        비밀번호 변경 + 다른 기기 모두 로그아웃   → 204 (7단계)
+#   POST /delete-account  탈퇴 요청 (7일 유예) + 모든 기기 로그아웃 → 202 (7단계)
 #
 # 쿠키 설정의 뜻:
 #   httponly : 화면의 자바스크립트가 쿠키를 읽지 못한다 → 화면에 악성 코드가 끼어들어도 토큰을 훔쳐 가기 어렵다
@@ -21,8 +23,12 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict
 from prometheus_mind.db import get_db
-from prometheus_mind.accounts import register_user, authenticate, AccountError, EmailTakenError
-from prometheus_mind.auth_sessions import create_session, user_for_token, delete_session, SESSION_LIFETIME
+from datetime import datetime, timezone
+from prometheus_mind.accounts import (
+    register_user, authenticate, change_password, request_deletion, cancel_deletion,
+    AccountError, EmailTakenError, LoginLockedError, WrongPasswordError, NoPasswordLoginError,
+)
+from prometheus_mind.auth_sessions import create_session, user_for_token, delete_session, delete_all_sessions, SESSION_LIFETIME
 
 router = APIRouter(prefix="/api/auth")
 
@@ -46,10 +52,29 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class ChangePasswordRequest(BaseModel):  # 7단계
+    model_config = ConfigDict(extra="forbid", strict=True)
+    current_password: str
+    new_password: str
+
+
+class DeleteAccountRequest(BaseModel):  # 7단계
+    model_config = ConfigDict(extra="forbid", strict=True)
+    password: str
+
+
 class UserOut(BaseModel):  # 화면에 돌려줄 사람 정보. 해시·내부 값은 넣지 않는다
     id: str
     email: str
     display_name: Optional[str]
+
+
+class LoginOut(UserOut):  # 로그인 응답 = 사람 정보 + 탈퇴 취소 여부 (UserOut을 물려받아 칸을 하나 더한다)
+    deletion_cancelled: bool  # True면 화면이 "탈퇴 요청이 취소되었습니다"를 보여 준다
+
+
+class DeletionOut(BaseModel):  # 7단계
+    delete_after: datetime  # 이 시각이 지나면 완전히 지워진다 (그 전에 로그인하면 복구)
 
 
 def _user_out(user):
@@ -92,12 +117,18 @@ def register(body: RegisterRequest, response: Response, db=Depends(get_db)) -> U
 
 
 @router.post("/login")
-def login(body: LoginRequest, response: Response, db=Depends(get_db)) -> UserOut:
-    user = authenticate(db, body.email, body.password)
+def login(body: LoginRequest, response: Response, db=Depends(get_db)) -> LoginOut:
+    try:
+        user = authenticate(db, body.email, body.password)
+    except LoginLockedError as error:
+        # 429 = 요청이 너무 많음. Retry-After: 몇 초 뒤에 다시 하면 되는지 (가입 안 된 이메일도 똑같이 잠기므로 가입 여부는 드러나지 않는다)
+        wait = max(1, int((error.until - datetime.now(timezone.utc)).total_seconds()))
+        raise HTTPException(status_code=429, detail=str(error), headers={"Retry-After": str(wait)})
     if user is None:
         raise HTTPException(status_code=401, detail=LOGIN_FAILED_DETAIL)  # 401 = 신원 확인 실패
+    cancelled = cancel_deletion(db, user)  # 탈퇴 유예 중이었다면 로그인하는 순간 복구 (0019 3항)
     _set_session_cookie(response, create_session(db, user))
-    return _user_out(user)
+    return LoginOut(**_user_out(user).model_dump(), deletion_cancelled=cancelled)
 
 
 @router.post("/logout", status_code=204)
@@ -110,3 +141,32 @@ def logout(request: Request, response: Response, db=Depends(get_db)):
 @router.get("/me")
 def me(user=Depends(current_user)) -> UserOut:
     return _user_out(user)
+
+
+@router.post("/password", status_code=204)
+def password(body: ChangePasswordRequest, response: Response, user=Depends(current_user), db=Depends(get_db)):
+    try:
+        change_password(db, user, body.current_password, body.new_password)
+    except WrongPasswordError as error:
+        raise HTTPException(status_code=403, detail=str(error))  # 403 = 로그인은 됐지만 이 일을 할 확인이 안 됨
+    except NoPasswordLoginError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    except AccountError as error:  # 새 비밀번호 규칙 위반
+        raise HTTPException(status_code=422, detail=str(error))
+    # 비밀번호가 새거나 도둑맞았을 수 있어서 바꾸는 경우가 많다 → 다른 기기(혹시 모를 침입자)를 모두 내보낸다
+    delete_all_sessions(db, user.id)
+    _set_session_cookie(response, create_session(db, user))  # 지금 이 기기는 새 밴드로 로그인 유지
+    response.status_code = 204
+
+
+@router.post("/delete-account", status_code=202)
+def delete_account(body: DeleteAccountRequest, response: Response, user=Depends(current_user), db=Depends(get_db)) -> DeletionOut:
+    try:
+        delete_after = request_deletion(db, user, body.password)
+    except WrongPasswordError as error:
+        raise HTTPException(status_code=403, detail=str(error))
+    except NoPasswordLoginError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    delete_all_sessions(db, user.id)               # 모든 기기 로그아웃
+    response.delete_cookie(COOKIE_NAME, path="/")
+    return DeletionOut(delete_after=delete_after)  # 202 = 요청은 받았고, 실제 삭제는 나중에 일어난다

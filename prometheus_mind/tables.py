@@ -19,7 +19,7 @@
 import uuid  # 겹치지 않는 ID를 만드는 도구 (0001: 기록 ID는 UUID)
 from datetime import datetime, timezone
 from typing import Optional
-from sqlalchemy import String, DateTime, Boolean, ForeignKey, UniqueConstraint, true
+from sqlalchemy import String, DateTime, Boolean, Integer, ForeignKey, UniqueConstraint, true
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -64,6 +64,11 @@ class User(Base):
 
     # 마지막으로 바뀐 시각. onupdate: 이 행을 고쳐 저장할 때마다 자동으로 지금 시각으로 바뀐다
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now, onupdate=_utc_now)
+
+    # 탈퇴를 요청한 시각 (7단계, 0019 3항). 비어 있으면 탈퇴 요청 없음
+    # 이 시각부터 7일 안에 다시 로그인하면 복구, 7일이 지나면 purge_deleted_users()가 완전히 지운다
+    # is_active와 따로 두는 이유: is_active=False는 "관리자 정지", 이 칸은 "본인이 떠나는 중"이라 뜻과 처리가 다르다
+    deletion_requested_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # print(user) 했을 때 보이는 모양
     def __repr__(self):
@@ -124,3 +129,18 @@ class UserSession(Base):
 
     def __repr__(self):  # 토큰 해시도 로그에 남기지 않는다
         return f"UserSession(user_id={self.user_id!r}, expires_at={self.expires_at!r})"
+
+
+# ------------------------------------------------------------
+# login_failures: 로그인 시도 제한 (7단계, 마이그레이션 0004)
+#   이메일마다 "최근에 몇 번 틀렸는지"를 센다. 15분 안에 5번 틀리면 15분 동안 그 이메일 로그인을 막는다.
+#   가입하지 않은 이메일도 똑같이 센다 → 잠금 여부로 "가입된 이메일인지" 알아낼 수 없다.
+#   로그인에 성공하면 그 이메일 줄을 지운다.
+# ------------------------------------------------------------
+class LoginFailure(Base):
+    __tablename__ = "login_failures"
+
+    email: Mapped[str] = mapped_column(String(254), primary_key=True)        # 정리된(소문자) 이메일
+    fail_count: Mapped[int] = mapped_column(Integer, nullable=False)          # 이번 15분 창 안에서 틀린 횟수
+    first_failed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)  # 15분 창이 시작된 시각
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)  # 이 시각까지 잠금
