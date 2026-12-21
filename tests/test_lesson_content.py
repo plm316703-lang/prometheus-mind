@@ -25,6 +25,38 @@ SOLUTIONS = {
         "task": 'price = "1500"\ncount = 3\nprint("가격: " + price + "원")\nprint("개수: " + str(count) + "개")\ntotal = int(price) * count\nprint("총액: " + str(total) + "원")',
         "independent": 'score = "85"\nbonus = 5\nprint("원래 점수: " + score + "점")\nprint("보너스: " + str(bonus) + "점")\nprint("최종 점수: " + str(int(score) + bonus) + "점")',
     },
+    "operators": {
+        "task": "students = 23\nteam = 4\nprint(\"조 수:\", students // team)\nprint(\"남는 학생:\", students % team)\nprint(\"조가 5개 이상인가:\", students // team >= 5)",
+        "independent": "minutes = 125\nprint(\"시간:\", minutes // 60)\nprint(\"분:\", minutes % 60)\nprint(\"2시간보다 긴가:\", minutes > 120)",
+    },
+    "input": {
+        "task": "name = input(\"이름: \")\nage = int(input(\"나이: \"))\nprint(\"안녕하세요, \" + name + \"님!\")\nprint(\"10년 뒤 나이:\", age + 10)",
+        "independent": "name = input(\"이름: \")\nage = int(input(\"나이: \"))\nprint(name + \"님은 \" + str(age) + \"살, 개월로는 \" + str(age * 12) + \"개월이에요.\")",
+    },
+    "conditionals": {
+        "task": "temp = 28\nprint(\"현재 기온:\", temp)\nif temp >= 30:\n    print(\"에어컨을 켜요\")\nelif temp >= 20:\n    print(\"창문을 열어요\")\nelse:\n    print(\"난방을 켜요\")",
+        "independent": "age = 15\nprint(\"나이:\", age)\nif age < 8:\n    print(\"무료\")\nelif age < 20:\n    print(\"청소년 1000원\")\nelse:\n    print(\"성인 1500원\")",
+    },
+    "for-loops": {
+        "task": "for i in range(1, 6):\n    print(3, \"x\", i, \"=\", 3 * i)",
+        "independent": "total = 0\nfor n in range(1, 101):\n    total = total + n\nprint(\"1부터 100까지 합:\", total)",
+    },
+    "while-loops": {
+        "task": "money = 0\nweek = 0\nwhile money < 10000:\n    week = week + 1\n    money = money + 3000\n    print(str(week) + \"주:\", money)\nprint(str(week) + \"주 걸렸어요\")",
+        "independent": "n = 1\nwhile n <= 100:\n    print(n)\n    n = n * 2\nprint(\"100을 넘은 수:\", n)",
+    },
+    "lists": {
+        "task": "scores = [80, 95, 70]\nscores.append(85)\nprint(\"점수 개수:\", len(scores))\nprint(\"첫 점수:\", scores[0])\nprint(\"마지막 점수:\", scores[-1])\ntotal = 0\nfor s in scores:\n    total = total + s\nprint(\"합계:\", total)\nprint(\"평균:\", total / len(scores))",
+        "independent": "todo = [\"숙제\", \"청소\"]\ntodo.append(\"운동\")\nn = 0\nfor t in todo:\n    n = n + 1\n    print(str(n) + \". \" + t)\nprint(\"할 일 \" + str(len(todo)) + \"개\")",
+    },
+    "dicts": {
+        "task": "prices = {\"커피\": 3000, \"라떼\": 3500}\nprices[\"케이크\"] = 5000\nprices[\"커피\"] = 3200\nprint(\"메뉴 수:\", len(prices))\nprint(\"커피:\", prices[\"커피\"])\nprint(\"주문 합계:\", prices[\"커피\"] + prices[\"케이크\"])",
+        "independent": "words = {\"apple\": \"사과\", \"book\": \"책\"}\nwords[\"cat\"] = \"고양이\"\nfor w in words:\n    print(w + \" = \" + words[w])\nprint(\"dog가 있나요?\", \"dog\" in words)",
+    },
+    "functions": {
+        "task": "def area(w, h):\n    return w * h\n\nprint(\"넓이:\", area(3, 4))\nprint(\"넓이:\", area(5, 6))\nprint(\"두 넓이의 합:\", area(3, 4) + area(5, 6))",
+        "independent": "def to_f(c):\n    return c * 9 / 5 + 32\n\nprint(\"0도 → \" + str(to_f(0)))\nprint(\"100도 → \" + str(to_f(100)))\nprint(\"20도 → \" + str(to_f(20)))",
+    },
 }
 
 
@@ -161,7 +193,7 @@ def test_every_opened_unit_is_served_by_api():
             response = client.get(f"/api/lessons/{unit['lessonId']}")
             assert response.status_code == 200, unit
             assert response.json()["id"] == unit["lessonId"]
-    assert client.get("/api/lessons/functions").status_code == 404  # 아직 열지 않은 단원
+    assert client.get("/api/lessons/no-such-unit").status_code == 404  # 목차에 없는 단원
     assert client.get("/api/lessons/..%2Fcourse").status_code in (404, 422)  # 경로 장난
 
 
@@ -206,3 +238,30 @@ def test_numbers_strings_mixing_types_really_fails():
     # 설명에 쓴 "섞으면 TypeError"가 사실인지 (학생 질문의 답이 되는 부분)
     done = run_python('print("나이: " + 20)', check=False)
     assert done.returncode != 0 and "TypeError" in done.stderr
+
+
+# ---- 모든 단원의 힌트 속 "예: 코드"가 문법에 맞는가 ----
+# (변수 준비가 단원마다 달라서 실행까지는 하지 않고, Python 문법으로 읽히는지만 본다)
+@pytest.mark.parametrize("unit_id", sorted(SOLUTIONS))
+def test_hint_snippets_are_valid_python(unit_id):
+    for hint in load(unit_id)["hints"]:
+        m = re.search(r"예: (.+)$", hint)
+        if m:
+            snippet = m.group(1)
+            # "for ...:", "if ...:", "def ...:"처럼 콜론으로 끝나는 첫 줄은 몸통(pass)을 붙여서 읽는다
+            if snippet.startswith(("elif", "else")):  # elif·else는 앞에 if가 있어야 읽힌다
+                snippet = "if True:\n    pass\n" + snippet
+            ast.parse(snippet + "\n    pass" if snippet.rstrip().endswith(":") else snippet)
+
+
+# ---- 목차 순서대로 단원이 쌓이는가: 앞 단원에서 안 배운 개념을 쓰지 않는다 (문법 사다리, 0020) ----
+def test_units_follow_the_ladder():
+    taught = set()
+    for unit in COURSE:
+        if not unit["lessonId"]:
+            continue
+        concepts = set(load(unit["lessonId"])["concepts"])
+        new = concepts - taught
+        # 단원마다 새 개념은 많아야 2개 (한 번에 너무 많이 가르치지 않게)
+        assert len(new) <= 2 or not taught, f'{unit["numbers"]} {unit["title"]}: 새 개념이 너무 많습니다 {sorted(new)}'
+        taught |= concepts

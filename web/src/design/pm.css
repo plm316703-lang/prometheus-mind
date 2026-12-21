@@ -939,3 +939,23 @@
     gap: 13px;
   }
 }
+
+/* ---------------- 실습: 이번 실행의 입력값 (input() 단원) ---------------- */
+.workspace__inputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 12px;
+  font-size: 13px;
+  color: var(--pm-sub);
+}
+.workspace__inputs code {
+  padding: 2px 10px;
+  border: 1px solid var(--pm-rule);
+  border-radius: 12px;
+  background: var(--pm-tint);
+  color: var(--pm-blue);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}

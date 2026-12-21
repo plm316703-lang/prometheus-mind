@@ -232,7 +232,7 @@ describe("주소별 화면", () => {
     const links = within(list).getAllByRole("link").map((a) => a.getAttribute("href"));
     expect(links).toEqual(opened.map((unit) => `/learn/${unit.lessonId}`));
     expect(links[0]).toBe("/learn/variables"); // 첫 단원은 늘 변수와 출력
-    expect(within(list).getAllByText("준비 중")).toHaveLength(PYTHON_COURSE.length - opened.length);
+    expect(within(list).queryAllByText("준비 중")).toHaveLength(PYTHON_COURSE.length - opened.length); // 다 열리면 0개
   });
 
   it("/growth는 기록 목록과 준비 중인 자리를 보여 준다", async () => {

@@ -1,0 +1,38 @@
+{
+  "id": "lists",
+  "version": 1,
+  "title": "리스트",
+  "goal": "리스트에 여러 값을 순서대로 담고, 번호(인덱스)로 꺼내고, append로 추가하고, for로 하나씩 처리할 수 있다.",
+  "explanation": "리스트는 여러 값을 순서대로 담는 상자입니다. 대괄호 안에 쉼표로 나열합니다. `fruits = [\"사과\", \"바나나\", \"포도\"]`처럼요.\n\n값을 꺼낼 때는 번호(인덱스)를 씁니다. 번호는 0부터 시작합니다. `fruits[0]`이 첫 번째 \"사과\"입니다. `fruits[-1]`처럼 음수를 쓰면 뒤에서부터 셉니다(마지막 값).\n\n`len(fruits)`는 리스트에 든 값의 개수입니다. `fruits.append(\"딸기\")`는 맨 뒤에 값을 하나 추가합니다.\n\n리스트와 for는 짝꿍입니다. `for fruit in fruits:`라고 쓰면 리스트의 값을 앞에서부터 하나씩 fruit에 넣으면서 반복합니다. range()로 번호를 셀 필요가 없습니다.\n\n없는 번호를 꺼내면(값이 3개인데 `fruits[3]`) IndexError가 납니다. 마지막 번호는 '개수 - 1'입니다.",
+  "example": "fruits = [\"사과\", \"바나나\", \"포도\"]\nprint(fruits[0])\nprint(fruits[-1])\nfruits.append(\"딸기\")\nprint(len(fruits))\nfor fruit in fruits:\n    print(\"-\", fruit)",
+  "task": "scores에 점수 세 개가 들어 있습니다. 85점을 추가한 뒤, 점수 개수, 첫 점수, 마지막 점수, 합계(for로 더하기), 평균을 아래 기대 출력과 똑같이 보여 주세요.",
+  "starter_code": "scores = [80, 95, 70]\n\n# 1) 85를 추가하세요\n# 2) 개수·첫 점수·마지막 점수를 출력하세요\n# 3) for로 합계를 구하고 평균(합계 / 개수)을 출력하세요\n",
+  "expected_output": "점수 개수: 4\n첫 점수: 80\n마지막 점수: 85\n합계: 330\n평균: 82.5",
+  "hints": [
+    "맨 뒤에 추가할 때는 append를 씁니다. 예: scores.append(85)",
+    "첫 번째는 0번, 마지막은 -1번입니다. 예: print(\"첫 점수:\", scores[0])",
+    "합계는 빈 상자에서 시작해 하나씩 더합니다. 예: total = 0"
+  ],
+  "student_question": "선생님, 리스트의 첫 번째가 왜 fruits[1]이 아니라 fruits[0]이에요? 사람은 1부터 세잖아요.",
+  "independent_task": "todo 리스트에 \"숙제\", \"청소\"를 담고 \"운동\"을 추가하세요. for로 번호를 붙여 할 일을 한 줄씩 보여 주고, 마지막에 할 일 개수를 아래 기대 출력과 똑같이 보여 주세요.",
+  "independent_expected_output": "1. 숙제\n2. 청소\n3. 운동\n할 일 3개",
+  "concepts": [
+    "print",
+    "variables",
+    "strings",
+    "numbers",
+    "conversion",
+    "loops",
+    "lists"
+  ],
+  "sources": [
+    {
+      "name": "futurecoder",
+      "url": "https://github.com/alexmojaki/futurecoder",
+      "license": "MIT",
+      "copyright": "(c) 2020 Alex Hall",
+      "used_for": "설명 순서 참고: 리스트 만들기 → 인덱스(0부터) → append → for로 순회 (문장·예제는 직접 작성)"
+    }
+  ],
+  "inputs": []
+}

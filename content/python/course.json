@@ -15,48 +15,48 @@
     "numbers": "04",
     "title": "연산자",
     "summary": "계산하고 비교하기",
-    "lessonId": null
+    "lessonId": "operators"
   },
   {
     "numbers": "05",
     "title": "입력 받기",
     "summary": "사용자에게 값을 받아 쓰기",
-    "lessonId": null
+    "lessonId": "input"
   },
   {
     "numbers": "06",
     "title": "조건문",
     "summary": "상황에 따라 다른 일을 하기",
-    "lessonId": null
+    "lessonId": "conditionals"
   },
   {
     "numbers": "07",
     "title": "for 반복문",
     "summary": "정해진 만큼 되풀이하기",
-    "lessonId": null
+    "lessonId": "for-loops"
   },
   {
     "numbers": "08",
     "title": "while 반복문",
     "summary": "조건이 맞는 동안 되풀이하기",
-    "lessonId": null
+    "lessonId": "while-loops"
   },
   {
     "numbers": "09",
     "title": "리스트",
     "summary": "여러 값을 순서대로 모으기",
-    "lessonId": null
+    "lessonId": "lists"
   },
   {
     "numbers": "10",
     "title": "딕셔너리",
     "summary": "이름표로 값을 찾기",
-    "lessonId": null
+    "lessonId": "dicts"
   },
   {
     "numbers": "11",
     "title": "함수",
     "summary": "되풀이하는 코드에 이름 붙이기",
-    "lessonId": null
+    "lessonId": "functions"
   }
 ]

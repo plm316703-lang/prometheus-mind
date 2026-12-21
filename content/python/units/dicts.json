@@ -1,0 +1,39 @@
+{
+  "id": "dicts",
+  "version": 1,
+  "title": "딕셔너리",
+  "goal": "딕셔너리에 '이름표(키): 값' 짝을 담고, 키로 값을 찾고 바꾸고 추가하며, for로 모든 짝을 볼 수 있다.",
+  "explanation": "리스트는 번호로 값을 찾지만, 딕셔너리는 이름표(키)로 값을 찾습니다. 중괄호 안에 `키: 값`을 쉼표로 나열합니다. `user = {\"name\": \"하늘\", \"age\": 20}`처럼요.\n\n값을 꺼낼 때는 `user[\"name\"]`처럼 대괄호 안에 키를 씁니다. 같은 모양으로 값을 바꾸거나 새 짝을 추가합니다. `user[\"age\"] = 21`은 이미 있는 키라서 값을 바꾸고, `user[\"city\"] = \"부산\"`은 없던 키라서 새로 추가합니다.\n\n`for key in user:`라고 쓰면 키를 하나씩 꺼냅니다. 값은 `user[key]`로 찾습니다.\n\n`\"city\" in user`는 그 키가 있는지 True/False로 알려 줍니다. 없는 키로 값을 꺼내면 KeyError가 나므로, 확실하지 않을 때는 먼저 in으로 확인합니다.\n\n`len(user)`는 짝의 개수입니다.",
+  "example": "user = {\"name\": \"하늘\", \"age\": 20}\nprint(user[\"name\"])\nuser[\"age\"] = 21\nuser[\"city\"] = \"부산\"\nfor key in user:\n    print(key, \"→\", user[key])",
+  "task": "카페 가격표 prices가 있습니다. 케이크(5000원)를 추가하고 커피 가격을 3200원으로 바꾸세요. 메뉴 수, 커피 가격, 커피 하나와 케이크 하나를 주문한 합계를 아래 기대 출력과 똑같이 보여 주세요.",
+  "starter_code": "prices = {\"커피\": 3000, \"라떼\": 3500}\n\n# 새 메뉴 추가와 가격 바꾸기는 같은 모양입니다: prices[\"이름\"] = 값\n",
+  "expected_output": "메뉴 수: 3\n커피: 3200\n주문 합계: 8200",
+  "hints": [
+    "없는 키에 값을 넣으면 새로 추가됩니다. 예: prices[\"케이크\"] = 5000",
+    "있는 키에 값을 넣으면 바뀝니다. 예: prices[\"커피\"] = 3200",
+    "짝의 개수는 len()입니다. 예: print(\"메뉴 수:\", len(prices))"
+  ],
+  "student_question": "선생님, 리스트는 0, 1, 2 번호로 찾는데 딕셔너리는 왜 이름으로 찾아요? 없는 이름으로 찾으면 어떻게 돼요?",
+  "independent_task": "영어 단어장 words에 apple(사과), book(책)을 담고 cat(고양이)을 추가하세요. for로 모든 단어를 \"영어 = 뜻\" 모양으로 보여 주고, dog가 단어장에 있는지 아래 기대 출력과 똑같이 보여 주세요.",
+  "independent_expected_output": "apple = 사과\nbook = 책\ncat = 고양이\ndog가 있나요? False",
+  "concepts": [
+    "print",
+    "variables",
+    "strings",
+    "numbers",
+    "conversion",
+    "booleans",
+    "loops",
+    "dicts"
+  ],
+  "sources": [
+    {
+      "name": "futurecoder",
+      "url": "https://github.com/alexmojaki/futurecoder",
+      "license": "MIT",
+      "copyright": "(c) 2020 Alex Hall",
+      "used_for": "설명 순서 참고: 키로 찾기 → 바꾸기·추가 → for로 순회 → 없는 키 확인 (문장·예제는 직접 작성)"
+    }
+  ],
+  "inputs": []
+}
