@@ -29,7 +29,7 @@ class Strict(BaseModel):
 
 # 단원이 다루는 개념 (결정 0020, 문법 사다리 순서). 단원 순서 검사와 과정 목차에 쓴다
 Concept = Literal[
-    "print", "variables", "strings", "numbers", "conversion",
+    "print", "variables", "strings", "numbers", "conversion", "input",
     "booleans", "conditionals", "loops", "lists", "functions", "dicts",
 ]
 # 가져와 고쳐 쓸 수 있는 라이선스만 (0020 6항: NC·ND 자료는 가져오지 않는다)
@@ -61,6 +61,7 @@ class Lesson(Strict):
     independent_expected_output: Text
     concepts: list[Concept] = Field(min_length=1)  # 이 단원이 쓰는 개념 (0020)
     sources: list[LessonSource]                    # 바탕 자료. 빈 목록 = 직접 쓴 단원 (0020 6항)
+    inputs: list[str] = Field(max_length=100)      # input()이 차례로 받을 값. 빈 목록 = 입력 없는 단원 (0020)
 
 
 class UnknownLesson(Exception):

@@ -4,7 +4,7 @@
 
 화면에 표시할 안내 문구 (`web/src/services/codeRunner.ts`의 `SUPPORTED_SYNTAX_NOTE`)
 
-> 브라우저 안의 진짜 Python으로 실행해요. input()과 인터넷 연결은 쓸 수 없어요.
+> 브라우저 안의 진짜 Python으로 실행해요. input()은 단원에서 미리 정한 값을 받고, 인터넷 연결은 쓸 수 없어요.
 
 ## 구조
 
@@ -14,7 +14,7 @@
   `default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob:; connect-src blob:`
   → fetch·XHR·WebSocket·EventSource·importScripts 등 바깥 요청 금지, 문자열을 JS로 실행하는 eval 금지
 - Pyodide 파일은 바깥(학습 화면)이 `/pyodide/`에서 받아 방에 넘긴다. 방 안의 Pyodide는 네트워크를 한 번도 쓰지 않는다
-- 실행마다 새 변수 공간, `input()` 막음, 출력 10,000자, 실행 2초(준비 시간 제외). 시간 초과·멈춤이면 방을 버리고 새로 만든다
+- 실행마다 새 변수 공간, `input()`은 단원의 미리 정한 입력값을 받음(input_shim.py), 출력 10,000자, 실행 2초(준비 시간 제외). 시간 초과·멈춤이면 방을 버리고 새로 만든다
 
 ## 검토 기록
 

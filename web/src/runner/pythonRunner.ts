@@ -16,10 +16,13 @@ import type { RunResult, RunnerStatus } from "../services/codeRunner";
 import { loadPyodideFiles, type PyodideFiles } from "./assets";
 import sandboxHtml from "./sandbox.html?raw";
 import workerSource from "./python-worker.js?raw";
+import inputShim from "./input_shim.py?raw";
 
 export const MAX_TIMEOUT_MS = 2000;
 export const MAX_OUTPUT = 10_000;
 export const MAX_CODE_LENGTH = 20_000;
+export const MAX_INPUTS = 100;          // 미리 정한 입력값 개수 상한
+export const MAX_INPUT_LENGTH = 1_000;  // 입력값 하나의 글자 수 상한
 const BOOT_TIMEOUT_MS = 60_000; // 느린 컴퓨터에서 Python을 켜는 데 걸릴 수 있는 최대 시간
 
 // 방에서 오는 메시지 모양
@@ -101,7 +104,7 @@ export function createPythonRunner(makeSandbox: SandboxFactory = createIframeSan
       box.onMessage((message) => {
         if (message.type === "sandbox-loaded") {
           loadFiles().then(
-            (files) => box.post({ type: "boot", files, workerSource }), // 방마다 복사본을 보낸다 (원본은 다음 방을 위해 남겨 둔다)
+            (files) => box.post({ type: "boot", files, workerSource, inputShim }), // 방마다 복사본을 보낸다 (원본은 다음 방을 위해 남겨 둔다)
             (error) => { clearTimeout(timer); reject(error); },
           );
         } else if (message.type === "ready") {
@@ -139,7 +142,7 @@ export function createPythonRunner(makeSandbox: SandboxFactory = createIframeSan
     ready().then(() => { if (!current) publish("ready"); }, () => { if (!current) publish("ready"); });
   }
 
-  function run(code: string, options: { timeoutMs?: number; maxOutput?: number } = {}): Promise<RunResult> {
+  function run(code: string, options: { timeoutMs?: number; maxOutput?: number; inputs?: string[] } = {}): Promise<RunResult> {
     stop();
     const timeout = clamp(options.timeoutMs, MAX_TIMEOUT_MS);
     const maxOutput = clamp(options.maxOutput, MAX_OUTPUT);
@@ -157,13 +160,16 @@ export function createPythonRunner(makeSandbox: SandboxFactory = createIframeSan
       current = { id, finish };
       if (code.length > MAX_CODE_LENGTH) return finish({ error: { type: "LimitError", message: "입력은 20,000자까지 가능합니다.", line: null } });
       if (!timeout) return finish({ timedOut: true });
+      const inputs = options.inputs ?? [];
+      if (inputs.length > MAX_INPUTS || inputs.some((v) => typeof v !== "string" || v.length > MAX_INPUT_LENGTH))
+        return finish({ error: { type: "LimitError", message: `입력값은 ${MAX_INPUTS}개, 하나에 ${MAX_INPUT_LENGTH}자까지 가능합니다.`, line: null } });
       publish(sandbox && !booting ? "running" : "loading");
       ready().then(
         (box) => {
           if (current?.id !== id) return; // 준비하는 사이 멈춤을 눌렀다
           publish("running");
           timer = setTimeout(() => finish({ timedOut: true }), timeout); // 제한 시간은 지금부터 잰다
-          box.post({ type: "run", id, code, maxOutput });
+          box.post({ type: "run", id, code, maxOutput, inputs });
         },
         (error: Error) => finish({ error: { type: "RunnerError", message: error.message, line: null } }),
       );

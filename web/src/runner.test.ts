@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPythonRunner, type Sandbox } from "./runner/pythonRunner";
 import type { PyodideFiles } from "./runner/assets";
 
-type Sent = { type: string; id?: number; code?: string; maxOutput?: number };
+type Sent = { type: string; id?: number; code?: string; maxOutput?: number; inputs?: string[]; inputShim?: string };
 
 // 가짜 방: 보낸 메시지를 모아 두고, 테스트가 원하는 때에 방의 대답을 흉내 낸다
 function fakeSandboxes() {
@@ -100,6 +100,23 @@ describe("Python 실행기 흐름", () => {
     runner.run("x", { timeoutMs: 99999, maxOutput: 99999 });
     await boot(boxes[0]);
     expect(boxes[0].sent.find((m) => m.type === "run")).toMatchObject({ maxOutput: 10000 });
+  });
+
+  it("미리 정한 입력값을 방에 함께 보내고, 부팅 때 input() 바꿔치기 파일도 넘긴다 (0020)", async () => {
+    const { boxes, make } = fakeSandboxes();
+    const runner = createPythonRunner(make, files);
+    runner.run("input()", { inputs: ["민혁", "20"] });
+    await boot(boxes[0]);
+    expect(boxes[0].sent.find((m) => m.type === "boot")).toMatchObject({ inputShim: expect.stringContaining("_prometheus_set_inputs") });
+    expect(boxes[0].sent.find((m) => m.type === "run")).toMatchObject({ inputs: ["민혁", "20"] });
+  });
+
+  it("입력값이 너무 많거나 길면 방을 만들기 전에 거절한다", async () => {
+    const { boxes, make } = fakeSandboxes();
+    const runner = createPythonRunner(make, files);
+    expect((await runner.run("x", { inputs: Array(101).fill("a") })).error?.type).toBe("LimitError");
+    expect((await runner.run("x", { inputs: ["a".repeat(1001)] })).error?.type).toBe("LimitError");
+    expect(boxes).toHaveLength(0);
   });
 
   it("너무 긴 코드는 방을 만들기 전에 거절한다", async () => {

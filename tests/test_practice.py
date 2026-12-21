@@ -14,7 +14,7 @@ url = "/api/attempts"
 unit = dict(id="variables", version=1, title="변수", goal="출력", explanation="설명",
             example="print(1)", task="출력", starter_code="", expected_output="1",
             hints=["첫 힌트"], student_question="왜?", independent_task="다시",
-            independent_expected_output="2", concepts=["print"], sources=[])  # concepts·sources: 결정 0020
+            independent_expected_output="2", concepts=["print"], sources=[], inputs=[])  # concepts·sources: 결정 0020
 question = dict(role="tutor", lesson_id="variables", independent=False, input="현재 입력")
 
 

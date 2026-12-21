@@ -24,12 +24,20 @@ SOLUTIONS = {
 }
 
 
-def run_python(code):
+# 브라우저 실행기와 똑같은 input() 바꿔치기 (한 파일을 둘이 같이 쓴다, 0020)
+INPUT_SHIM = (Path(__file__).parent.parent / "web/src/runner/input_shim.py").read_text(encoding="utf-8")
+
+
+def run_python(code, inputs=None, check=True):
+    # inputs: 단원의 미리 정한 입력값. 빈 목록·None이면 input()은 안내 오류 (브라우저와 같다)
+    code = f"{INPUT_SHIM}\n_prometheus_set_inputs({(inputs or None)!r})\n{code}"
     # 새 Python 프로세스에서 실행: 테스트끼리 변수가 섞이지 않고, 끝나지 않는 코드는 5초 뒤 멈춘다
     # -I: 환경 변수·사용자 설정에 휘둘리지 않는 격리 모드
     # -X utf8: 출력을 반드시 UTF-8로. 한국어 Windows는 파이프로 내보낼 때 기본이 cp949라서 한글이 깨진다 (2026-12-21 학원 PC)
     #          (-I 모드는 PYTHONIOENCODING 같은 환경 변수를 무시하므로 옵션으로 직접 준다)
     done = subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=5)
+    if not check:
+        return done
     assert done.returncode == 0, f"오류가 났습니다:\n{done.stderr}\n---\n{code}"
     return done.stdout
 
@@ -45,15 +53,15 @@ def load(unit_id):
 @pytest.mark.parametrize("unit_id", sorted(SOLUTIONS))
 def test_example_and_starter_code_run(unit_id):
     lesson = load(unit_id)
-    run_python(lesson["example"])
-    run_python(lesson["starter_code"])
+    run_python(lesson["example"], lesson["inputs"])
+    run_python(lesson["starter_code"], lesson["inputs"])
 
 
 @pytest.mark.parametrize("unit_id", sorted(SOLUTIONS))
 def test_solutions_give_expected_output(unit_id):
     lesson = load(unit_id)
-    assert without_final_newline(run_python(SOLUTIONS[unit_id]["task"])) == lesson["expected_output"]
-    assert without_final_newline(run_python(SOLUTIONS[unit_id]["independent"])) == lesson["independent_expected_output"]
+    assert without_final_newline(run_python(SOLUTIONS[unit_id]["task"], lesson["inputs"])) == lesson["expected_output"]
+    assert without_final_newline(run_python(SOLUTIONS[unit_id]["independent"], lesson["inputs"])) == lesson["independent_expected_output"]
 
 
 def test_variables_example_output():
@@ -103,6 +111,8 @@ def used_concepts(code):
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             if node.func.id == "print":
                 found.add("print")
+            elif node.func.id == "input":
+                found.add("input")
             elif node.func.id in {"str", "int", "float", "len"}:
                 found.add("conversion")
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -115,6 +125,7 @@ def used_concepts(code):
 def test_used_concepts_detects_constructs():
     assert used_concepts('for i in range(3):\n    print(i)') == {"loops", "print", "numbers"}
     assert used_concepts('x = int("3")') >= {"variables", "conversion", "strings"}
+    assert "input" in used_concepts('name = input()')
 
 
 @pytest.mark.parametrize("unit_id", sorted(SOLUTIONS))
@@ -148,3 +159,27 @@ def test_every_opened_unit_is_served_by_api():
             assert response.json()["id"] == unit["lessonId"]
     assert client.get("/api/lessons/functions").status_code == 404  # 아직 열지 않은 단원
     assert client.get("/api/lessons/..%2Fcourse").status_code in (404, 422)  # 경로 장난
+
+
+# ---- input() 바꿔치기 (input_shim.py, 0020) ----
+def test_input_reads_prepared_values_like_a_terminal():
+    code = 'name = input("이름: ")\nage = int(input("나이: "))\nprint(name, "님은 내년에", age + 1, "살")'
+    # 터미널에서 직접 친 것처럼: 질문 + 값 + 줄바꿈
+    assert run_python(code, ["민혁", "20"]) == "이름: 민혁\n나이: 20\n민혁 님은 내년에 21 살\n"
+
+
+def test_input_without_prepared_values_explains():
+    done = run_python('input("이름: ")', [], check=False)
+    assert done.returncode != 0 and "미리 정한 입력값이 없어요" in done.stderr
+
+
+def test_input_used_too_many_times_explains():
+    done = run_python('input()\ninput()', ["하나"], check=False)
+    assert done.returncode != 0 and "EOFError" in done.stderr and "모두 썼어요" in done.stderr
+
+
+def test_units_with_input_concept_have_inputs():
+    # input 개념을 쓰는 단원은 입력값이 있어야 하고, 안 쓰는 단원은 입력값이 없어야 한다 (빠뜨림·남김 방지)
+    for unit_id in SOLUTIONS:
+        lesson = load(unit_id)
+        assert ("input" in lesson["concepts"]) == bool(lesson["inputs"]), unit_id

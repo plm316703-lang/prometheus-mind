@@ -178,6 +178,7 @@ function Lesson({ lesson }: { lesson: Lesson }) {
                 initialCode={lesson.starter_code}
                 expected={lesson.expected_output}
                 editorLabel="연습 코드 편집기"
+                inputs={lesson.inputs}
                 onResult={(result, passed) =>
                   setProgress((p) => ({
                     ...p,
@@ -241,6 +242,7 @@ function Lesson({ lesson }: { lesson: Lesson }) {
                 initialCode=""
                 expected={lesson.independent_expected_output}
                 editorLabel="독립 수행 코드 편집기"
+                inputs={lesson.inputs}
                 onResult={(result, passed) =>
                   update({ independentOutput: result.stdout, independentResult: passed ? "pass" : "fail" })
                 }
@@ -341,7 +343,7 @@ function PredictStep({ lesson, runner }: { lesson: Lesson; runner: CodeRunner | 
   async function check() {
     if (!runner) return;
     setRunning(true);
-    const next = await runner.run(lesson.example, DEFAULT_RUN_OPTIONS);
+    const next = await runner.run(lesson.example, { ...DEFAULT_RUN_OPTIONS, inputs: lesson.inputs });
     setRunning(false);
     setResult(next);
   }

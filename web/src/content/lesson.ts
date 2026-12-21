@@ -20,6 +20,7 @@ const FIELDS: Record<keyof Lesson, "string" | "version" | "string[]" | "sources"
   independent_expected_output: "string",
   concepts: "string[]",
   sources: "sources",
+  inputs: "string[]",
 };
 
 // 바탕 자료 한 줄에 꼭 있어야 하는 칸 (결정 0020 6항)

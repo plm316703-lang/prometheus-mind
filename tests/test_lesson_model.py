@@ -40,3 +40,16 @@ def test_sources_field_is_required():
     without = {k: v for k, v in UNIT.items() if k != "sources"}
     with pytest.raises(ValidationError):
         Lesson.model_validate(without)
+
+
+# ---- inputs: input()이 받을 미리 정한 값 (0020) ----
+def test_inputs_field_is_required_and_accepts_values():
+    assert Lesson.model_validate(UNIT | {"inputs": ["민혁", "20"]}).inputs == ["민혁", "20"]
+    with pytest.raises(ValidationError):
+        Lesson.model_validate({k: v for k, v in UNIT.items() if k != "inputs"})
+
+
+@pytest.mark.parametrize("inputs", [["x"] * 101, [20], "민혁"])  # 너무 많음 · 숫자 · 목록 아님
+def test_bad_inputs_are_rejected(inputs):
+    with pytest.raises(ValidationError):
+        Lesson.model_validate(UNIT | {"inputs": inputs})

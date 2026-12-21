@@ -29,7 +29,7 @@
       worker = new Worker(source);
       worker.onmessage = (e) => parent.postMessage(e.data, "*");
       worker.onerror = () => parent.postMessage({ type: "failed", message: "Python 실행기를 시작하지 못했습니다." }, "*");
-      worker.postMessage({ type: "init", files: msg.files });
+      worker.postMessage({ type: "init", files: msg.files, inputShim: msg.inputShim });
     } else if (msg && msg.type === "run" && worker) {
       worker.postMessage(msg);
     }
