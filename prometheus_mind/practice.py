@@ -25,6 +25,24 @@ class Strict(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
 
+# 단원이 다루는 개념 (결정 0020, 문법 사다리 순서). 단원 순서 검사와 과정 목차에 쓴다
+Concept = Literal[
+    "print", "variables", "strings", "numbers", "conversion",
+    "booleans", "conditionals", "loops", "lists", "functions", "dicts",
+]
+# 가져와 고쳐 쓸 수 있는 라이선스만 (0020 6항: NC·ND 자료는 가져오지 않는다)
+SourceLicense = Literal["MIT", "Apache-2.0", "CC-BY-4.0", "PSF-2.0"]
+
+
+class LessonSource(Strict):
+    """단원을 만들 때 바탕으로 삼은 자료 (0020 6항). 없으면 직접 쓴 단원이다."""
+    name: Text                                       # 예: "futurecoder"
+    url: Annotated[str, Field(pattern=r"^https://")]  # 원본 주소
+    license: SourceLicense
+    copyright: Text                                  # 예: "(c) 2020 Alex Hall"
+    used_for: Text                                   # 무엇을 바탕으로 했는지 (예: "설명 순서, 흔한 실수 목록")
+
+
 class Lesson(Strict):
     id: LessonId
     version: PositiveInt
@@ -39,6 +57,8 @@ class Lesson(Strict):
     student_question: Text
     independent_task: Text
     independent_expected_output: Text
+    concepts: list[Concept] = Field(min_length=1)  # 이 단원이 쓰는 개념 (0020)
+    sources: list[LessonSource]                    # 바탕 자료. 빈 목록 = 직접 쓴 단원 (0020 6항)
 
 
 class UnknownLesson(Exception):

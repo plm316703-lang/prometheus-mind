@@ -5,7 +5,7 @@ import variables from "../../../content/python/units/variables.json";
 import type { Lesson } from "../types";
 
 // 칸 이름과 그 칸에 와야 할 종류. 검사 함수가 이 표를 따라 확인한다 (계약: 모든 칸 필수, 모르는 칸 금지)
-const FIELDS: Record<keyof Lesson, "string" | "version" | "string[]"> = {
+const FIELDS: Record<keyof Lesson, "string" | "version" | "string[]" | "sources"> = {
   id: "string",
   version: "version",
   title: "string",
@@ -19,7 +19,12 @@ const FIELDS: Record<keyof Lesson, "string" | "version" | "string[]"> = {
   student_question: "string",
   independent_task: "string",
   independent_expected_output: "string",
+  concepts: "string[]",
+  sources: "sources",
 };
+
+// 바탕 자료 한 줄에 꼭 있어야 하는 칸 (결정 0020 6항)
+const SOURCE_FIELDS = ["name", "url", "license", "copyright", "used_for"];
 
 // 값이 계약 모양과 같은지 검사한다. 다르면 무엇이 틀렸는지 한국어 문장 목록을 돌려준다 (빈 목록 = 통과)
 export function lessonProblems(value: unknown): string[] {
@@ -37,8 +42,17 @@ export function lessonProblems(value: unknown): string[] {
       problems.push(`${key}는 1 이상 정수여야 합니다.`);
     else if (kind === "string[]" && !(Array.isArray(field) && field.every((item) => typeof item === "string")))
       problems.push(`${key}는 글자 목록이어야 합니다.`);
+    else if (kind === "sources" && !(Array.isArray(field) && field.every(isSource)))
+      problems.push(`${key}는 출처 목록이어야 합니다 (${SOURCE_FIELDS.join(", ")}).`);
   }
   return problems;
+}
+
+// 출처 한 줄: 정해 둔 칸이 모두 글자이고, 그 밖의 칸은 없다
+function isSource(item: unknown): boolean {
+  if (typeof item !== "object" || item === null || Array.isArray(item)) return false;
+  const keys = Object.keys(item);
+  return keys.length === SOURCE_FIELDS.length && SOURCE_FIELDS.every((k) => typeof (item as Record<string, unknown>)[k] === "string");
 }
 
 // 번들에 넣은 단원들 (id → 내용). 테스트와 개발용 모의 모드에서만 쓴다

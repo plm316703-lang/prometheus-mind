@@ -16,5 +16,12 @@
   ],
   "student_question": "선생님, count = 3 다음 줄에 count = count + 2라고 쓰면 3이 5가 되는 건가요? 수학에서 =는 '같다'라는 뜻인데, 3과 5가 어떻게 같을 수 있어요?",
   "independent_task": "city 변수에 \"서울\"을, temp 변수에 2를 저장하세요. 그다음 temp를 5만큼 올린 값으로 바꾼 뒤, 바꾸기 전과 후의 기온을 아래 기대 출력과 똑같이 보여 주세요.",
-  "independent_expected_output": "도시: 서울\n아침 기온: 2\n오후 기온: 7"
+  "independent_expected_output": "도시: 서울\n아침 기온: 2\n오후 기온: 7",
+  "concepts": [
+    "print",
+    "variables",
+    "strings",
+    "numbers"
+  ],
+  "sources": []
 }

@@ -5,6 +5,7 @@
 # 확인하는 것: 예시·시작 코드가 오류 없이 돌고, 모범 답안이 기대 출력을 내고, 힌트 속 코드 조각도 돈다.
 # 비교 규칙은 화면(web/src/lesson/compare.ts)과 같다: 마지막 줄바꿈 "하나"만 떼고 그대로 비교
 
+import ast
 import json
 import re
 import subprocess
@@ -77,3 +78,50 @@ def test_child_python_speaks_utf8():
     # 위 run_python이 어느 OS에서든 한글을 UTF-8로 주고받는지 (Linux CI에서는 원래 UTF-8이라 이 테스트로 규칙을 고정한다)
     assert run_python("import sys; print(sys.stdout.encoding)").strip().lower().replace("-", "") == "utf8"
     assert run_python('print("하늘")') == "하늘\n"
+
+
+# ---- 단원 코드가 concepts에 적은 개념만 쓰는가 (결정 0020) ----
+# 예: concepts에 "loops"가 없는 단원의 예시·정답에 for가 나오면, 아직 안 배운 것을 쓴 것이다
+
+def used_concepts(code):
+    found = set()
+    for node in ast.walk(ast.parse(code)):
+        if isinstance(node, (ast.For, ast.While, ast.comprehension)):
+            found.add("loops")
+        elif isinstance(node, (ast.If, ast.IfExp)):
+            found.add("conditionals")
+        elif isinstance(node, (ast.Compare, ast.BoolOp)) or (isinstance(node, ast.Constant) and isinstance(node.value, bool)):
+            found.add("booleans")
+        elif isinstance(node, (ast.FunctionDef, ast.Lambda, ast.Return)):
+            found.add("functions")
+        elif isinstance(node, (ast.List, ast.ListComp)):
+            found.add("lists")
+        elif isinstance(node, (ast.Dict, ast.DictComp)):
+            found.add("dicts")
+        elif isinstance(node, (ast.Assign, ast.AugAssign)):
+            found.add("variables")
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id == "print":
+                found.add("print")
+            elif node.func.id in {"str", "int", "float", "len"}:
+                found.add("conversion")
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            found.add("strings")
+        elif isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            found.add("numbers")
+    return found
+
+
+def test_used_concepts_detects_constructs():
+    assert used_concepts('for i in range(3):\n    print(i)') == {"loops", "print", "numbers"}
+    assert used_concepts('x = int("3")') >= {"variables", "conversion", "strings"}
+
+
+@pytest.mark.parametrize("unit_id", sorted(SOLUTIONS))
+def test_unit_code_uses_only_declared_concepts(unit_id):
+    lesson = load(unit_id)
+    declared = set(lesson["concepts"])
+    codes = [lesson["example"], lesson["starter_code"], SOLUTIONS[unit_id]["task"], SOLUTIONS[unit_id]["independent"]]
+    for code in codes:
+        extra = used_concepts(code) - declared
+        assert not extra, f"concepts에 없는 개념을 씁니다: {sorted(extra)}\n---\n{code}"

@@ -18,6 +18,7 @@ describe("variables 단원 내용", async () => {
     expect(lessonProblems(withoutHints)).toContain("필수 칸이 없습니다: hints");
     expect(lessonProblems({ ...lesson, extra: 1 })).toContain("모르는 칸이 있습니다: extra");
     expect(lessonProblems({ ...lesson, version: 0 })).toContain("version는 1 이상 정수여야 합니다.");
+    expect(lessonProblems({ ...lesson, sources: [{ name: "x" }] })[0]).toContain("sources는 출처 목록");
   });
 });
 
