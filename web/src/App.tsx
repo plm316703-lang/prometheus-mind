@@ -10,10 +10,11 @@
 import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router";
 import { HomePage } from "./home/HomePage";
-import { CoursePage } from "./pages/CoursePage";
+import "./design/studio.css";
+import { CoursePage, PythonPage } from "./pages/CoursePage";
 import { GrowthPage } from "./pages/GrowthPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
-import { ReviewPage } from "./pages/ReviewPage";
+import { ReviewPage, ReviewHome } from "./pages/ReviewPage";
 import { StudyPage } from "./pages/StudyPage";
 import { AppShell } from "./shell/AppShell";
 
@@ -26,6 +27,8 @@ export function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/learn" element={<CoursePage />} />
+          <Route path="/learn/python" element={<PythonPage />} />
+          <Route path="/review" element={<ReviewHome />} />
           <Route path="/learn/:unitId" element={<LessonPage />} />
           <Route path="/review/:recordId/:day" element={<ReviewPage />} />
           <Route path="/study" element={<StudyPage />} />

@@ -132,7 +132,7 @@ function Lesson({ lesson }: { lesson: Lesson }) {
     <div className={`lesson ${tutorOpen ? "lesson--with-panel" : ""}`}>
       <div className="lesson__column">
         <nav className="lesson__crumbs" aria-label="위치">
-          <Link to="/learn">배우기</Link> <span aria-hidden="true">/</span> {lesson.title}
+          <Link to="/learn/python">Python 기초</Link> <span aria-hidden="true">/</span> {lesson.title}
         </nav>
         <ol className="stepper" aria-label="단계">
           {STEPS.map((s, i) => (
@@ -160,14 +160,17 @@ function Lesson({ lesson }: { lesson: Lesson }) {
           </div>
         )}
 
-        <article className="lesson__page" key={step}>
+        <article data-step={step} className="lesson__page" key={step}>
           {step === "learn" && <LearnStep lesson={lesson} />}
           {step === "predict" && <PredictStep lesson={lesson} runner={runner} />}
           {step === "practice" && (
             <>
               <StepTitle index={3} title="직접 작성·실행" />
-              <p>{lesson.task}</p>
+              <div className="bench">
+              <div><p>{lesson.task}</p>
               <ExpectedBlock text={lesson.expected_output} />
+                <HintList hints={lesson.hints} shown={hintsShown} onOpen={nextHint} />
+              </div>
               <CodeWorkspace
                 runner={runner}
                 code={progress.code}
@@ -184,13 +187,14 @@ function Lesson({ lesson }: { lesson: Lesson }) {
                   }))
                 }
               />
-              <HintList hints={lesson.hints} shown={hintsShown} onOpen={nextHint} />
+              </div>
             </>
           )}
           {step === "teach" && (
             <>
               <StepTitle index={4} title="가르치기" />
               <p>이번에는 내가 선생님입니다. AI 학생이 헷갈려 하는 점을 내 말로 설명해 주세요.</p>
+              <div className="bench teach">
               <ConceptMap graph={graph} onChange={setGraph} />
               <StudentPanel
                 graph={graph}
@@ -205,6 +209,7 @@ function Lesson({ lesson }: { lesson: Lesson }) {
                 }}
                 onResponse={response => { setStudentReply(response); addSource(response); }}
               />
+              </div>
             </>
           )}
           {step === "revise" && (
@@ -223,11 +228,12 @@ function Lesson({ lesson }: { lesson: Lesson }) {
           {step === "independent" && (
             <>
               <StepTitle index={6} title="독립 수행" />
-              <p className="independent-banner" role="note">
+              <div className="bench">
+              <div><p className="independent-banner" role="note">
                 튜터와 힌트를 숨겼습니다. 지금까지 배운 것만으로 혼자 풀어 보세요.
               </p>
               <p>{lesson.independent_task}</p>
-              <ExpectedBlock text={lesson.independent_expected_output} />
+              <ExpectedBlock text={lesson.independent_expected_output} /></div>
               <CodeWorkspace
                 runner={runner}
                 code={progress.independentCode}
@@ -239,6 +245,7 @@ function Lesson({ lesson }: { lesson: Lesson }) {
                   update({ independentOutput: result.stdout, independentResult: passed ? "pass" : "fail" })
                 }
               />
+              </div>
             </>
           )}
           {step === "done" && (
@@ -438,7 +445,6 @@ function ReviseStep({
       <StepTitle index={5} title="설명 수정" />
       <p>AI 학생의 되물음을 떠올리며, 처음 설명에서 부족했던 곳을 고쳐 보세요.</p>
       {reply && <p><SourceBadge source={reply.source === "hint" ? "prepared" : "local-ai"} /> {reply.text}</p>}
-      <ConceptMap graph={graph} onChange={setGraph} />
       <div className="versions">
         <div className="versions__item">
           <h4 className="output__title">처음 설명</h4>
@@ -447,14 +453,17 @@ function ReviseStep({
         {after && (
           <div className="versions__item versions__item--after">
             <h4 className="output__title">고친 설명</h4>
-            <p data-testid="explanation-after">{after}</p>
+            <p data-testid="explanation-after">{after.split(/(\s+)/).map((word,i) =>
+              word.trim() && !before.split(/\s+/).includes(word) ? <mark key={i}>{word}</mark> : word
+            )}</p>
           </div>
         )}
-      </div>
       <label className="field">
         <span>고친 설명</span>
         <textarea value={draft} onChange={(e) => setDraft(e.target.value)} />
       </label>
+      </div>
+      <ConceptMap graph={graph} onChange={setGraph} />
       <div className="actions">
         <button
           type="button"

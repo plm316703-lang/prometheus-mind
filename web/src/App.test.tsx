@@ -72,15 +72,79 @@ afterEach(() => {
   vi.unstubAllGlobals(); // fetch·matchMedia 원래대로
 });
 
+describe("로그인과 성장 화면", () => {
+  it("로그인한 사용자는 기록이 없어도 학습 홈에서 시작한다", async () => {
+    mockApi({
+      "/api/auth/me": [200, { email: "learner@example.com" }],
+      "/api/records": [200, []], "/api/attempts": [200, []], "/api/reviews/today": [200, []],
+    });
+    renderAt("/", <App />);
+    expect(await screen.findByText("오늘의 학습")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "내 계정" })).toBeTruthy();
+  });
+
+  it("통과 비율에서 미시도와 건너뜀을 제외하고 실제 실패 기록을 연다", async () => {
+    const done_at = attempt.created_at;
+    mockApi({
+      "/api/attempts": [200, [attempt, {...attempt, id:"t2", failures:[], independent_result:"untried"}]],
+      "/api/records": [200, [makeRecord({ reviews: [
+        {day:1, done_at, result:"skip"}, {day:3, done_at, result:"fail"}
+      ] })]],
+    });
+    renderAt("/growth", <App />);
+    expect((await screen.findByText("독립 수행 통과", {selector:"section"})).textContent).toContain("1 / 1");
+    expect(screen.getByText("복습 통과").textContent).toContain("0 / 1");
+    fireEvent.click(screen.getByRole("link", { name:"실패 기록" }));
+    expect(await screen.findByText("SyntaxError")).toBeTruthy();
+  });
+
+  it("복습 메뉴에서도 질문의 답을 노출하지 않는다", async () => {
+    mockApi({"/api/reviews/today": [200, [{ record: records[0], days:[1] }]]});
+    renderAt("/review", <App />);
+    expect(await screen.findByRole("button", { name:/1일 차 복습하기/ })).toBeTruthy();
+    expect(screen.queryByText(/지난 풀이 메모/)).toBeNull();
+  });
+});
+
 describe("홈 화면", () => {
-  it("첫 방문(기록 0건)이면 큰 제목과 학습 시작하기만 보여 준다", async () => {
+  it("첫 방문(기록 0건)이면 철학과 첫 단원 링크를 보여 준다", async () => {
     mockApi({ "/api/records": [200, []] });
     renderAt("/", <App />);
 
-    expect(await screen.findByRole("heading", { level: 1, name: "PROMETHEUS" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "학습 시작하기" }).getAttribute("href")).toBe("/learn/variables");
+    expect(await screen.findByRole("heading", { level: 1, name: "함께 배우고, 스스로 해내는 힘." })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "파이썬 시작하기" }).getAttribute("href")).toBe("/learn/variables");
     expect(screen.queryByText("오늘의 복습")).toBeNull(); // 돌아온 학습자 화면 조각은 없다
     expect(screen.getByTestId("embers")).toBeTruthy(); // 움직임 줄이기가 꺼져 있으면 불씨를 그린다
+  });
+
+  it("푸터의 자료와 참여 링크 12개가 프로젝트 GitHub로 연결된다", async () => {
+    mockApi({ "/api/records": [200, []], "/api/attempts": [200, []] });
+    renderAt("/", <App />);
+    const footer = within(await screen.findByRole("navigation", { name: "GitHub 프로젝트 자료" }));
+    const links = footer.getAllByRole("link");
+    expect(links).toHaveLength(12);
+    for (const link of links) {
+      const url = new URL((link as HTMLAnchorElement).href);
+      expect(url.origin).toBe("https://github.com");
+      expect(url.pathname.split("/").slice(1, 3)).toEqual(["plm316703-lang", "prometheus-mind"]);
+    }
+    for (const [name, title] of [["오류 제보", "[오류]"], ["아이디어 제안", "[제안]"]]) {
+      const issue = new URL((footer.getByRole("link", { name }) as HTMLAnchorElement).href);
+      expect(issue.pathname.endsWith("/issues/new")).toBe(true);
+      expect(issue.searchParams.get("title")?.trim()).toBe(title);
+    }
+  });
+
+  it("시연 그래프는 복습과 첫 풀이, 받은 도움을 구분한다", async () => {
+    mockApi({ "/api/records": [200, []], "/api/attempts": [200, []] });
+    renderAt("/", <App />);
+    const chart = within(await screen.findByRole("figure"));
+    expect(chart.getByText(/시연 데이터/)).toBeTruthy();
+    expect(chart.getByText("2 / 3")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "받은 도움" }));
+    expect(chart.getAllByText("2개")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "첫 풀이" }));
+    expect(chart.getAllByText("2 / 4")).toHaveLength(2);
   });
 
   it("돌아온 학습자면 이어서 학습·오늘의 복습·최근 기록·미해결 질문·별자리를 보여 준다", async () => {
@@ -90,13 +154,13 @@ describe("홈 화면", () => {
     });
     renderAt("/", <App />);
 
-    expect(await screen.findByText("다시 오셨네요")).toBeTruthy();
+    expect(await screen.findByText("오늘의 학습")).toBeTruthy();
     expect(screen.getByRole("link", { name: "이어서 학습하기" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: /1일 차 복습하기/ })).toBeTruthy();
     expect(screen.getByText("=는 왜 같다가 아닐까?")).toBeTruthy();
     // 별은 기록에 실제로 있는 주제 수만큼 (같은 주제는 하나로)
     expect(screen.getAllByTestId("star")).toHaveLength(2);
-    expect(screen.queryByRole("heading", { name: "PROMETHEUS" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "함께 배우고, 스스로 해내는 힘." })).toBeNull();
   });
 
   it("단원 시도에서 남긴 미해결 질문도 단원 이름과 함께 보여 준다 (빈 줄은 빼고)", async () => {
@@ -125,14 +189,14 @@ describe("홈 화면", () => {
     renderAt("/", <App />);
 
     expect((await screen.findByRole("alert")).textContent).toBe(`${detail} (HTTP 500)`);
-    expect(screen.getByRole("link", { name: "학습 시작하기" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "파이썬 시작하기" })).toBeTruthy();
   });
 
   it("움직임 줄이기가 켜져 있으면 불씨 애니메이션을 그리지 않는다", async () => {
     stubReducedMotion(true);
     mockApi({ "/api/records": [200, []] });
     renderAt("/", <App />);
-    await screen.findByRole("heading", { name: "PROMETHEUS" });
+    await screen.findByRole("heading", { name: "함께 배우고, 스스로 해내는 힘." });
     expect(screen.queryByTestId("embers")).toBeNull();
   });
 
@@ -144,8 +208,9 @@ describe("홈 화면", () => {
 });
 
 describe("주소별 화면", () => {
-  it("/learn은 단원 01~11을 보여 주고, 변수와 출력만 열려 있다", () => {
+  it("/learn에서 Python을 선택하면 단원 01~11을 보여 주고, 변수와 출력만 열려 있다", () => {
     renderAt("/learn", <App />);
+    fireEvent.click(screen.getByRole("link", { name: /단원 선택/ }));
     const list = screen.getByRole("list", { name: "" }) ?? screen.getAllByRole("list")[0];
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(10); // 01–02를 한 칸으로 합쳐 10칸 = 단원 01~11
@@ -196,10 +261,10 @@ describe("주소별 화면", () => {
     expect(screen.getByText("찾을 수 없는 화면입니다")).toBeTruthy();
   });
 
-  it("메뉴에 홈·배우기·성장이 있고 테마 버튼으로 data-theme를 바꾼다", () => {
+  it("메뉴에 홈·학습·복습·성장이 있고 테마 버튼으로 data-theme를 바꾼다", () => {
     renderAt("/learn", <App />);
     const nav = screen.getByRole("navigation", { name: "주요 메뉴" });
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["홈", "배우기", "성장"]);
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["홈", "학습", "복습", "성장"]);
     const toggle = screen.getByRole("button", { name: /화면 테마/ });
     fireEvent.click(toggle); // system → light
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");

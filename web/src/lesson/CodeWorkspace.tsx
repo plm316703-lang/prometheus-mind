@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Flame } from "../design/Flame";
 import { DEFAULT_RUN_OPTIONS, SUPPORTED_SYNTAX_NOTE } from "../services/codeRunner";
 import type { CodeRunner, RunError, RunResult, RunnerStatus } from "../services/codeRunner";
+import "./lesson.css";
 import { CodeEditor } from "./CodeEditor";
 import { isPass } from "./compare";
 

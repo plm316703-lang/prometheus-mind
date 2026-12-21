@@ -1,16 +1,16 @@
 // "기록 목록": 저장된 학습 기록 전체 (GET /api/records)
 // 목록에는 주제·날짜·사례·복습 횟수만 보여 준다. 설명·피드백은 그리지 않는다
-import { useApi } from "../api";
+import type { Loadable } from "../api";
 import type { LearningRecord } from "../types";
 import { dateOnly } from "../schedule";
 import { Loaded } from "./Loaded";
 
 interface Props {
+  state: Loadable<LearningRecord[]>;
   highlightId?: string; // 방금 저장한 기록의 id. 그 줄에 "새 기록" 표시를 붙인다
 }
 
-export function RecordList({ highlightId }: Props) {
-  const state = useApi<LearningRecord[]>("/api/records");
+export function RecordList({ highlightId, state }: Props) {
   return (
     <section>
       <h2>기록 목록</h2>
