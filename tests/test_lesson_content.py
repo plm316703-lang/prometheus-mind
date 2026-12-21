@@ -125,3 +125,26 @@ def test_unit_code_uses_only_declared_concepts(unit_id):
     for code in codes:
         extra = used_concepts(code) - declared
         assert not extra, f"concepts에 없는 개념을 씁니다: {sorted(extra)}\n---\n{code}"
+
+
+# ---- 목차(course.json)와 단원 파일이 서로 맞는가 (0020) ----
+COURSE = json.loads((Path(__file__).parent.parent / "content/python/course.json").read_text(encoding="utf-8"))
+
+
+def test_course_and_unit_files_match():
+    # 목차에서 연 단원마다 파일이 있고, 목차에 없는 단원 파일은 없다 (열어 놓고 파일을 빠뜨리거나, 파일만 두고 잊는 실수 방지)
+    opened = {unit["lessonId"] for unit in COURSE if unit["lessonId"]}
+    assert opened == {p.stem for p in UNITS.glob("*.json")}
+
+
+def test_every_opened_unit_is_served_by_api():
+    from fastapi.testclient import TestClient
+    from prometheus_mind.api import app
+    client = TestClient(app)
+    for unit in COURSE:
+        if unit["lessonId"]:
+            response = client.get(f"/api/lessons/{unit['lessonId']}")
+            assert response.status_code == 200, unit
+            assert response.json()["id"] == unit["lessonId"]
+    assert client.get("/api/lessons/functions").status_code == 404  # 아직 열지 않은 단원
+    assert client.get("/api/lessons/..%2Fcourse").status_code in (404, 422)  # 경로 장난

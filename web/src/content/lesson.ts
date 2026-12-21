@@ -1,7 +1,6 @@
 // 단원(lesson) 내용 검사와, 번들에 넣은 단원 불러오기
 // 단원 모양(Lesson)은 types.ts(계약, Codex 담당)에 있다. 앱은 서버(getLesson, GET /api/lessons/{id})에서 받는다.
 // 이 파일은 (1) 받은 내용이 계약 모양인지 검사하는 함수와 (2) 테스트·개발용 모의 모드에서 쓰는 번들 단원을 둔다.
-import variables from "../../../content/python/units/variables.json";
 import type { Lesson } from "../types";
 
 // 칸 이름과 그 칸에 와야 할 종류. 검사 함수가 이 표를 따라 확인한다 (계약: 모든 칸 필수, 모르는 칸 금지)
@@ -56,7 +55,11 @@ function isSource(item: unknown): boolean {
 }
 
 // 번들에 넣은 단원들 (id → 내용). 테스트와 개발용 모의 모드에서만 쓴다
-const BUNDLED: Record<string, unknown> = { variables };
+// 단원 폴더의 JSON을 모두 자동으로 넣는다 (새 단원 파일을 만들면 여기를 고치지 않아도 된다)
+const files = import.meta.glob("../../../content/python/units/*.json", { eager: true, import: "default" });
+const BUNDLED: Record<string, unknown> = Object.fromEntries(
+  Object.entries(files).map(([path, data]) => [path.split("/").pop()!.replace(/\.json$/, ""), data]),
+);
 
 // getLesson과 같은 모양: 없는 id나 모양이 틀린 내용이면 오류를 던진다
 export async function loadBundledLesson(id: string): Promise<Lesson> {

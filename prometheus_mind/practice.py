@@ -1,5 +1,6 @@
 """단원과 학습 시도. 기존 복습용 records.json은 건드리지 않는다."""
 
+import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +17,7 @@ from pydantic import (
 from prometheus_mind.store import default_path
 
 UNITS = Path(__file__).resolve().parents[1] / "content/python/units"
+COURSE = Path(__file__).resolve().parents[1] / "content/python/course.json"  # 목차 (화면과 같은 파일, 0020)
 Text = Annotated[str, Field(pattern=r"\S")]
 LessonId = Annotated[str, Field(pattern=r"^[a-z0-9-]+$", max_length=64)]
 _lock = Lock()
@@ -65,10 +67,18 @@ class UnknownLesson(Exception):
     """등록되지 않은 단원이다. 필수 파일 누락과 구분한다."""
 
 
+# 목차에서 열린 단원(lessonId가 있는 것)의 id 목록
+# 여기 없는 id는 404(없는 단원), 여기 있는데 파일이 없거나 깨졌으면 500(서버 쪽 문제)으로 구분한다
+def registered_lessons() -> list[str]:
+    course = json.loads(COURSE.read_text(encoding="utf-8"))
+    return [unit["lessonId"] for unit in course if unit["lessonId"]]
+
+
 def load_lesson(lesson_id: str) -> Lesson:
-    if lesson_id != "variables":
+    if lesson_id not in registered_lessons():
         raise UnknownLesson
-    lesson = Lesson.model_validate_json((UNITS / "variables.json").read_bytes())
+    # lesson_id는 등록 목록에 있는 값만 지나오므로 "../" 같은 경로 장난이 끼어들 수 없다
+    lesson = Lesson.model_validate_json((UNITS / f"{lesson_id}.json").read_bytes())
     if lesson.id != lesson_id:
         raise ValueError
     return lesson

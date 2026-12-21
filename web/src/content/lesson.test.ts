@@ -28,4 +28,10 @@ describe("과정 목차", () => {
     expect(numbers).toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"]);
     expect(PYTHON_COURSE.filter((unit) => unit.lessonId).map((unit) => unit.lessonId)).toEqual(["variables"]);
   });
+
+  it("목차에서 연 단원은 모두 번들 단원으로 불러올 수 있다", async () => {
+    for (const unit of PYTHON_COURSE.filter((u) => u.lessonId)) {
+      expect((await loadBundledLesson(unit.lessonId!)).id).toBe(unit.lessonId);
+    }
+  });
 });
