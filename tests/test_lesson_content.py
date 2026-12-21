@@ -25,7 +25,10 @@ SOLUTIONS = {
 
 def run_python(code):
     # 새 Python 프로세스에서 실행: 테스트끼리 변수가 섞이지 않고, 끝나지 않는 코드는 5초 뒤 멈춘다
-    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=5)
+    # -I: 환경 변수·사용자 설정에 휘둘리지 않는 격리 모드
+    # -X utf8: 출력을 반드시 UTF-8로. 한국어 Windows는 파이프로 내보낼 때 기본이 cp949라서 한글이 깨진다 (2026-12-21 학원 PC)
+    #          (-I 모드는 PYTHONIOENCODING 같은 환경 변수를 무시하므로 옵션으로 직접 준다)
+    done = subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=5)
     assert done.returncode == 0, f"오류가 났습니다:\n{done.stderr}\n---\n{code}"
     return done.stdout
 
@@ -68,3 +71,9 @@ def test_variables_hint_snippets_run():
 def test_every_unit_file_has_solutions():
     # 새 단원을 넣었는데 모범 답안을 안 넣으면 여기서 알린다
     assert {p.stem for p in UNITS.glob("*.json")} == set(SOLUTIONS)
+
+
+def test_child_python_speaks_utf8():
+    # 위 run_python이 어느 OS에서든 한글을 UTF-8로 주고받는지 (Linux CI에서는 원래 UTF-8이라 이 테스트로 규칙을 고정한다)
+    assert run_python("import sys; print(sys.stdout.encoding)").strip().lower().replace("-", "") == "utf8"
+    assert run_python('print("하늘")') == "하늘\n"
