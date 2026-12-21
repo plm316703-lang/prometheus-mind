@@ -27,6 +27,7 @@ license-files = ["LICENSE"]
 # fastapi(API 만들기), uvicorn(API 서버 실행), python-dotenv(.env를 환경 변수로 읽기). 기록 저장은 Python 기본 json을 쓴다.
 # 필요해질 때 `uv add 라이브러리이름`으로 추가하면 자동으로 여기 적힌다.
 dependencies = [
+    "alembic>=1.20.1",  # 표 구조 변경 이력을 파일로 남기고 어느 컴퓨터든 같은 표를 만든다 (DB 3단계)
     "fastapi>=0.168.0",
     "httpx2>=2.18.1",  # 로컬 Ollama에 비동기 요청을 보낸다
     "pymysql>=1.2.4",  # 파이썬에서 MySQL에 접속하는 드라이버 (순수 파이썬이라 Windows·Mac 모두 설치가 쉽다)
