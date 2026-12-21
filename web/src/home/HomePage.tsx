@@ -4,6 +4,8 @@
 //   - 하나라도 있으면 돌아온 학습자 화면: 이어서 학습 · 오늘의 복습 · 최근 시도 · 최근 기록 · 미해결 질문 · 별자리
 //   - 시도 목록을 못 불러와도(옛 서버 등) 첫 화면 판단은 기록만으로 한다
 //   - 불러오지 못하면(서버 꺼짐 등) 첫 방문 화면에 서버 문구를 함께 보여 준다 (학습은 시작할 수 있게)
+import { useContext } from "react";
+import { SignedIn } from "../shell/Account";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useApi } from "../api";
 import { ReviewList } from "../components/ReviewList";
@@ -18,6 +20,7 @@ import "./home.css";
 const RECENT_COUNT = 3;
 
 export function HomePage() {
+  const signedIn = useContext(SignedIn);
   const state = useApi<LearningRecord[]>("/api/records");
   const attemptsState = useApi<Attempt[]>("/api/attempts");
   const location = useLocation();
@@ -35,7 +38,7 @@ export function HomePage() {
         }
       />
     );
-  if (state.data.length === 0 && attempts.length === 0) return <Hero />;
+  if (!signedIn && state.data.length === 0 && attempts.length === 0) return <Hero />;
   return <ReturningHome records={state.data} attempts={attempts} saved={saved} />;
 }
 
@@ -54,8 +57,8 @@ function ReturningHome({ records, attempts, saved }: { records: LearningRecord[]
 
   return (
     <div className="home">
-      <h1 className="page-title">다시 오셨네요</h1>
-      <p className="page-lead">오늘 할 일부터 차례로 보여 드립니다.</p>
+      <h1 className="page-title">오늘의 학습</h1>
+      <p className="page-lead">이 서버에 저장된 학습 기록입니다. 모든 계정이 함께 봅니다.</p>
 
       {saved && (
         <p className="done" role="status">
@@ -65,7 +68,8 @@ function ReturningHome({ records, attempts, saved }: { records: LearningRecord[]
 
       <div className="home__grid">
         <article className="card home__continue">
-          <p className="eyebrow">이어서 학습</p>
+          <img src="/hero-flame.png" alt="" />
+          <p className="eyebrow">PYTHON · 기초</p>
           <h2>
             {FIRST_OPEN_UNIT.numbers} {FIRST_OPEN_UNIT.title}
           </h2>
@@ -117,8 +121,8 @@ function ReturningHome({ records, attempts, saved }: { records: LearningRecord[]
           )}
         </section>
 
-        <section className="home__constellation" aria-labelledby="map-title">
-          <h2 id="map-title">배운 주제</h2>
+        <section className="home__constellation cosmos" aria-labelledby="map-title">
+          <div><h2 id="map-title">나의 지식 별자리</h2><Link to="/growth?tab=stars">전체 보기 →</Link></div>
           <Constellation records={records} />
         </section>
       </div>

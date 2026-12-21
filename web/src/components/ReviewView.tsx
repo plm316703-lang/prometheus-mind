@@ -7,9 +7,14 @@
 //   task가 비어 있으면 "과제 없음"으로 본다 (expected만 있으면 무엇을 풀지 모르므로 과제로 치지 않는다).
 //   둘 다 없으면 다시 풀 내용이 없으므로 결과 버튼을 막는다
 //   400 규칙 위반(이미 완료한 차수 등) · 404 기록 없음 · 409 충돌 · 500 파일 손상 → 서버 문구를 그대로 보여 준다
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { postJson } from "../api";
 import type { LearningRecord, NewReviewRequest, Review } from "../types";
+
+import { useServices } from "../services";
+import { dateOnly } from "../schedule";
+
+const Workspace = lazy(() => import("../lesson/CodeWorkspace").then(m => ({ default: m.CodeWorkspace })));
 
 interface Props {
   record: LearningRecord; // 오늘의 복습 목록에서 고른 기록
@@ -31,6 +36,8 @@ function text(value: string | null | undefined): string {
 export function ReviewView({ record, day, onHome }: Props) {
   // 제출에 성공하면 서버가 돌려준 기록을 담는다. null이면 아직 제출 전 → 지난 설명을 숨긴다
   const [submitted, setSubmitted] = useState<{ record: LearningRecord; result: Review["result"] } | null>(null);
+  const { runner } = useServices();
+  const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false); // 보내는 중에는 버튼을 막아 같은 결과가 두 번 가지 않게 한다
 
@@ -74,6 +81,8 @@ export function ReviewView({ record, day, onHome }: Props) {
       </h2>
       <p className="muted">AI와 지난 설명 없이 다시 풀어 보세요. 결과를 고르면 지난 설명과 피드백이 열립니다.</p>
 
+      <div className={task ? "bench" : ""}>
+      <div>
       {/* 질문이 있을 때만 질문 칸을 보여 준다. 없으면 아래 과제만으로 복습한다 */}
       {questions.length > 0 && (
         <>
@@ -129,6 +138,19 @@ export function ReviewView({ record, day, onHome }: Props) {
         </>
       )}
 
+      </div>
+      {task && (submitted ? <div><h3>이번 풀이</h3><pre>{code || "작성한 코드가 없습니다."}</pre></div> :
+        <div><h3>직접 풀어 보기</h3>
+          <Suspense fallback="편집기 준비 중…">
+            <Workspace runner={runner} initialCode="" code={code} onCodeChange={setCode} editorLabel="복습 코드 편집기" />
+          </Suspense>
+          <small>복습 코드는 이 화면을 떠나면 사라집니다.</small>
+        </div>)}
+      </div>
+      {submitted && <div className="cosmos history">
+        <h3>복습 타임라인</h3>
+        {shown.reviews.map((review,i) => <span key={i}>{dateOnly(review.done_at)} · {review.day}일 차 · {{pass:"통과", fail:"재도전", skip:"건너뜀"}[review.result]}</span>)}
+      </div>}
       {!hasContent && (
         <p className="muted" role="note">
           이 기록에는 다시 풀 내용(질문이나 과제)이 없어서 결과를 남길 수 없습니다.

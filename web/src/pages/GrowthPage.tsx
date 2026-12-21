@@ -1,25 +1,37 @@
 // 성장 (/growth): 단원 시도(GET /api/attempts)와 학습 기록(기존 RecordList), 코드 변화, 개념 지도
-import { Link } from "react-router";
+import { Insights, tabs } from "./Insights";
+import { Link, useSearchParams } from "react-router";
 import { ConceptMap } from "../lesson/Diagram";
 import { useApi } from "../api";
 import { Loaded } from "../components/Loaded";
 import { RecordList } from "../components/RecordList";
-import type { Attempt } from "../types";
+import type { Attempt, LearningRecord } from "../types";
 import { AttemptList, CodeChange, lessonTitle, newestFirst } from "./AttemptViews";
 import "./pages.css";
 
 export function GrowthPage() {
+  const [params] = useSearchParams();
+  const current = params.get("tab") ?? "";
+  const tab = Object.hasOwn(tabs,current) ? current : "overview";
+  const records = useApi<LearningRecord[]>("/api/records");
   const attempts = useApi<Attempt[]>("/api/attempts");
   const maps = attempts.status === "ok" ? newestFirst(attempts.data).filter(a => a.diagram_before || a.diagram_after) : [];
   return (
     <div>
       <h1 className="page-title">성장</h1>
-      <p className="page-lead">내가 남긴 기록과, 시간이 지나며 달라진 점을 모아 봅니다.</p>
+      <p className="muted">이 서버의 모든 학습 기록을 기준으로 합니다.</p>
+      <nav className="filters" aria-label="성장 보기">
+        {Object.entries(tabs).map(([id,label]) => <Link key={id} to={"?tab="+id} aria-current={tab === id ? "page" : undefined}>{label}</Link>)}
+      </nav>
+      <Loaded state={records}>{items => <Loaded state={attempts}>{data =>
+        <Insights tab={tab} attempts={data} records={items} />
+      }</Loaded>}</Loaded>
+      {tab === "overview" && <>
       <section aria-labelledby="attempts-title">
         <h2 id="attempts-title">단원 시도</h2>
         <Loaded state={attempts}>{(items) => <AttemptList attempts={items} />}</Loaded>
       </section>
-      <RecordList />
+      <RecordList state={records} />
       <div className="placeholder-grid">
         <section aria-labelledby="diff-title" className={attempts.status === "ok" && attempts.data.length ? "" : "placeholder"}>
           <h2 id="diff-title">코드 변화</h2>
@@ -47,6 +59,7 @@ export function GrowthPage() {
           ))}
         </section>
       </div>
+      </>}
     </div>
   );
 }

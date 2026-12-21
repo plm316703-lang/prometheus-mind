@@ -1,0 +1,142 @@
+/* 학습 화면과 계정 창이 공유하는 색과 간격 */
+.shell {
+  --surface-page: light-dark(#f8f9fb,#090b10);
+  --surface-card: light-dark(white,#12151c);
+  --border-subtle: light-dark(#e3e6ec,#282c36);
+  --shadow-card: 0 4px 18px #14193304;
+  --ember: #ff873d;
+  background: var(--surface-page);
+}
+.shell .shell__header { gap: 10px; padding: 12px max(4%, (100% - 1160px)/2); }
+.shell .shell__brand { letter-spacing: .16em; }
+.shell .shell__nav { margin-inline: auto; }
+.shell .shell__nav a.active { background: transparent; }
+.shell .shell__nav a.active, .filters [aria-current] { box-shadow: inset 0 -2px var(--ember); border-radius: 0; }
+.shell :is(.account, .primary):is(button,.button) {
+  border: none; color: var(--surface-card); background: var(--text-primary);
+}
+.shell :is(.account, .primary):hover { opacity: .85; }
+.shell .account { min-height: 34px; }
+.shell .page-title { font-size: clamp(28px,3vw,38px); letter-spacing: -.055em; margin: 12px 0; }
+.shell :is(section,.card,.lesson__page) { border-radius: 18px; }
+.shell .access {
+  position: fixed; color: var(--text-primary); background: var(--surface-card);
+  width: min(420px,92vw); padding: 36px; margin: auto; border: 1px solid var(--border-subtle);
+  border-radius: 24px; text-align: center; box-shadow: 0 30px 90px #0003;
+}
+.access::backdrop { background: #070c1866; backdrop-filter: blur(14px); }
+.access .close { position: absolute; right: 8px; top: 8px; font-size: 22px; }
+.access label { display: block; margin: 16px 0 0; font-size: 14px; text-align: left; }
+.access input { display:block; width:100%; margin-top:6px; padding:12px; color:inherit; font:inherit; background:var(--surface-page); border:1px solid var(--border-strong); border-radius:10px; }
+.access .muted { font-size: 13px; margin-bottom: 8px; }
+.access .primary { width:100%; margin:12px 0; }
+.restored { position:absolute; right:12px; top:100%; padding:12px; background:var(--surface-card); }
+
+/* 밤하늘은 장식이고, 실제 주제와 연결선은 별자리에서만 그린다. */
+.shell .cosmos {
+  border: 1px solid #ffffff19; border-radius: 20px; color: #fff;
+  padding: clamp(22px, 3.5vw, 48px);
+  background:
+    radial-gradient(1px 1px at 19px 23px,#ffecd1aa,transparent) 0 0/109px 67px,
+    radial-gradient(1.5px 1.5px at 54px 49px,#c5e1ff99,transparent) 0 0/73px 97px,
+    radial-gradient(ellipse 44% 95% at 72% 55%,#27447188,transparent),
+    linear-gradient(120deg,#080e1e,#101e3c 67%,#0b1224);
+}
+.cosmos :is(.muted,p,small) { color:#ced9ed; }
+.cosmos a:not(.button) { color:#fff; font-size:14px; }
+.cosmos .button { margin-top: 12px; color:#111624; background:white; border: none; padding-inline:22px; }
+.feature,.sky,.home__constellation { display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.shell .feature h2 { font-size:clamp(26px,3vw,38px); margin:8px 0; letter-spacing:-.05em; }
+.orbit { width:46%; filter:drop-shadow(0 0 8px #91b8ff88); }
+.orbit path { filter:drop-shadow(0 0 15px #ff7612); }
+.tiles,.charts,.units,.bench { display:grid; gap:18px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.tiles { margin-top:6px; }
+.units { grid-template-columns:minmax(0,2fr) minmax(0,3fr); margin-top:30px; align-items:start; }
+.units .feature { flex-direction:column; align-items:start; position:sticky; top:92px; }
+.units .orbit { width:100%; }
+.units .course__item--locked { opacity:.8; }
+.units .course__item--open { border-color:var(--ember); }
+.shell .home__grid { align-items:stretch; }
+.home__reviews section { height:100%; }
+.shell .home__continue { margin:0; padding:28px; background:radial-gradient(circle at 84% 42%,#ff853722,transparent 38%),var(--surface-card); }
+.home__continue img { float:right; width:min(28%,120px); margin:18px 0 0 8px; }
+.shell .home__constellation { grid-row:2; min-height:210px; }
+.cosmos .constellation { width:64%; text-align:center; }
+.cosmos .constellation svg { height:186px; }
+.cosmos .constellation figcaption { font-size:12px; }
+.cosmos .constellation__label { fill:white; font-size:12px; }
+.cosmos .constellation__link { stroke:#b5d4ff99; }
+.cosmos .constellation__star { fill:#ffd4a0; filter:drop-shadow(0 0 5px #ff7814); }
+.expanded .constellation { width:100%; }
+.expanded .constellation svg { max-height:none; height:clamp(230px,42vw,490px); }
+.expanded .constellation__label { font-size:8px; }
+.shell .cosmos h2 { margin:6px 0 14px; }
+.filters { display:flex; gap:22px; margin:20px 0; overflow:auto; }
+.filters a { padding:10px 0; white-space:nowrap; color:var(--text-secondary); font-size:15px; }
+.filters [aria-current] { color:var(--text-primary); font-weight:650; }
+.stats strong { display:block; font-size:1.7rem; margin-top:6px; }
+.charts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.charts small,.entry small { display:block; color:var(--text-secondary); font-size:13px; }
+.calendar { display:grid; grid-auto-flow:column; grid-template:repeat(7,14px)/repeat(12,1fr); gap:4px; margin:16px 0; }
+.calendar span { border-radius:3px; background:var(--surface-sunken); }
+.calendar [data-level="1"] { background:#ffb471; }
+.calendar [data-level="2"] { background:#ff832e; }
+.calendar [data-level="3"] { background:#d34a00; }
+.trend { display:grid; grid-template-columns:112px 1fr auto; align-items:center; gap:10px; font-size:14px; margin:11px 0; }
+.trend div { height:8px; border-radius:8px; background:var(--surface-sunken); }
+.trend > div > div { background:#919bad; }
+.trend > div > div > div { background:var(--ember); }
+.entry { border-top:1px solid var(--border-subtle); padding:14px 0; }
+.actions [aria-pressed=true] { border-color:var(--ember); }
+/* 실습, 가르치기와 복습 */
+.shell .lesson__column { max-width:54rem; min-width:0; }
+.shell .lesson__column:has(.bench,.versions) { max-width:none; }
+.shell .stepper { justify-content:space-between; border-bottom:1px solid var(--border-subtle); padding-bottom:14px; }
+.shell .stepper__item[aria-current] { background:none; border-color:transparent; font-weight:650; }
+.shell .stepper__item[aria-current] .stepper__dot { background:var(--ember); color:#17120d; }
+.shell:has([data-step="independent"]) .shell__nav { visibility:hidden; }
+.bench { grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:28px; margin:22px 0; }
+.bench > * { min-width:0; }
+.bench.teach { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); }
+.shell .lesson__page:has(.bench,.versions) { padding:clamp(18px,3vw,40px); }
+.shell .bench .cm-editor { min-height:210px; }
+/* 기본 구문 강조색의 색상은 유지하고 어두운 바탕에서 명도만 높인다. */
+@supports (color: oklch(from red l c h)) {
+  .shell .cm-line > span { -webkit-text-fill-color: light-dark(currentColor,oklch(from currentColor max(l, .79) min(c, .13) h)); }
+}
+.shell .versions { margin:22px 0; align-items:start; }
+.versions .field { margin:0; }
+.versions textarea { min-height:150px; }
+.versions mark { background:#ff962844; color:inherit; }
+.shell .lesson--with-panel .bench { grid-template-columns:minmax(0,1fr); }
+.intervals { display:flex; align-items:center; width:40%; justify-content:space-between; background:linear-gradient(#afceff77,#afceff77) center /100% 1px no-repeat; }
+.intervals span { display:grid; place-items:center; width:52px; height:52px; border-radius:50%; background:#142949; border:1px solid #9fbfee88; box-shadow:0 0 24px #a4caff3d; }
+.intervals span:first-child { border-color:#ffc588; box-shadow:0 0 26px #ffa04e6b; }
+.history span { display:block; margin:12px 0; }
+.history span::before { content:"✦"; color:#ffbc80; margin-right:12px; }
+@media(max-width:850px) {
+  .tiles:not(.stats),.units,.charts,.bench,.bench.teach { grid-template-columns:minmax(0,1fr); }
+  .units .feature { position:static; flex-direction:row-reverse; }
+  .units .orbit { width:36%; }
+  .shell .stepper__item { padding-inline:3px; font-size:13px; }
+  .shell .shell__theme-label { display:none; }
+}
+@media(max-width:700px) {
+  .shell .shell__brand span { display:none; }
+  .shell .shell__header,.shell:has(.landing) .shell__header { gap:4px; padding:9px; }
+  .shell .shell__nav a,.shell:has(.landing) .shell__nav a { padding-inline:clamp(4px,1.5vw,8px); font-size:13px; }
+  .shell :is(.account,.shell__theme) { padding:5px 8px; font-size:13px; }
+  .feature,.sky,.home__constellation,.units .feature { flex-direction:column; align-items:stretch; }
+  .orbit,.units .orbit { width:75%; max-height:140px; align-self:center; }
+  .cosmos .constellation,.intervals { width:100%; }
+  .stats { gap:6px; }
+  .shell .stats section { padding:14px 6px; font-size:12px; text-align:center; }
+  .stats strong { font-size:20px; }
+  .filters { gap:14px; }
+  .filters a { font-size:14px; }
+  .shell .course__item { gap:8px; padding:12px; }
+  .shell .course__number { min-width:0; }
+  .shell .stepper__item { gap:3px; padding:1px; }
+  .shell .lesson__page .versions { grid-template-columns:minmax(0,1fr); }
+  .shell .review-detail section { padding:16px; }
+}

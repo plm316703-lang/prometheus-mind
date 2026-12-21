@@ -7,6 +7,21 @@ import { Loaded } from "../components/Loaded";
 import { ReviewView } from "../components/ReviewView";
 import type { LearningRecord } from "../types";
 
+import { ReviewList } from "../components/ReviewList";
+
+export function ReviewHome() {
+  const navigate = useNavigate();
+  return <div>
+    <h1 className="page-title">복습</h1>
+    <div className="cosmos feature">
+      <div><small>간격을 둔 복습</small><h2>혼자서 다시 풀어볼 시간</h2>
+        <p>지난 설명과 피드백은 결과를 남긴 뒤에 열립니다.</p></div>
+      <div className="intervals">{[1,3,7].map(day => <span key={day}>{day}일</span>)}</div>
+    </div>
+    <ReviewList onStart={(record, day) => navigate(`/review/${record.id}/${day}`, { state: {record} })} />
+  </div>;
+}
+
 const REVIEW_DAYS = [1, 3, 7]; // MVP 2장 복습 차수
 
 export function ReviewPage() {
@@ -47,8 +62,8 @@ function ReviewById({ recordId, day }: { recordId: string; day: number }) {
 function ReviewFor({ record, day }: { record: LearningRecord; day: number }) {
   const navigate = useNavigate();
   return (
-    <div className="reading">
-      <ReviewView record={record} day={day} onHome={() => navigate("/")} />
+    <div className="review-detail">
+      <ReviewView key={record.id + "/" + day} record={record} day={day} onHome={() => navigate("/")} />
     </div>
   );
 }
