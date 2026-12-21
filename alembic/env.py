@@ -16,12 +16,19 @@
 # ============================================================
 
 from pathlib import Path
+from logging.config import fileConfig  # alembic.ini의 [loggers] 설정을 읽어 진행 메시지를 화면에 찍게 하는 도구
 from alembic import context  # 지금 실행 중인 alembic 명령의 정보(설정, 옵션)
 from dotenv import load_dotenv
 from prometheus_mind.db import database_url, make_engine
 from prometheus_mind.tables import Base
 
 config = context.config  # alembic.ini 내용 + 실행할 때 넘긴 값
+
+# 터미널에서 실행할 때 "Running upgrade 0001 -> 0002" 같은 진행 메시지를 보여 준다
+# (3단계에서 이 줄이 빠져서 upgrade가 성공해도 아무 말이 없었다)
+# 테스트는 config.attributes에 주소를 넘기는데, 그때는 pytest 화면을 어지럽히지 않게 켜지 않는다
+if config.config_file_name is not None and "database_url" not in config.attributes:
+    fileConfig(config.config_file_name, encoding="ascii", disable_existing_loggers=False)
 
 # 설계도 목록. "alembic revision --autogenerate"가 DB와 이것을 비교해 바뀐 점을 찾아낸다
 target_metadata = Base.metadata

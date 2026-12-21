@@ -1,5 +1,5 @@
 # ============================================================
-# DB 표 설계도 (DB 3단계, AI 작성: Claude)
+# DB 표 설계도 (DB 3·4단계, AI 작성: Claude)
 #
 # 이 파일은 "표가 어떻게 생겼는지"를 파이썬 클래스로 적어 둔 설계도다.
 #   클래스 하나 = 표 하나, 클래스 안의 칸(mapped_column) 하나 = 표의 열 하나
@@ -8,12 +8,18 @@
 #   실제 표를 만들고 바꾸는 일은 alembic/versions/의 마이그레이션 파일이 한다.
 #   설계도(이 파일)와 마이그레이션이 같은 모양인지는 tests/test_migrations.py가 확인한다.
 #
+# 구조 (4단계, 마이그레이션 0002):
+#   users            = 사람 한 명
+#   auth_identities  = 그 사람의 "열쇠"(로그인 방법). 비밀번호 열쇠, 구글 열쇠(7단계)...
+#   한 사람이 열쇠를 여러 개 가질 수 있어서 표를 나눈다.
+#
 # 이름이 models.py가 아닌 이유: models.py는 이미 API 요청·응답 모양(Pydantic)에 쓰고 있다.
 # ============================================================
 
 import uuid  # 겹치지 않는 ID를 만드는 도구 (0001: 기록 ID는 UUID)
 from datetime import datetime, timezone
-from sqlalchemy import String, DateTime, UniqueConstraint
+from typing import Optional
+from sqlalchemy import String, DateTime, Boolean, ForeignKey, UniqueConstraint, true
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -28,10 +34,14 @@ def _new_id():
 
 
 # 지금 시각(UTC 기준). 서버가 어느 나라에 있든 같은 기준으로 저장하고, 보여 줄 때 한국 시간으로 바꾼다
+# (주의: MySQL의 DATETIME은 시간대를 함께 저장하지 않는다. 그래서 읽어 오면 시간대 없는 시각이 되고, 그 값은 UTC로 해석한다)
 def _utc_now():
     return datetime.now(timezone.utc)
 
 
+# ------------------------------------------------------------
+# users: 사람 한 명. 로그인 방법(비밀번호·구글)은 여기 두지 않는다 → auth_identities
+# ------------------------------------------------------------
 class User(Base):
     __tablename__ = "users"  # DB에 생기는 실제 표 이름
     # 같은 이메일로 두 번 가입할 수 없다 (DB가 직접 막아 준다). 마이그레이션 0001과 같은 이름을 붙인다
@@ -43,13 +53,52 @@ class User(Base):
     # 254: 이메일 주소의 표준 최대 길이 / nullable=False: 빈칸(NULL) 금지
     email: Mapped[str] = mapped_column(String(254), nullable=False)
 
-    # 비밀번호 "원문"이 아니라 해시(되돌릴 수 없게 섞은 값)를 저장할 칸. 해시 만들기는 4단계에서
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # 화면에 보일 이름. 처음엔 비어 있어도 된다 (Optional = 없을 수도 있음 = NULL 허용)
+    display_name: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
 
-    # 가입한 시각을 서버가 채운다. 항상 UTC로 저장한다는 약속을 지킨다
-    # (주의: MySQL의 DATETIME은 시간대를 함께 저장하지 않는다. 그래서 읽어 오면 시간대 없는 시각이 되고, 그 값은 UTC로 해석한다)
+    # 정지·탈퇴한 사람은 False. 행을 지우지 않고 표시만 바꿔서, 그 사람의 기록과 연결이 끊기지 않게 한다
+    # server_default=true(): 기존 행이나 DB에 직접 넣은 행도 기본값 True (마이그레이션 0002에서 기존 행을 채울 때 필요)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)
 
-    # print(user) 했을 때 보이는 모양. 비밀번호 해시는 일부러 빼 둔다 (로그에 남지 않게)
+    # 마지막으로 바뀐 시각. onupdate: 이 행을 고쳐 저장할 때마다 자동으로 지금 시각으로 바뀐다
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now, onupdate=_utc_now)
+
+    # print(user) 했을 때 보이는 모양
     def __repr__(self):
         return f"User(id={self.id!r}, email={self.email!r})"
+
+
+# ------------------------------------------------------------
+# auth_identities: 사람의 열쇠 하나 = 로그인 방법 하나
+#   비밀번호 열쇠: provider="password", provider_uid=그 사람의 users.id, password_hash=Argon2 해시
+#   구글 열쇠(7단계): provider="google", provider_uid=구글이 주는 고유번호(sub), password_hash=비움
+# ------------------------------------------------------------
+class AuthIdentity(Base):
+    __tablename__ = "auth_identities"
+    __table_args__ = (
+        # 같은 회사(provider)의 같은 고유번호는 한 번만: 구글 계정 하나가 두 사람에게 연결되는 사고를 막는다
+        UniqueConstraint("provider", "provider_uid", name="uq_auth_identities_provider_uid"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+
+    # ForeignKey: "이 값은 반드시 users 표에 있는 id여야 한다"는 연결 규칙 (없는 사람의 열쇠를 막는다)
+    # ondelete="CASCADE": 사람 행을 지우면 그 사람의 열쇠도 같이 지운다
+    # index=True: user_id로 찾는 일이 많아서 찾기 빠르게 색인을 만든다
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", name="fk_auth_identities_user_id", ondelete="CASCADE"), nullable=False, index=True
+    )
+
+    provider: Mapped[str] = mapped_column(String(20), nullable=False)       # "password" 또는 "google"
+    provider_uid: Mapped[str] = mapped_column(String(255), nullable=False)  # 그 회사 안에서 이 사람을 가리키는 번호
+
+    # 비밀번호 열쇠일 때만 채운다. 원문이 아니라 해시 (prometheus_mind/passwords.py)
+    password_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)
+
+    # 해시는 일부러 빼 둔다 (print나 로그에 남지 않게)
+    def __repr__(self):
+        return f"AuthIdentity(provider={self.provider!r}, user_id={self.user_id!r})"

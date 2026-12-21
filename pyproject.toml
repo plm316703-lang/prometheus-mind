@@ -28,6 +28,7 @@ license-files = ["LICENSE"]
 # 필요해질 때 `uv add 라이브러리이름`으로 추가하면 자동으로 여기 적힌다.
 dependencies = [
     "alembic>=1.20.1",  # 표 구조 변경 이력을 파일로 남기고 어느 컴퓨터든 같은 표를 만든다 (DB 3단계)
+    "argon2-cffi>=25.1.0",  # 비밀번호를 되돌릴 수 없게 섞는(해시) 도구. Argon2는 현재 권장되는 비밀번호 해시 방식 (DB 4단계)
     "fastapi>=0.168.0",
     "httpx2>=2.18.1",  # 로컬 Ollama에 비동기 요청을 보낸다
     "pymysql>=1.2.4",  # 파이썬에서 MySQL에 접속하는 드라이버 (순수 파이썬이라 Windows·Mac 모두 설치가 쉽다)
