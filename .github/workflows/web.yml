@@ -40,3 +40,31 @@ jobs:
 
       - name: 화면 테스트
         run: npm test                # vitest run
+
+  # 진짜 브라우저에서 실행기 격리를 증명한다 (결정 0020 4항, web/e2e/)
+  # 방 안 Python이 우리 API·바깥으로 요청을 보낼 수 없는지, 방의 규칙(sandbox·CSP)이 그대로인지 확인한다
+  runner-isolation:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: 저장소 코드 가져오기
+        uses: actions/checkout@v7
+
+      - name: Node.js 22 설치
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: Chromium 설치 (Playwright)
+        run: npx playwright install --with-deps chromium
+
+      - name: 격리 증명 테스트
+        run: npm run test:e2e

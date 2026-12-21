@@ -13,3 +13,7 @@ Apache License, Version 2.0 (see Section 6 of the License).
 
 React Flow (@xyflow/react) and its dependencies are distributed with their
 license notices in web/public/diagram-licenses.txt (served at /diagram-licenses.txt).
+
+The in-browser Python runner serves Pyodide 314.0.8 (MPL-2.0) unmodified from the
+npm package "pyodide". Source: https://github.com/pyodide/pyodide/tree/314.0.8
+Pyodide includes CPython and its standard library (PSF License). See web/runner-license.md.
