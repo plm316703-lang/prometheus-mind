@@ -36,7 +36,7 @@ def db(engine):
 
 
 @pytest.fixture
-def client(engine):
+def client(engine, outbox):
     def test_db():
         with Session(engine) as s:
             yield s
@@ -90,8 +90,8 @@ def test_revoke_session_cannot_touch_other_users_device(db):
 
 # ---------------- API: 기기 목록 ----------------
 
-def test_api_sessions_lists_devices_and_marks_current(client):
-    client.post("/api/auth/register", json={"email": "a@example.com", "password": PW})
+def test_api_sessions_lists_devices_and_marks_current(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     mac = TestClient(app, headers={"User-Agent": SAFARI})
     mac.post("/api/auth/login", json={"email": "a@example.com", "password": PW})
     devices = client.get("/api/auth/sessions").json()
@@ -101,8 +101,8 @@ def test_api_sessions_lists_devices_and_marks_current(client):
     assert all("token" not in json.dumps(d) for d in devices)
 
 
-def test_api_revoke_other_device(client):
-    client.post("/api/auth/register", json={"email": "a@example.com", "password": PW})
+def test_api_revoke_other_device(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     mac = TestClient(app, headers={"User-Agent": SAFARI})
     mac.post("/api/auth/login", json={"email": "a@example.com", "password": PW})
     mac_id = next(d["id"] for d in client.get("/api/auth/sessions").json() if not d["current"])
@@ -112,8 +112,8 @@ def test_api_revoke_other_device(client):
     assert client.delete(f"/api/auth/sessions/{mac_id}").status_code == 404  # 이미 지운 번호
 
 
-def test_api_revoke_rejects_strange_id(client):
-    client.post("/api/auth/register", json={"email": "a@example.com", "password": PW})
+def test_api_revoke_rejects_strange_id(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     assert client.delete("/api/auth/sessions/not-a-uuid").status_code == 422
 
 
@@ -123,8 +123,8 @@ def test_api_sessions_need_login(client):
 
 # ---------------- API: 내보내기 ----------------
 
-def test_api_export_downloads_my_data_without_secrets(client):
-    client.post("/api/auth/register", json={"email": "a@example.com", "password": PW, "display_name": "민혁"})
+def test_api_export_downloads_my_data_without_secrets(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW, "display_name": "민혁"})
     res = client.get("/api/auth/export")
     assert res.status_code == 200
     assert res.headers["content-disposition"].startswith("attachment;")  # 파일로 내려받기

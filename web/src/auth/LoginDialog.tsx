@@ -5,7 +5,7 @@ import { ApiError, postJson } from "../api";
 import { useAccount } from "./AccountProvider";
 import type { AccountUser } from "./types";
 
-type Step = "login" | "register" | "email" | "code" | "password";
+type Step = "login" | "email" | "code" | "password";
 type Purpose = "register" | "login";
 
 export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | null> }) {
@@ -46,18 +46,21 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
   }
 
   function start(next: Purpose) {
-    // 기존 가입 API와 함께 동작하도록 새 가입 화면은 인증 API를 붙일 때 활성화한다.
-    const verifyFirst = import.meta.env.VITE_PROMETHEUS_EMAIL_VERIFICATION === "1";
     setPurpose(next);
     setEmail("");
     setRetryAt(0);
-    move(next === "login" ? "login" : verifyFirst ? "email" : "register");
+    move(next === "login" ? "login" : "email");
   }
 
-  function finish(user: AccountUser) {
+  function finish(user: AccountUser | undefined) {
     if (!user?.email) throw new Error("로그인 정보를 확인하지 못했습니다. 다시 시도해 주세요.");
     setUser(user);
     dialogRef.current?.close();
+  }
+
+  async function login(form: HTMLFormElement) {
+    const password = new FormData(form).get("password");
+    finish(await postJson<AccountUser>("/api/auth/login", { email, password }));
   }
 
   async function submit(form: HTMLFormElement, resend = false) {
@@ -78,20 +81,30 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
         setNotice(resend ? "새 번호를 요청했습니다. 가장 최근에 받은 번호를 입력하세요." : "메일함을 확인해 주세요.");
       } else if (step === "code") {
         if (needsNewCode) return;
-        const result = await postJson<AccountUser | undefined>("/api/auth/verification/verify", { email, purpose, code });
-        if (purpose === "register") move("password");
-        else if (result?.email) finish(result);
-        else throw new Error("로그인 정보를 확인하지 못했습니다. 다시 로그인해 주세요.");
+        const path = "/api/auth/verification/verify";
+        const body = { email, purpose, code };
+        if (purpose === "login") {
+          finish(await postJson<AccountUser>(path, body));
+        } else {
+          const result = await postJson<{ verified: boolean }>(path, body);
+          if (result?.verified !== true) throw new Error("인증 결과를 확인하지 못했습니다. 새 번호를 요청해 주세요.");
+          move("password");
+        }
+      } else if (step === "login") {
+        await login(form);
       } else {
-        const path = step === "login" ? "/api/auth/login" : "/api/auth/register";
         const password = new FormData(form).get("password");
-        finish(await postJson<AccountUser>(path, { email, password }));
+        finish(await postJson<AccountUser>("/api/auth/register", { email, password }));
       }
     } catch (err) {
       if (err instanceof ApiError && step === "login" && err.code === "EMAIL_VERIFICATION_REQUIRED") {
         setPurpose("login");
         move("email");
         setNotice(err.detail);
+      } else if (err instanceof ApiError && err.code === "CHALLENGE_EXPIRED") {
+        setRetryAt(0);
+        move(purpose === "login" ? "login" : "email");
+        setError(err.detail);
       } else if (err instanceof ApiError && err.code === "NEW_VERIFICATION_CODE_REQUIRED") {
         setCode("");
         setNeedsNewCode(true);
@@ -107,9 +120,12 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
     }
   }
 
-  const title = { login: "로그인", register: "회원가입", email: "이메일 인증", code: "인증번호 입력", password: "비밀번호 설정" }[step];
-  const action = { login: "로그인", register: "회원가입", email: "인증번호 보내기", code: "인증번호 확인", password: "가입 완료" }[step];
-  const showPassword = step === "login" || step === "register" || step === "password";
+  const title = {
+    login: "로그인", email: "이메일 인증",
+    code: "인증번호 입력", password: "비밀번호 설정",
+  }[step];
+  const action = { login: "로그인", email: "인증번호 보내기", code: "인증번호 확인", password: "가입 완료" }[step];
+  const showPassword = step === "login" || step === "password";
 
   return (
     <dialog

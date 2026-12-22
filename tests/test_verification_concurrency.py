@@ -1,0 +1,90 @@
+"""동일한 임시 쿠키로 두 요청이 도착하는 경우를 독립적인 DB 연결로 확인한다."""
+import os
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Barrier
+from uuid import uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
+
+from prometheus_mind.api import app
+from prometheus_mind.db import get_db, make_engine
+from prometheus_mind.tables import EmailVerificationCode, EmailVerificationFailure
+
+
+@pytest.fixture(params=["sqlite", "mysql"] if os.getenv("PROMETHEUS_TEST_MYSQL_URL") else ["sqlite"])
+def engine(request, tmp_path):
+    url = f"sqlite:///{tmp_path / 'concurrency.db'}"
+    if request.param == "mysql":
+        url = os.environ["PROMETHEUS_TEST_MYSQL_URL"]
+        assert make_url(url).database == "prometheus_test"
+    config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+    config.attributes["database_url"] = url
+    command.upgrade(config, "head")
+    engine = make_engine(url)
+
+    def connection():
+        with Session(engine) as db:
+            yield db
+
+    app.dependency_overrides[get_db] = connection
+    try:
+        yield engine
+    finally:
+        app.dependency_overrides.pop(get_db)
+        engine.dispose()
+
+
+def simultaneous(path, body, cookies):
+    ready = Barrier(2)
+
+    def post():
+        client = TestClient(app)
+        client.cookies.update(cookies)
+        ready.wait(timeout=10)
+        return client.post("/api/auth/" + path, json=body).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [pool.submit(post) for _ in range(2)]
+        return sorted(result.result() for result in results)
+
+
+def test_single_delivery(engine, outbox):
+    body = {"email": f"{uuid4()}@example.org", "purpose": "register"}
+    assert simultaneous("verification/send", body, {}) == [200, 429]
+    assert len(outbox) == 1
+
+
+def test_no_lost_attempt_or_duplicate_success(engine, outbox):
+    client = TestClient(app)
+    body = {"email": f"{uuid4()}@example.org", "purpose": "register"}
+    assert client.post("/api/auth/verification/send", json=body).status_code == 200
+    code = outbox[-1][2]
+    wrong = "000001" if code == "000000" else "000000"
+    assert simultaneous("verification/verify", dict(body, code=wrong), client.cookies) == [400, 400]
+    with Session(engine) as db:
+        for model in (EmailVerificationFailure, EmailVerificationCode):
+            assert db.scalar(select(model.failed_attempts).where(model.email == body["email"])) == 2
+    assert simultaneous("verification/verify", dict(body, code=code), client.cookies) == [200, 400]
+
+
+def test_signup_grant_creates_one_session(engine, outbox):
+    from prometheus_mind.tables import User, UserSession
+
+    client = TestClient(app)
+    email = f"{uuid4()}@example.org"
+    body = {"email": email, "purpose": "register"}
+    assert client.post("/api/auth/verification/send", json=body).status_code == 200
+    assert client.post("/api/auth/verification/verify", json=dict(body, code=outbox[-1][2])).status_code == 200
+    account = {"email": email, "password": "signup-test-password"}
+    assert simultaneous("register", account, client.cookies) == [201, 403]
+    assert client.post("/api/auth/register", json=account).status_code == 403
+    with Session(engine) as db:
+        user_id = db.scalars(select(User.id).where(User.email == email)).one()
+        assert db.scalars(select(UserSession.id).where(UserSession.user_id == user_id)).one()

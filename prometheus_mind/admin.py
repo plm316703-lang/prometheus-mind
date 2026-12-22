@@ -16,6 +16,7 @@
 
 from sqlalchemy import select
 from prometheus_mind.tables import User, AuditLog
+from prometheus_mind.accounts import revoke_challenges
 from prometheus_mind.auth_sessions import delete_all_sessions
 
 ROLE_USER = "user"
@@ -84,6 +85,7 @@ def suspend_user(session, admin, user_id, reason):
     reason = _clean_reason(reason)
     target = _target(session, admin, user_id)
     target.is_active = False
+    revoke_challenges(session, target.id)
     _log(session, admin, "user.suspend", target.id, reason)
     session.commit()  # 정지와 기록이 함께 저장된다
     delete_all_sessions(session, target.id)

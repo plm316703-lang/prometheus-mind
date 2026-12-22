@@ -42,7 +42,7 @@ def db(engine):
 
 
 @pytest.fixture
-def client(engine):
+def client(engine, outbox):
     def test_db():
         with Session(engine) as s:
             yield s
@@ -184,12 +184,8 @@ def test_purge_with_nothing_to_do(db):
 
 # ---------------- API ----------------
 
-def _register(client, email="a@example.com"):
-    return client.post("/api/auth/register", json={"email": email, "password": PW})
-
-
-def test_api_change_password_logs_out_other_devices(client, engine):
-    _register(client)
+def test_api_change_password_logs_out_other_devices(client, verified_register, engine):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     other_device = TestClient(app)  # 두 번째 기기
     other_device.post("/api/auth/login", json={"email": "a@example.com", "password": PW})
     assert other_device.get("/api/auth/me").status_code == 200
@@ -205,8 +201,8 @@ def test_api_change_password_logs_out_other_devices(client, engine):
     ({"current_password": PW, "new_password": "short"}, 422),
     ({"current_password": PW}, 422),
 ])
-def test_api_change_password_errors(client, body, status):
-    _register(client)
+def test_api_change_password_errors(client, verified_register, body, status):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     assert client.post("/api/auth/password", json=body).status_code == status
 
 
@@ -214,8 +210,8 @@ def test_api_change_password_needs_login(client):
     assert client.post("/api/auth/password", json={"current_password": PW, "new_password": NEW_PW}).status_code == 401
 
 
-def test_api_delete_account_then_login_restores(client):
-    _register(client)
+def test_api_delete_account_then_login_restores(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     res = client.post("/api/auth/delete-account", json={"password": PW})
     assert res.status_code == 202
     assert "delete_after" in res.json()
@@ -227,14 +223,14 @@ def test_api_delete_account_then_login_restores(client):
     assert again.json()["deletion_cancelled"] is False
 
 
-def test_api_delete_account_wrong_password_is_403(client):
-    _register(client)
+def test_api_delete_account_wrong_password_is_403(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     assert client.post("/api/auth/delete-account", json={"password": "wrong-pw-xx"}).status_code == 403
     assert client.get("/api/auth/me").status_code == 200  # 실패하면 그대로 로그인 상태
 
 
-def test_api_login_lock_is_429_with_retry_after(client):
-    _register(client)
+def test_api_login_lock_is_429_with_retry_after(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     client.cookies.clear()
     for _ in range(MAX_FAILURES):
         assert client.post("/api/auth/login", json={"email": "a@example.com", "password": "wrong-pw-xx"}).status_code == 401

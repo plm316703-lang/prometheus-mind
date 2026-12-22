@@ -14,7 +14,7 @@
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, delete
 from sqlalchemy.exc import IntegrityError
-from prometheus_mind.tables import User, AuthIdentity, UserSession, LoginFailure
+from prometheus_mind.tables import AuthChallenge, User, AuthIdentity, UserSession, LoginFailure
 from prometheus_mind.passwords import hash_password, verify_password, needs_rehash
 
 PASSWORD_PROVIDER = "password"  # auth_identities.provider 값. 오타를 막으려고 이름을 붙여 둔다
@@ -112,8 +112,8 @@ def check_password_rules(password):
 
 
 # 회원가입: 성공하면 저장된 User를 돌려준다
-# session: DB와 대화하는 창구 (sqlalchemy.orm.Session). 저장 확정(commit)까지 이 함수가 한다
-def register_user(session, email, password, display_name=None):
+# API에서는 자동 로그인 세션까지 저장한 뒤 가입과 임시 권한 사용을 함께 확정한다.
+def register_user(session, email, password, display_name=None, *, verified_at=None, commit=True):
     email = normalize_email(email)
     check_password_rules(password)
     if display_name is not None:
@@ -127,7 +127,7 @@ def register_user(session, email, password, display_name=None):
 
     password_hash = hash_password(password)  # 느린 계산(Argon2)은 DB에 보내기 전에 미리 해 둔다
     try:
-        user = User(email=email, display_name=display_name)
+        user = User(email=email, display_name=display_name, email_verified_at=verified_at)
         session.add(user)
         session.flush()  # DB에 보내서 user.id를 확정한다 (아직 commit 전). 동시 가입이면 여기서 IntegrityError가 날 수 있다
         session.add(AuthIdentity(
@@ -136,7 +136,10 @@ def register_user(session, email, password, display_name=None):
             provider_uid=user.id,  # 비밀번호 열쇠의 고유번호는 그 사람의 id (이메일을 바꿔도 열쇠가 그대로 맞도록)
             password_hash=password_hash,
         ))
-        session.commit()
+        if commit:
+            session.commit()
+        else:
+            session.flush()
     except IntegrityError:
         # 위에서 찾아본 직후, 같은 이메일로 다른 요청이 먼저 저장한 경우 (동시 가입)
         # DB의 uq_users_email 규칙이 막아 주므로 같은 오류로 바꿔서 알린다
@@ -178,7 +181,6 @@ def _record_failure(session, email, now):
 # 로그인: 이메일·비밀번호가 맞으면 User, 아니면 None. 잠겨 있으면 LoginLockedError
 # "없는 이메일"과 "틀린 비밀번호"를 구분해서 돌려주지 않는 이유:
 #   구분해서 알려 주면, 남의 이메일이 이 사이트에 가입돼 있는지를 알아낼 수 있다 (0019 2항)
-# 탈퇴 유예 중인 사람도 로그인할 수 있다 → 로그인 API가 cancel_deletion()으로 복구한다
 def authenticate(session, email, password, now=None):
     now = now or _utc_now()
     try:
@@ -220,6 +222,10 @@ def authenticate(session, email, password, now=None):
 # ---- 비밀번호 변경 (7단계) ----
 # 현재 비밀번호를 다시 확인하는 이유: 잠깐 자리를 비운 사이 남이 내 컴퓨터로 비밀번호를 바꾸는 것을 막는다
 # 다른 기기 로그아웃은 API가 auth_sessions.delete_all_sessions()로 한다 (이 파일은 세션을 모른다)
+def revoke_challenges(session, user_id):
+    session.execute(delete(AuthChallenge).where(AuthChallenge.user_id == user_id))
+
+
 def change_password(session, user, current_password, new_password):
     identity = _password_identity(session, user.id)
     if identity is None or identity.password_hash is None:
@@ -229,6 +235,7 @@ def change_password(session, user, current_password, new_password):
     check_password_rules(new_password)
     if new_password == current_password:
         raise WeakPasswordError("새 비밀번호가 지금 비밀번호와 같습니다.")
+    revoke_challenges(session, user.id)
     identity.password_hash = hash_password(new_password)
     session.commit()
 

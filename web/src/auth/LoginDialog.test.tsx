@@ -14,17 +14,15 @@ function State() {
 }
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
 async function openDialog() {
-  vi.stubEnv("VITE_PROMETHEUS_EMAIL_VERIFICATION", "1");
   const routes: Record<string, [number, unknown]> = {
     "/api/auth/me": [401, { detail: "로그인 필요" }],
     "/api/auth/login": [403, { code: "EMAIL_VERIFICATION_REQUIRED", detail: "인증 필요" }],
     [send]: [200, { retry_after: 60 }],
-    [verify]: [200, {}],
+    [verify]: [200, { verified: true }],
     "/api/auth/register": [201, { email }],
   };
   const fetch = mockApi(routes);
@@ -96,5 +94,23 @@ it("만료 후에는 새 번호를 요구하며 발송 제한을 로그인 성�
   routes[send] = [429, { code: "RATE_LIMITED", detail: "발송 한도 초과" }];
   fireEvent.click(screen.getByText("인증번호 재전송"));
   await screen.findByText("발송 한도 초과");
+  expect(screen.getByText("false")).toBeTruthy();
+});
+
+it("가입 권한이 만료되면 비밀번호를 지우고 이메일 단계로 돌아간다", async () => {
+  const { routes, dialog, input, submit } = await openDialog();
+  fireEvent.click(screen.getByText("회원가입"));
+  input("email", email);
+  submit();
+  await screen.findByText("인증번호 입력");
+  input("code", "012345");
+  submit();
+  await screen.findByText("비밀번호 설정");
+  routes["/api/auth/register"] = [403, { code: "CHALLENGE_EXPIRED", detail: "인증을 다시 시작하세요." }];
+  input("password", "dummy-only");
+  submit();
+  await screen.findByText("인증을 다시 시작하세요.");
+  expect(dialog.querySelector("[name=password]")).toBeNull();
+  expect((dialog.querySelector("[name=email]") as HTMLInputElement).value).toBe(email);
   expect(screen.getByText("false")).toBeTruthy();
 });
