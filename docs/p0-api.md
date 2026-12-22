@@ -65,7 +65,7 @@ export interface Attempt extends AttemptRequest {
 ```
 
 - getLesson(id: string) → Promise<Lesson> (GET /api/lessons/{id})
-- askTutor(body: TutorRequest, signal?: AbortSignal) → Promise<TutorResponse> (POST /api/tutor)
+- askTutor(body: TutorRequest, signal?: AbortSignal) → Promise<TutorResponse | OutsideNotice> (POST /api/tutor)
 - getAttempts() → Promise<Attempt[]> (GET /api/attempts, 저장 순서)
 - saveAttempt(body: AttemptRequest) → Promise<Attempt> (POST /api/attempts)
 
@@ -76,6 +76,7 @@ export interface Attempt extends AttemptRequest {
 그림이 없으면 생략한다. 처음 그림을 모두 지운 경우 수정본에 빈 목록 둘을 남긴다.
 그림과 설명 보내기를 누르면 student 요청에만 diagram을 넣고 모델에는 모양·글·연결과 설명만 보낸다.
 input은 사용자가 전송을 선택한 현재 문자열만 최대 4000자. 독립 수행 중 호출 금지(403).
+단원에 없는 질문이면 { source: "outside", text, model: null } 안내를 준다. 이 안내는 ai_sources에 저장하지 않는다.
 로컬 응답이 15초 안에 없으면 hint와 model null로 첫 힌트 또는 학생 질문을 준다.
 취소 버튼은 AbortController로 연결한다. 독립 수행 전 기존 요청도 취소한다.
 도움 내역과 응답은 사용자가 저장할 때만 포함한다. 빈 문자열과 빈 목록으로 미수행을 표현한다.
@@ -96,12 +97,15 @@ run 결과는 Promise<{stdout:string,stderr:string,error:{type:string,message:st
 ## 실행과 저장
 
 로컬 AI는 기본으로 LM Studio(127.0.0.1:1234, OpenAI 호환 /v1)를 쓴다 (2026-12-20 승인).
-LM Studio에서 서버를 켜고(`lms server start`) 모델을 미리 불러 둔다. 모델이 불러와 있지 않으면 묻지 않고 사전 작성 힌트를 쓴다.
+`./run.sh`가 LM Studio 서버와 모델 두 개를 자동으로 켜고, 끌 때는 자기가 켠 것만 끈다(`prometheus_mind/lmstudio_server.py`).
+직접 켜도 된다(`lms server start`, `lms load 모델이름`). 모델은 자동으로 내려받지 않는다. 모델이 불러와 있지 않으면 묻지 않고 사전 작성 힌트를 쓴다.
 
 | 환경 변수 | 기본값 | 뜻 |
 |---|---|---|
 | `PROMETHEUS_LOCAL_AI` | `lmstudio` | `ollama`로 바꾸면 아래 Ollama 설정을 쓴다. 다른 값이면 AI에 묻지 않는다 |
-| `PROMETHEUS_LMSTUDIO_MODEL` | `qwen/qwen4-35b-a3b` | LM Studio에 불러 둔 모델 이름 |
+| `PROMETHEUS_LOCAL_AI_START` | `1` | `0`이면 `run.sh`가 LM Studio를 켜지 않는다 |
+| `PROMETHEUS_LMSTUDIO_MODEL` | `gemma-4-e4b-it-qat` | 튜터·AI 학생이 쓸 모델 이름 |
+| `PROMETHEUS_LMSTUDIO_EMBED_MODEL` | `text-embedding-qwen3-embedding-0.6b` | 단원 검색에 쓸 임베딩 모델 이름 |
 | `PROMETHEUS_LMSTUDIO_PORT` | `1234` | LM Studio 서버 포트 (주소는 127.0.0.1 고정) |
 
 생각(reasoning) 단계는 끄고(`reasoning_effort: "none"`) 요청한다. 길이 제한에 잘린 답은 쓰지 않는다.

@@ -16,6 +16,8 @@ interface Options {
   client: TutorClient | null; // null = 로컬 AI 연결 안 됨 → 바로 미리 써 둔 글을 쓴다
   role: "tutor" | "student";
   lessonId: string;
+  code?: string; // 학습자의 지금 코드. 보낸 순간의 코드를 함께 보낸다
+  error?: string; // 방금 실행에서 난 오류
   speaker: "tutor" | "student"; // 답하는 쪽 이름표
   fallback: () => string; // 미리 써 둔 글을 하나 꺼내 주는 함수 (힌트는 부를 때마다 다음 것)
   initial?: ChatMessage[]; // 처음부터 보여 줄 메시지 (예: AI 학생의 사전 작성 질문)
@@ -27,7 +29,7 @@ export interface Thinking {
   elapsed: number; // 초
 }
 
-export function useTutorChat({ client, role, lessonId, speaker, fallback, initial = [], onResponse }: Options) {
+export function useTutorChat({ client, role, lessonId, code, error, speaker, fallback, initial = [], onResponse }: Options) {
   const [messages, setMessages] = useState<ChatMessage[]>(initial);
   const [thinking, setThinking] = useState<Thinking | null>(null);
   const nextId = useRef(initial.length + 1);
@@ -88,7 +90,7 @@ export function useTutorChat({ client, role, lessonId, speaker, fallback, initia
         pushPrepared(`로컬 AI가 ${TUTOR_FALLBACK_MS / 1000}초 안에 답하지 않아 사전 작성 내용을 보여 드립니다.`);
       }, TUTOR_FALLBACK_MS);
 
-      client({ role, lesson_id: lessonId, input, independent: false }, abort.signal)
+      client({ role, lesson_id: lessonId, input, code: code?.slice(0, TUTOR_INPUT_MAX), error, independent: false }, abort.signal)
         .then((response) => {
           if (token.current !== mine || abort.signal.aborted) return; // 늦게 온 답 → 버림
           abortCurrent();
@@ -96,6 +98,11 @@ export function useTutorChat({ client, role, lessonId, speaker, fallback, initia
           // 화면이 가진 "다음" 사전 작성 글로 바꿔 보여 준다 (같은 힌트가 되풀이되지 않고, 연 힌트로도 기록된다)
           if (response.source === "hint") {
             pushPrepared("이번에는 사전 작성 내용을 보여 드립니다.");
+            return;
+          }
+          // 단원에 없는 질문: 서버가 미리 써 둔 안내다. 힌트를 쓰지 않고, 받은 답 기록(onResponse)에도 넣지 않는다
+          if (response.source === "outside") {
+            push({ speaker, source: "prepared", text: response.text, model: null, outside: true });
             return;
           }
           push({ speaker, source: messageSource(response), text: response.text, model: response.model });
@@ -107,7 +114,7 @@ export function useTutorChat({ client, role, lessonId, speaker, fallback, initia
           pushPrepared("로컬 AI 요청이 실패해 사전 작성 내용을 보여 드립니다.");
         });
     },
-    [abortCurrent, client, fallback, lessonId, push, pushPrepared, role, speaker],
+    [abortCurrent, client, code, error, fallback, lessonId, push, pushPrepared, role, speaker],
   );
 
   // 생각 중일 때 1초마다 경과 시간을 늘린다

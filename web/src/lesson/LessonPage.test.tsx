@@ -180,7 +180,7 @@ describe("코드 실행", () => {
 
 describe("출처 배지와 튜터", () => {
   it("사전 작성 힌트에는 '사전 작성', 로컬 AI 답에는 '로컬 AI · 제안' 배지를 붙인다", async () => {
-    const tutor: TutorClient = async () => ({ source: "ollama", text: "AI의 제안 답", model: "qwen3:8b" });
+    const tutor = vi.fn<TutorClient>(async () => ({ source: "ollama", text: "AI의 제안 답", model: "qwen3:8b" }));
     await renderLesson({ tutor });
     goStep("직접 작성·실행");
     fireEvent.click(screen.getByRole("button", { name: /힌트 1 열기/ }));
@@ -195,6 +195,27 @@ describe("출처 배지와 튜터", () => {
     const panel = screen.getByRole("complementary", { name: "튜터" });
     expect(within(panel).getByText("AI의 제안 답")).toBeTruthy();
     expect(within(panel).getByText("로컬 AI · 제안")).toBeTruthy();
+    expect(typeof tutor.mock.calls[0][0].code).toBe("string"); // 지금 코드도 함께 보낸다
+  });
+
+  it("방금 실행에서 난 오류를 튜터에게 알려 주고, 다시 실행해 오류가 사라지면 보내지 않는다", async () => {
+    const tutor = vi.fn<TutorClient>(async () => ({ source: "lmstudio", text: "무엇이 다른가요?", model: "m" }));
+    await renderLesson({ tutor });
+    goStep("직접 작성·실행");
+    fireEvent.click(screen.getByRole("button", { name: "튜터에게 묻기" }));
+    const ask = async () => {
+      fireEvent.change(screen.getByLabelText("튜터에게 보낼 질문"), { target: { value: "왜 안 돼요?" } });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "보내기" })); });
+      return tutor.mock.calls.at(-1)![0].error;
+    };
+    expect(await ask()).toBeUndefined(); // 아직 실행하지 않았다
+    setEditor("연습 코드 편집기", 'print("1" + 2)');
+    await runAndWait();
+    expect(screen.getByText(/종류가 다른 값끼리 계산했어요/)).toBeTruthy(); // 한 줄 안내도 errors.json에서 읽는다
+    expect(await ask()).toMatch(/^TypeError \(1번째 줄\): /);
+    setEditor("연습 코드 편집기", "print(1)");
+    await runAndWait();
+    expect(await ask()).toBeUndefined();
   });
 
   it("서버가 hint로 답하면 다음 사전 작성 힌트를 '사전 작성' 배지와 함께 차례로 보여 준다", async () => {

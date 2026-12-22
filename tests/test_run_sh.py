@@ -66,6 +66,7 @@ def make_env(tmp_path, api_port, web_port, path_prefix=None):  # 임시 폴더�
         PROMETHEUS_WEB_PORT=str(web_port),
         PROMETHEUS_DATA_DIR=str(tmp_path / "local"),
         PROMETHEUS_DEMO_DATA_DIR=str(tmp_path / "demo"),
+        PROMETHEUS_LOCAL_AI_START="0",  # 테스트가 진짜 LM Studio를 켜지 않게 한다
     )
     if path_prefix:
         env["PATH"] = f"{path_prefix}{os.pathsep}{env['PATH']}"
@@ -436,3 +437,43 @@ def test_npm_killed_leaves_no_server_and_same_ports_restart(tmp_path):
         assert not is_listening(web_port)
     finally:
         again.force_stop()
+
+
+# --- 6. 로컬 AI 자동 켜기 (가짜 lms) --------------------------------------------
+
+FAKE_LMS = '''#!/bin/sh
+# LM Studio의 lms를 흉내 낸다. 켜고 끈 명령만 기록하고, 켠 모델은 파일로 기억한다
+case "$1 $2" in
+  "server status") echo '{"running":false,"port":1234}'; exit 0 ;;
+  "ls --json") echo '[{"modelKey":"tutor-m"},{"modelKey":"search-m"}]'; exit 0 ;;
+  "ps --json")
+    out=""; for f in "$FAKE_LMS_DIR"/m-*; do [ -e "$f" ] && out="$out,{\\"identifier\\":\\"${f##*/m-}\\"}"; done
+    echo "[${out#,}]"; exit 0 ;;
+esac
+echo "$1 $2" >> "$FAKE_LMS_DIR/log"
+case "$1" in load) touch "$FAKE_LMS_DIR/m-$2" ;; unload) rm "$FAKE_LMS_DIR/m-$2" ;; esac
+'''
+
+
+@FULL_RUN_SKIP
+def test_local_ai_starts_with_app_and_stops_with_ctrl_c(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "lms").write_text(FAKE_LMS)
+    (bin_dir / "lms").chmod(0o755)
+    env = make_env(tmp_path, free_port(), free_port(), path_prefix=bin_dir)
+    env.update(PROMETHEUS_LOCAL_AI_START="1", PROMETHEUS_LOCAL_AI="lmstudio", FAKE_LMS_DIR=str(tmp_path),
+               PROMETHEUS_LMSTUDIO_MODEL="tutor-m", PROMETHEUS_LMSTUDIO_EMBED_MODEL="search-m", TMPDIR=str(tmp_path))
+    run = Running(env, "--demo")
+    try:
+        run.wait_ready()
+        end = time.time() + 20
+        while "로컬 AI 준비 완료" not in run.output() and time.time() < end:
+            time.sleep(0.1)
+        log = tmp_path / "log"
+        assert log.read_text().splitlines() == ["server start", "load tutor-m", "load search-m"]
+        assert run.ctrl_c() == 130
+        assert log.read_text().splitlines()[3:] == ["unload tutor-m", "unload search-m", "server stop"]
+        assert not list(tmp_path.glob("prometheus-local-ai.*"))  # 켠 목록 파일도 지운다
+    finally:
+        run.force_stop()

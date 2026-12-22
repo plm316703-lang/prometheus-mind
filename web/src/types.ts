@@ -167,12 +167,38 @@ export interface TutorRequest {
   role: "tutor" | "student";
   lesson_id: string;
   input: string;
+  code?: string; // 튜터가 볼 학습자의 지금 코드
+  error?: string; // 방금 실행에서 난 오류. 예: "TypeError (2번째 줄): …"
   independent: boolean;
 }
 export interface TutorResponse {
   source: "ollama" | "lmstudio" | "hint";
   text: string;
   model: string | null;
+}
+// 단원에 없는 질문에 서버가 주는 안내. TutorResponse가 아니므로 학습 기록(ai_sources)에 넣지 않는다
+export interface OutsideNotice {
+  source: "outside";
+  text: string;
+  model: null;
+}
+// 「더 도움받기」: 질문과 관련 있는 단원 원문이나 오류 설명
+export interface PassageRequest {
+  lesson_id: string;
+  input: string;
+  error?: string;
+  independent: boolean;
+}
+export interface Passage {
+  kind: "lesson" | "error";
+  lesson_id: string | null; // 오류 설명이면 null
+  title: string; // 출처로 보여 줄 단원 이름이나 오류 이름
+  text: string;
+  current: boolean; // 지금 배우는 단원인가
+}
+export interface PassageResponse {
+  passages: Passage[];
+  method: "embedding" | "keyword";
 }
 export interface AttemptRequest {
   diagram_before?: Diagram;

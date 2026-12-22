@@ -4,8 +4,9 @@
 // 실행기가 연결되지 않았으면(null) 버튼을 막고 이유를 보여 준다
 import { useEffect, useRef, useState } from "react";
 import { Flame } from "../design/Flame";
+import { errorAdvice } from "../content/errors";
 import { DEFAULT_RUN_OPTIONS, SUPPORTED_SYNTAX_NOTE } from "../services/codeRunner";
-import type { CodeRunner, RunError, RunResult, RunnerStatus } from "../services/codeRunner";
+import type { CodeRunner, RunResult, RunnerStatus } from "../services/codeRunner";
 import "./lesson.css";
 import { CodeEditor } from "./CodeEditor";
 import { isPass } from "./compare";
@@ -25,33 +26,6 @@ export function useRunnerStatus(runner: CodeRunner | null): RunnerStatus | null 
     return runner.onStatus(setStatus); // onStatus가 돌려준 구독 해제 함수를 정리 함수로 쓴다
   }, [runner]);
   return runner ? status : null;
-}
-
-// 오류 종류별로 학습자에게 건넬 한 줄 안내 (결정 0020: 진짜 Python의 오류 이름 기준)
-// 오류 메시지 원문(영어)은 그대로 보여 주고, 초보자가 무엇을 확인하면 되는지를 한국어로 덧붙인다
-function errorAdvice(error: RunError): string {
-  switch (error.type) {
-    case "SyntaxError":
-      return "문법이 맞지 않아요. 괄호·따옴표가 짝이 맞는지, if·for 줄 끝에 콜론(:)이 있는지 확인해 보세요.";
-    case "IndentationError":
-      return "들여쓰기(줄 앞 빈칸)가 맞지 않아요. 같은 묶음의 줄은 빈칸 수를 똑같이 맞춰 보세요.";
-    case "NameError":
-      return "그 이름의 변수나 함수를 먼저 만들었는지, 철자(대소문자 포함)가 같은지 확인해 보세요.";
-    case "TypeError":
-      return "종류가 다른 값끼리 계산했어요. 예를 들어 글자(문자열)와 숫자는 바로 더할 수 없어요. str()이나 int()로 종류를 맞춰 보세요.";
-    case "ValueError":
-      return "값의 모양이 맞지 않아요. 예를 들어 int(\"abc\")처럼 숫자로 바꿀 수 없는 글자를 바꾸려 했는지 확인해 보세요.";
-    case "ZeroDivisionError":
-      return "0으로 나눌 수 없어요. 나누는 값이 0이 되는지 확인해 보세요.";
-    case "IndexError":
-      return "목록에 없는 자리 번호를 썼어요. 번호는 0부터 시작해요.";
-    case "KeyError":
-      return "딕셔너리에 없는 키를 찾았어요. 키의 철자를 확인해 보세요.";
-    case "RunnerError":
-      return "실행기를 준비하지 못했어요. 잠시 뒤 다시 실행해 보세요. 계속되면 새로 고침(F5)을 해 보세요.";
-    default:
-      return "";
-  }
 }
 
 interface Props {
@@ -149,7 +123,7 @@ function ResultView({ result, expected, passed }: { result: RunResult; expected?
             <strong>{result.error.type}</strong>
             {result.error.line !== null && <> · {result.error.line}번째 줄</>}: {result.error.message}
           </p>
-          {errorAdvice(result.error) && <p className="output__advice">{errorAdvice(result.error)}</p>}
+          {errorAdvice(result.error.type) && <p className="output__advice">{errorAdvice(result.error.type)}</p>}
         </div>
       )}
       {expected !== undefined && passed && (

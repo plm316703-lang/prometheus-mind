@@ -10,6 +10,7 @@ import { PYTHON_COURSE } from "../content/course";
 import { Flame } from "../design/Flame";
 import { useServices } from "../services";
 import { DEFAULT_RUN_OPTIONS } from "../services/codeRunner";
+import { isPythonError } from "../content/errors";
 import type { CodeRunner, RunResult } from "../services/codeRunner";
 import type { AttemptRequest, Lesson, TutorResponse } from "../types";
 import { buildAttempt, failureSummary } from "./attempt";
@@ -19,6 +20,7 @@ import { CodeWorkspace } from "./CodeWorkspace";
 import { outputMatches } from "./compare";
 import { ConceptMap, emptyDiagram } from "./Diagram";
 import type { Diagram } from "../types";
+import { InlineCode } from "./InlineCode";
 import { StudentPanel } from "./StudentPanel";
 import { TutorPanel } from "./TutorPanel";
 import "./lesson.css";
@@ -76,12 +78,13 @@ export function LessonPage() {
 }
 
 function Lesson({ lesson }: { lesson: Lesson }) {
-  const { runner, tutor, saveAttempt } = useServices();
+  const { runner, tutor, findPassages, saveAttempt } = useServices();
   const [step, setStep] = useState<StepKey>("learn");
   const [graph, setGraph] = useState(emptyDiagram);
   const [studentReply, setStudentReply] = useState<TutorResponse>();
   const [tutorOpen, setTutorOpen] = useState(false);
   const [hintsShown, setHintsShown] = useState(0); // 지금까지 연 사전 작성 힌트 수
+  const [lastError, setLastError] = useState<string>(); // 방금 실행에서 난 오류 (튜터에게 알려 준다. 기록에는 따로 남기지 않는다)
   const hintsShownRef = useRef(0); // 튜터 fallback이 연속으로 불릴 때도 정확히 다음 힌트를 주기 위해
   const [progress, setProgress] = useState<LessonProgress>({
     firstCode: null,
@@ -179,14 +182,16 @@ function Lesson({ lesson }: { lesson: Lesson }) {
                 expected={lesson.expected_output}
                 editorLabel="연습 코드 편집기"
                 inputs={lesson.inputs}
-                onResult={(result, passed) =>
+                onResult={(result, passed) => {
+                  // 다시 실행해서 오류가 사라지면 지난 오류도 지운다
+                  setLastError(result.error && isPythonError(result.error.type) ? failureSummary(result).slice(0, 1000) : undefined);
                   setProgress((p) => ({
                     ...p,
                     firstCode: p.firstCode ?? p.code, // 처음 실행한 코드 (실패해도 남긴다)
                     output: result.stdout,
                     failures: passed ? p.failures : [...p.failures, failureSummary(result)],
-                  }))
-                }
+                  }));
+                }}
               />
               </div>
             </>
@@ -279,7 +284,7 @@ function Lesson({ lesson }: { lesson: Lesson }) {
       </div>
 
       {tutorOpen && !independent && step !== "done" && (
-        <TutorPanel client={tutor} lessonId={lesson.id} nextHint={nextHint} onClose={() => setTutorOpen(false)} onResponse={addSource} />
+        <TutorPanel client={tutor} findPassages={findPassages} lessonId={lesson.id} code={progress.code} error={lastError} nextHint={nextHint} onClose={() => setTutorOpen(false)} onResponse={addSource} />
       )}
     </div>
   );
@@ -293,16 +298,6 @@ function StepTitle({ index, title }: { index: number; title: string }) {
       <p className="eyebrow">단계 {index}</p>
       <h1>{title}</h1>
     </header>
-  );
-}
-
-// `코드` 표시를 고정폭 글자로 바꿔 그린다
-function InlineCode({ text }: { text: string }) {
-  const parts = text.split("`");
-  return (
-    <>
-      {parts.map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : <span key={i}>{part}</span>))}
-    </>
   );
 }
 

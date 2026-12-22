@@ -157,6 +157,11 @@
 .chat__composer { display: flex; flex-direction: column; gap: var(--space-2); }
 .chat__composer textarea { min-height: 5rem; }
 .chat__composer button { align-self: flex-end; }
+/* 「더 도움받기」: 단원 원문과 출처 */
+.passages { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
+.passages__item { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-accent-soft); border-radius: var(--radius-md); }
+.passages__item .chat__meta { margin: 0; }
+.passages__ask { margin-bottom: var(--space-3); }
 .student-panel { margin-top: var(--space-4); }
 
 /* 태블릿: 튜터 칸을 본문 아래로 */

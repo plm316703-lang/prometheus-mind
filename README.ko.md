@@ -54,6 +54,8 @@ uv run pytest
 - 8000번이나 5173번 포트를 이미 다른 프로그램(예: 다른 창에서 켠 `run.sh`)이 쓰고 있으면, 아무것도 바꾸지 않고 안내 문구와 함께 멈춥니다. 그 창에서 먼저 Ctrl+C로 끄고 다시 실행하세요. `run.sh`는 자기가 켠 서버만 끕니다.
 - 다른 폴더를 쓰려면 `PROMETHEUS_DATA_DIR=/원하는/폴더 ./run.sh` 처럼 실행합니다.
 
+[LM Studio](https://lmstudio.ai/)가 설치되어 있으면 `./run.sh`가 AI 튜터에 쓰는 로컬 서버와 모델 두 개(`gemma-4-e4b-it-qat`, `text-embedding-qwen3-embedding-0.6b`)도 함께 켭니다. **Ctrl+C**를 누르면 스크립트가 켠 것만 끕니다. 모델을 자동으로 내려받지는 않으며, LM Studio가 없어도 미리 써 둔 힌트로 학습할 수 있습니다. 자동으로 켜지 않으려면 `.env`에 `PROMETHEUS_LOCAL_AI_START=0`을 적습니다.
+
 ### Windows: 더블클릭으로 실행
 
 uv, Node.js, Docker Desktop을 설치하고 Docker Desktop을 켠 뒤, 저장소 폴더에서 파일을 더블클릭합니다. 준비되면 브라우저가 저절로 열립니다.

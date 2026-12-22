@@ -18,9 +18,20 @@ def provider():
     return PROVIDERS.get(os.environ.get("PROMETHEUS_LOCAL_AI", "lmstudio"))
 
 
-async def query(body: TutorRequest | None = None) -> TutorResponse | None:
+async def query(body: TutorRequest | None = None, related: str = "") -> TutorResponse | None:
+    # related: 질문과 관련 있는 단원 글. 튜터가 엉뚱한 질문을 하지 않도록 함께 보여 준다
     chosen = provider()
-    return None if chosen is None else await chosen.query(body)
+    return None if chosen is None else await chosen.query(body, related)
+
+
+async def embed(texts: list[str]) -> list[list[float]] | None:
+    # 단원 검색용. LM Studio를 고른 경우에만 묻는다. None이면 글자 비교로 찾는다
+    return await lmstudio.embed(texts) if provider() is lmstudio else None
+
+
+async def choose(system: str, question: str) -> str | None:
+    # 단원에 있는 질문인지 번호로 고르게 한다. 단원 검색과 짝이라서 LM Studio를 고른 경우에만 묻는다
+    return await lmstudio.choose(system, question) if provider() is lmstudio else None
 
 
 if __name__ == "__main__":
