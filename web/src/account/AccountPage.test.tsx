@@ -168,6 +168,50 @@ describe("내 데이터 내려받기", () => {
   });
 });
 
+describe("탈퇴", () => {
+  const LEAVE = "/api/auth/delete-account";
+  async function confirm(answer: [number, unknown]) {
+    const fetchMock = open({ [LEAVE]: answer });
+    fireEvent.click(await screen.findByRole("button", { name: "탈퇴하기" }));
+    const input = screen.getByLabelText("탈퇴 확인용 비밀번호");
+    fireEvent.change(input, { target: { value: "my-password" } });
+    const sent = () => fetchMock.mock.calls.filter(([url]) => url === LEAVE);
+    return { sent, submit: () => fireEvent.submit(input.closest("form")!) };
+  }
+
+  it("비밀번호를 확인하기 전에는 보내지 않고, 취소하면 칸이 닫힌다", async () => {
+    const { sent } = await confirm([202, { delete_after: "2026-12-29T01:00:00+00:00" }]);
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    expect(screen.queryByLabelText("탈퇴 확인용 비밀번호")).toBeNull();
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("신청하면 한 번만 보내고, 로그아웃된 화면에 삭제 예정 시각을 보여 준다", async () => {
+    const { sent, submit } = await confirm([202, { delete_after: "2026-12-29T01:00:00+00:00" }]);
+    submit();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "처리 중…" }).disabled).toBe(true);
+    const notice = await screen.findByText(/탈퇴를 신청했습니다/);
+    expect(notice.querySelector("time")!.dateTime).toBe("2026-12-29T01:00:00+00:00");
+    expect(screen.getByRole("button", { name: "로그인" })).toBeTruthy();
+    expect(sent()).toHaveLength(1);
+    expect(JSON.parse(sent()[0][1]!.body as string)).toEqual({ password: "my-password" });
+  });
+
+  it("비밀번호가 틀리면(403) 이유를 알리고 로그인을 유지한다", async () => {
+    const { submit } = await confirm([403, { detail: "현재 비밀번호가 맞지 않습니다." }]);
+    submit();
+    expect((await screen.findByRole("alert")).textContent).toBe("현재 비밀번호가 맞지 않습니다.");
+    expect(screen.getByRole("button", { name: "내 계정" })).toBeTruthy();
+  });
+
+  it("로그인이 끝났으면(401) 탈퇴를 신청했다고 알리지 않는다", async () => {
+    const { submit } = await confirm([401, { detail: "로그인이 필요합니다." }]);
+    submit();
+    expect(await screen.findByText(/오른쪽 위의 로그인 버튼/)).toBeTruthy();
+    expect(screen.queryByText(/탈퇴를 신청했습니다/)).toBeNull();
+  });
+});
+
 describe("비밀번호 변경", () => {
   async function submit(confirm: string) {
     const form = (await screen.findByLabelText("현재 비밀번호")).closest("form")!;

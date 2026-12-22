@@ -38,6 +38,13 @@ export function changeNickname(nickname: string): Promise<AccountUser> {
   return patchJson<AccountUser>("/api/auth/me", { display_name: nickname });
 }
 
+// 탈퇴를 신청한다. 성공하면 서버가 모든 기기를 로그아웃시키고 삭제 예정 시각(ISO 8601)을 돌려준다
+// 실패: 403 = 비밀번호가 틀림, 401 = 로그인이 끝남 (비밀번호를 5번 틀린 경우 포함)
+export async function requestDeletion(password: string): Promise<string> {
+  const { delete_after } = await postJson<{ delete_after: string }>("/api/auth/delete-account", { password });
+  return delete_after;
+}
+
 // 내 데이터를 JSON 파일로 받는다. 실패: 401 = 로그인이 끝남
 export function exportMyData(): Promise<{ blob: Blob; name: string }> {
   return getFile("/api/auth/export", "prometheus-export.json");
