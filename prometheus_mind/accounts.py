@@ -12,9 +12,10 @@
 # ============================================================
 
 from datetime import datetime, timedelta, timezone
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, update
 from sqlalchemy.exc import IntegrityError
 from prometheus_mind.tables import AuthChallenge, User, AuthIdentity, UserSession, LoginFailure
+from prometheus_mind.account_rules import evaluate_account_recovery
 from prometheus_mind.passwords import hash_password, verify_password, needs_rehash
 
 PASSWORD_PROVIDER = "password"  # auth_identities.provider 값. 오타를 막으려고 이름을 붙여 둔다
@@ -181,7 +182,15 @@ def _record_failure(session, email, now):
 # 로그인: 이메일·비밀번호가 맞으면 User, 아니면 None. 잠겨 있으면 LoginLockedError
 # "없는 이메일"과 "틀린 비밀번호"를 구분해서 돌려주지 않는 이유:
 #   구분해서 알려 주면, 남의 이메일이 이 사이트에 가입돼 있는지를 알아낼 수 있다 (0019 2항)
-def authenticate(session, email, password, now=None):
+def recovery_status(user, now):
+    requested = user.deletion_requested_at
+    return evaluate_account_recovery(
+        as_utc(requested) if requested is not None else None, now, DELETION_GRACE, user.is_active
+    )
+
+
+# 유예 중이면 비밀번호 확인까지만 허용한다. 복구 확정 전에는 로그인하지 않는다.
+def authenticate(session, email, password, now=None, *, commit_success=True):
     now = now or _utc_now()
     try:
         email = normalize_email(email)
@@ -190,9 +199,10 @@ def authenticate(session, email, password, now=None):
     if not isinstance(password, str) or len(password) > MAX_PASSWORD_LENGTH:
         return None
 
+    # 재설정과 로그인이 겹쳐도 이전 비밀번호로 새 세션이 뒤늦게 생기지 않게 한다.
+    user = session.scalar(select(User).where(User.email == email).with_for_update())
     _check_not_locked(session, email, now)  # 잠겨 있으면 비밀번호를 확인하지도 않는다 (맞혀도 소용없게)
 
-    user = session.scalar(select(User).where(User.email == email))
     identity = _password_identity(session, user.id) if user is not None else None
 
     if identity is None or identity.password_hash is None:
@@ -202,11 +212,7 @@ def authenticate(session, email, password, now=None):
         _record_failure(session, email, now)  # 없는 이메일도 똑같이 센다 (잠금으로 가입 여부를 알 수 없게)
         return None
 
-    if (
-        not verify_password(identity.password_hash, password)
-        or not user.is_active  # 관리자 정지 계정은 비밀번호가 맞아도 실패
-        or (user.deletion_requested_at is not None and now - as_utc(user.deletion_requested_at) >= DELETION_GRACE)  # 유예가 끝난 탈퇴 계정
-    ):
+    if not verify_password(identity.password_hash, password) or recovery_status(user, now) in ("SUSPENDED", "EXPIRED"):
         _record_failure(session, email, now)
         return None
 
@@ -215,7 +221,8 @@ def authenticate(session, email, password, now=None):
     # 해시 강도를 올렸을 때를 위한 준비: 원문을 아는 지금, 새 강도로 다시 해시해 저장한다
     if needs_rehash(identity.password_hash):
         identity.password_hash = hash_password(password)
-    session.commit()
+    if commit_success:
+        session.commit()
     return user
 
 
@@ -243,7 +250,7 @@ def change_password(session, user, current_password, new_password):
 # ---- 회원 탈퇴 (7단계, 0019 3항) ----
 
 # 탈퇴 요청: 비밀번호를 다시 확인하고 요청 시각을 적는다. 완전 삭제 예정 시각을 돌려준다
-# 로그아웃(모든 세션 삭제)은 API가 한다
+# 탈퇴 신청과 모든 기기 로그아웃을 같은 트랜잭션에서 처리한다.
 def request_deletion(session, user, password, now=None):
     now = now or _utc_now()
     identity = _password_identity(session, user.id)
@@ -251,17 +258,29 @@ def request_deletion(session, user, password, now=None):
         raise NoPasswordLoginError("비밀번호로 로그인하는 계정이 아닙니다.")
     if not isinstance(password, str) or not verify_password(identity.password_hash, password):
         raise WrongPasswordError("비밀번호가 맞지 않습니다.")
-    user.deletion_requested_at = now
+    # 두 기기가 함께 신청해도 처음 한 번만 기한을 정하고 기존 임시 권한을 지운다.
+    result = session.execute(
+        update(User).where(User.id == user.id, User.deletion_requested_at.is_(None))
+        .values(deletion_requested_at=now)
+    )
+    if result.rowcount:
+        revoke_challenges(session, user.id)
+    session.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    session.refresh(user, with_for_update=True)
+    deadline = as_utc(user.deletion_requested_at) + DELETION_GRACE
     session.commit()
-    return now + DELETION_GRACE
+    return deadline
 
 
-# 유예 기간 안에 다시 로그인했을 때 탈퇴를 취소한다. 취소했으면 True
-def cancel_deletion(session, user):
-    if user.deletion_requested_at is None:
+# 복구를 직접 선택한 시점에 다시 확인한다.
+def cancel_deletion(session, user, *, now=None, commit=True):
+    if recovery_status(user, now or _utc_now()) != "RECOVERABLE":
         return False
+    # 구버전에서 탈퇴 당시 남아 있던 세션도 복구 뒤 다시 사용할 수 없게 한다.
+    session.execute(delete(UserSession).where(UserSession.user_id == user.id))
     user.deletion_requested_at = None
-    session.commit()
+    if commit:
+        session.commit()
     return True
 
 
@@ -274,9 +293,12 @@ def purge_deleted_users(session, now=None):
     now = now or _utc_now()
     cutoff = now - DELETION_GRACE
     users = session.scalars(
+        # MySQL에서 복구 확정과 삭제가 겹치면 먼저 처리된 결과를 확인한 뒤 진행한다.
         select(User).where(User.deletion_requested_at.is_not(None), User.deletion_requested_at <= cutoff)
+        .with_for_update()
     ).all()
     for user in users:
+        revoke_challenges(session, user.id)
         session.execute(delete(UserSession).where(UserSession.user_id == user.id))
         session.execute(delete(AuthIdentity).where(AuthIdentity.user_id == user.id))
         session.execute(delete(LoginFailure).where(LoginFailure.email == user.email))

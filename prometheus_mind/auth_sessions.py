@@ -70,7 +70,7 @@ def user_for_token(session, token, now=None):
         session.commit()
         return None
     user = session.get(User, row.user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.deletion_requested_at is not None:
         return None
     if row.last_seen_at is None or now - _as_utc(row.last_seen_at) >= LAST_SEEN_STEP:
         row.last_seen_at = now  # "마지막 사용" 갱신 (5분에 한 번)

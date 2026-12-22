@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from prometheus_mind.db import get_db
 from datetime import datetime, timezone
 from prometheus_mind.accounts import (
-    normalize_email, register_user, authenticate, change_password, request_deletion, cancel_deletion,
+    DELETION_GRACE, as_utc, normalize_email, register_user, authenticate, change_password, request_deletion, cancel_deletion,
     AccountError, EmailTakenError, LoginLockedError, WrongPasswordError, NoPasswordLoginError,
 )
 from prometheus_mind.auth_sessions import (
@@ -40,7 +40,7 @@ from prometheus_mind.auth_sessions import (
     session_id_for_token, list_sessions, revoke_session,
 )
 from sqlalchemy import select
-from prometheus_mind.tables import AuthIdentity
+from prometheus_mind.tables import AuthIdentity, User
 
 EXPORT_FORMAT_VERSION = 1  # 내보내기 파일 모양이 바뀌면 올린다 (다른 프로그램이 이 숫자를 보고 읽는 법을 정한다)
 
@@ -74,6 +74,12 @@ class SendRequest(EmailRequest):
 
 class VerifyRequest(SendRequest):
     code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class RecoveryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    email: str
+    confirm: bool
 
 
 class RegisterRequest(BaseModel):
@@ -241,7 +247,7 @@ def register(body: RegisterRequest, request: Request, response: Response, db=Dep
 def login(body: LoginRequest, request: Request, response: Response, db=Depends(get_db)) -> LoginOut:
     try:
         verification.begin_write(db)
-        user = authenticate(db, body.email, body.password)
+        user = authenticate(db, body.email, body.password, commit_success=False)
     except LoginLockedError as error:
         # 429 = 요청이 너무 많음. Retry-After: 몇 초 뒤에 다시 하면 되는지 (가입 안 된 이메일도 똑같이 잠기므로 가입 여부는 드러나지 않는다)
         wait = max(1, int((error.until - datetime.now(timezone.utc)).total_seconds()))
@@ -250,10 +256,51 @@ def login(body: LoginRequest, request: Request, response: Response, db=Depends(g
         return blocked
     if user is None:
         return auth_error(401, "INVALID_CREDENTIALS", LOGIN_FAILED_DETAIL)  # 401 = 신원 확인 실패
-    cancelled = cancel_deletion(db, user)
+    if user.deletion_requested_at is not None:
+        deadline = as_utc(user.deletion_requested_at) + DELETION_GRACE
+        pending = JSONResponse({
+            "code": "ACCOUNT_RECOVERY_REQUIRED",
+            "detail": "탈퇴 신청 중입니다. 로그인하려면 먼저 계정을 복구하세요.",
+            "delete_after": deadline.isoformat(),
+        }, status_code=403)
+        _, token = verification.issue(db, "recovery", "confirm", user.email, user.id)
+        set_challenge(pending, request.app.state.auth_config, token)
+        db.commit()
+        return pending
+    return _complete_login(db, user, request, response, cancelled=False)
+
+
+@router.post("/recovery")
+def recover_account(body: RecoveryRequest, request: Request, response: Response, db=Depends(get_db)):
+    grant = verification.find_grant(db, request.cookies.get(CHALLENGE_COOKIE, ""), "recovery", "confirm")
+    if not grant or not grant.user_id or body.email.strip().lower() != grant.email:
+        return restart()
+    if not body.confirm:
+        grant.revoked_at = verification.now_utc()
+        db.commit()
+        response.delete_cookie(CHALLENGE_COOKIE, path="/api/auth")
+        response.status_code = 204
+        return response
+
+    user = db.get(User, grant.user_id, with_for_update=True, populate_existing=True)
+    now = verification.now_utc()
+    if (not user or user.email != grant.email or as_utc(grant.expires_at) <= now
+            or not cancel_deletion(db, user, now=now, commit=False)):
+        grant.revoked_at = now
+        db.commit()
+        return restart()
+    grant.consumed_at = now
+    return _complete_login(db, user, request, response, cancelled=True)
+
+
+def _complete_login(db, user, request, response, *, cancelled):
+    if not user.is_active or user.deletion_requested_at is not None:
+        return restart()
     config = request.app.state.auth_config
     if user.email_verified_at is None and config.policy == "required":
         detail = "이메일 주소를 확인하고 인증번호를 요청하세요."
+        if cancelled:
+            detail = "계정을 복구했습니다. " + detail
         pending = auth_error(403, "EMAIL_VERIFICATION_REQUIRED", detail)
         _, token = verification.issue(db, "login", "send", user.email, user.id)
         set_challenge(pending, config, token)
@@ -300,7 +347,6 @@ def delete_account(body: DeleteAccountRequest, response: Response, user=Depends(
         raise verification.VerificationError("WRONG_PASSWORD")
     except NoPasswordLoginError as error:
         raise HTTPException(status_code=400, detail=str(error))
-    delete_all_sessions(db, user.id)
     response.delete_cookie(COOKIE_NAME, path="/")
     return DeletionOut(delete_after=delete_after)  # 202 = 요청은 받았고, 실제 삭제는 나중에 일어난다
 

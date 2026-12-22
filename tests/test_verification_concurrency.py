@@ -74,6 +74,21 @@ def test_no_lost_attempt_or_duplicate_success(engine, outbox):
     assert simultaneous("verification/verify", dict(body, code=code), client.cookies) == [200, 400]
 
 
+def test_recovery_confirmation_is_single_use(engine, outbox):
+    from prometheus_mind.accounts import register_user, request_deletion
+    from prometheus_mind.verification import now_utc
+
+    email = f"{uuid4()}@example.org"
+    password = "recovery-test-password"
+    with Session(engine) as db:
+        user = register_user(db, email, password, verified_at=now_utc())
+        request_deletion(db, user, password)
+    client = TestClient(app)
+    login = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert login.json()["code"] == "ACCOUNT_RECOVERY_REQUIRED"
+    assert simultaneous("recovery", {"email": email, "confirm": True}, client.cookies) == [200, 403]
+
+
 def test_signup_grant_creates_one_session(engine, outbox):
     from prometheus_mind.tables import User, UserSession
 
@@ -88,3 +103,27 @@ def test_signup_grant_creates_one_session(engine, outbox):
     with Session(engine) as db:
         user_id = db.scalars(select(User.id).where(User.email == email)).one()
         assert db.scalars(select(UserSession.id).where(UserSession.user_id == user_id)).one()
+
+
+def test_two_deletion_requests_share_deadline(engine):
+    from datetime import datetime, timedelta, timezone
+    from prometheus_mind.accounts import register_user, request_deletion, DELETION_GRACE
+    from prometheus_mind.tables import User
+
+    password = "deletion-test-password"
+    with Session(engine) as db:
+        user_id = register_user(db, f"{uuid4()}@example.org", password).id
+    ready = Barrier(2)
+    start = datetime.now(timezone.utc).replace(microsecond=0)
+
+    def submit(when):
+        with Session(engine) as db:
+            user = db.get(User, user_id)
+            ready.wait(timeout=10)
+            return request_deletion(db, user, password, now=when)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        times = [start, start + timedelta(seconds=1)]
+        deadlines = list(pool.map(submit, times))
+    assert deadlines[0] == deadlines[1]
+    assert deadlines[0] in [time + DELETION_GRACE for time in times]

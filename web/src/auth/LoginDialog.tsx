@@ -60,7 +60,22 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
 
   async function login(form: HTMLFormElement) {
     const password = new FormData(form).get("password");
-    finish(await postJson<AccountUser>("/api/auth/login", { email, password }));
+    try {
+      finish(await postJson<AccountUser>("/api/auth/login", { email, password }));
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.code !== "ACCOUNT_RECOVERY_REQUIRED") throw err;
+      form.reset();
+      setVisible(false);
+      if (!err.deleteAfter || !Number.isFinite(Date.parse(err.deleteAfter))) throw err;
+      // 전용 복구 화면을 연결하기 전에는 브라우저에서 직접 선택을 받는다.
+      const deadline = new Date(err.deleteAfter).toLocaleString("ko-KR");
+      const confirm = window.confirm(
+        email + " 계정은 " + deadline + "에 삭제될 예정입니다.\n탈퇴 신청을 취소하고 계정을 복구할까요?",
+      );
+      const result = await postJson<AccountUser | undefined>("/api/auth/recovery", { email, confirm });
+      if (confirm) finish(result);
+      else setNotice("탈퇴 신청을 유지합니다. 로그인하지 않았습니다.");
+    }
   }
 
   async function submit(form: HTMLFormElement, resend = false) {

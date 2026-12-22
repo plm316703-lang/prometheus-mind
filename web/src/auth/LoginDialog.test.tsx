@@ -114,3 +114,64 @@ it("가입 권한이 만료되면 비밀번호를 지우고 이메일 단계로 
   expect((dialog.querySelector("[name=email]") as HTMLInputElement).value).toBe(email);
   expect(screen.getByText("false")).toBeTruthy();
 });
+
+it.each(["decline", "recover", "verify"])("복구 선택 후 로그인 상태를 확인한다 (%s)", async (choice) => {
+  const { routes, fetch, input, submit, dialog } = await openDialog();
+  const confirm = vi.fn(() => choice !== "decline");
+  vi.stubGlobal("confirm", confirm);
+  routes["/api/auth/login"] = [403, {
+    code: "ACCOUNT_RECOVERY_REQUIRED", detail: "복구 선택", delete_after: "2026-12-31T10:00:00Z",
+  }];
+  routes["/api/auth/recovery"] = choice === "verify"
+    ? [403, { code: "EMAIL_VERIFICATION_REQUIRED", detail: "복구 후 인증 필요" }]
+    : [200, { email, deletion_cancelled: true }];
+  if (choice === "decline") {
+    const original = fetch.getMockImplementation()!;
+    fetch.mockImplementation((url, init) => url === "/api/auth/recovery"
+      ? Promise.resolve(new Response(null, { status: 204 })) : original(url, init));
+  }
+  input("email", email);
+  input("password", "dummy-only");
+  submit();
+  if (choice === "recover") await screen.findByText("true");
+  else if (choice === "verify") await screen.findByText("복구 후 인증 필요");
+  else await screen.findByText(/탈퇴 신청을 유지합니다/);
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("2026"));
+  expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual({ email, confirm: choice !== "decline" });
+  if (choice !== "recover") {
+    expect(screen.getByText("false")).toBeTruthy();
+    expect(dialog.close).not.toHaveBeenCalled();
+  }
+});
+
+it.each([undefined, "invalid"])("삭제 예정 시각이 유효하지 않으면 복구 요청을 보내지 않는다 (%s)", async (deadline) => {
+  const { routes, fetch, input, submit } = await openDialog();
+  const confirm = vi.fn(() => true);
+  vi.stubGlobal("confirm", confirm);
+  routes["/api/auth/login"] = [403, {
+    code: "ACCOUNT_RECOVERY_REQUIRED", detail: "복구 선택", delete_after: deadline,
+  }];
+  input("email", email);
+  input("password", "dummy-only");
+  submit();
+  await screen.findByRole("alert");
+  expect(confirm).not.toHaveBeenCalled();
+  expect(fetch.mock.calls.at(-1)?.[0]).toBe("/api/auth/login");
+  expect(screen.getByText("false")).toBeTruthy();
+});
+
+it("복구 확인 중 권한이 만료되면 로그인하지 않고 비밀번호를 비운다", async () => {
+  const { routes, input, submit, dialog } = await openDialog();
+  vi.stubGlobal("confirm", () => true);
+  routes["/api/auth/login"] = [403, {
+    code: "ACCOUNT_RECOVERY_REQUIRED", detail: "복구 선택", delete_after: "2027-01-01T00:00:00Z",
+  }];
+  routes["/api/auth/recovery"] = [403, { code: "CHALLENGE_EXPIRED", detail: "복구 권한 만료" }];
+  input("email", email);
+  input("password", "dummy-only");
+  submit();
+  await screen.findByText("복구 권한 만료");
+  expect((dialog.querySelector("[name=password]") as HTMLInputElement).value).toBe("");
+  expect(screen.getByText("false")).toBeTruthy();
+  expect(dialog.close).not.toHaveBeenCalled();
+});
