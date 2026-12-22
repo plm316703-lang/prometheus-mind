@@ -112,15 +112,29 @@ def check_password_rules(password):
         raise WeakPasswordError("비밀번호가 공백으로만 되어 있습니다.")
 
 
+def normalize_display_name(display_name: str | None) -> str | None:
+    """가입과 수정 모두 앞뒤 공백을 빼고, 빈 이름은 닉네임 없음으로 저장한다."""
+    if display_name is None:
+        return None
+    if not isinstance(display_name, str):
+        raise InvalidDisplayNameError("이름은 글자여야 합니다.")
+    cleaned = display_name.strip()
+    if len(cleaned) > MAX_DISPLAY_NAME_LENGTH:
+        raise InvalidDisplayNameError(f"이름은 {MAX_DISPLAY_NAME_LENGTH}자 이하여야 합니다.")
+    return cleaned or None
+
+
+def update_display_name(session, user, display_name: str | None) -> None:
+    user.display_name = normalize_display_name(display_name)
+    session.commit()
+
+
 # 회원가입: 성공하면 저장된 User를 돌려준다
 # API에서는 자동 로그인 세션까지 저장한 뒤 가입과 임시 권한 사용을 함께 확정한다.
 def register_user(session, email, password, display_name=None, *, verified_at=None, commit=True):
     email = normalize_email(email)
     check_password_rules(password)
-    if display_name is not None:
-        display_name = display_name.strip() or None  # 공백뿐이면 이름 없음으로
-        if display_name and len(display_name) > MAX_DISPLAY_NAME_LENGTH:
-            raise InvalidDisplayNameError(f"이름은 {MAX_DISPLAY_NAME_LENGTH}자 이하여야 합니다.")
+    display_name = normalize_display_name(display_name)
 
     # 먼저 찾아보기: 대부분의 중복은 여기서 친절한 오류로 걸린다
     if session.scalar(select(User.id).where(User.email == email)) is not None:

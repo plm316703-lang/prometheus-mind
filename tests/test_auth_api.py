@@ -792,3 +792,58 @@ def test_change_resend_revokes_previous_code_for_same_address(client, verified_r
     second = dict(NEW, current_password=PW, code=outbox[-1][2])
     assert client.post(CHANGE_VERIFY, json=second).status_code == 200
     assert outbox.count((OLD["email"], "change_notice", None)) == 1
+
+
+PROFILE_ACCOUNT = {"email": "profile@example.org", "password": PW}
+
+
+def test_patch_me_only_changes_current_users_display_name(client, verified_register):
+    original = verified_register(client, dict(PROFILE_ACCOUNT, display_name="처음")).json()
+    other = TestClient(app)
+    other_user = verified_register(other, {"email": "other@example.org", "password": PW, "display_name": "동료"}).json()
+    expected = dict(original, display_name="가" * 50)
+    session = client.cookies.get(COOKIE_NAME)
+    result = client.patch("/api/auth/me", json={"display_name": "  " + "가" * 50 + "  "})
+    assert result.status_code == 200
+    assert result.json() == expected
+    assert client.cookies.get(COOKIE_NAME) == session
+    assert client.get("/api/auth/me").json() == expected
+    assert other.get("/api/auth/me").json() == other_user
+    assert client.post("/api/auth/logout").status_code == 204
+    assert client.post("/api/auth/login", json=PROFILE_ACCOUNT).status_code == 200
+    assert client.get("/api/auth/me").json() == expected
+
+
+@pytest.mark.parametrize("value", [None, "", "  "])
+def test_patch_me_can_clear_display_name(client, verified_register, value):
+    original = verified_register(client, dict(PROFILE_ACCOUNT, display_name="처음")).json()
+    response = client.patch("/api/auth/me", json={"display_name": value})
+    assert response.status_code == 200
+    assert response.json() == dict(original, display_name=None)
+    assert client.get("/api/auth/me").json() == response.json()
+
+
+@pytest.mark.parametrize("body", [
+    {}, {"display_name": "가" * 51}, {"display_name": 123}, {"display_name": True},
+    {"display_name": "수정", "id": "다른 계정"}, {"display_name": "수정", "role": "admin"},
+    {"display_name": "수정", "email": "other@example.org"},
+    {"display_name": "수정", "email_verified": False},
+])
+def test_patch_me_rejects_invalid_fields_without_changes(client, verified_register, body):
+    original = verified_register(client, dict(PROFILE_ACCOUNT, display_name="처음")).json()
+    assert client.patch("/api/auth/me", json=body).status_code == 422
+    assert client.get("/api/auth/me").json() == original
+
+
+def test_patch_me_requires_a_live_session(client, verified_register):
+    body = {"display_name": "수정"}
+    assert client.patch("/api/auth/me", json=body).status_code == 401
+    original = verified_register(client, dict(PROFILE_ACCOUNT, display_name="처음")).json()
+    stale = TestClient(app)
+    stale.cookies.update(client.cookies)
+    assert client.post("/api/auth/logout").status_code == 204
+    result = stale.patch("/api/auth/me", json=body)
+    assert result.status_code == 401
+    assert result.json()["code"] == "NOT_AUTHENTICATED"
+    assert client.post("/api/auth/login", json=PROFILE_ACCOUNT).status_code == 200
+    assert client.get("/api/auth/me").json() == original

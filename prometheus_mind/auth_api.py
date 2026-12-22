@@ -8,6 +8,7 @@
 #   POST /register        가입 + 바로 로그인 (쿠키 발급)          → 201
 #   POST /login           로그인 (쿠키 발급)                      → 200, 틀리면 401, 너무 많이 틀리면 429
 #   POST /logout          로그아웃 (쿠키·장부 줄 삭제)             → 204
+#   PATCH /me             내 닉네임 수정·삭제                     → 200, 규칙에 안 맞으면 422
 #   GET  /me              지금 로그인한 사람                       → 200, 아니면 401
 #   POST /password        비밀번호 변경 + 다른 기기 모두 로그아웃   → 204 (7단계)
 #   POST /delete-account  탈퇴 요청 (7일 유예) + 모든 기기 로그아웃 → 202 (7단계)
@@ -34,6 +35,7 @@ from prometheus_mind.db import get_db
 from datetime import datetime, timezone
 from prometheus_mind.accounts import (
     DELETION_GRACE, as_utc, normalize_email, register_user, authenticate, change_password, reset_password, request_deletion, cancel_deletion,
+    update_display_name, InvalidDisplayNameError,
     AccountError, EmailTakenError, LoginLockedError, WrongPasswordError, NoPasswordLoginError,
 )
 from prometheus_mind.auth_sessions import (
@@ -103,6 +105,12 @@ class RegisterRequest(BaseModel):
     email: str
     password: str
     display_name: Optional[str] = None
+
+
+class DisplayNameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    # 키를 생략하면 입력 오류이고, 명시적으로 null을 보내면 닉네임을 지운다.
+    display_name: str | None
 
 
 class LoginRequest(BaseModel):
@@ -396,6 +404,15 @@ def logout(request: Request, response: Response, db=Depends(get_db)):
 
 @router.get("/me")
 def me(user=Depends(current_user)) -> UserOut:
+    return _user_out(user)
+
+
+@router.patch("/me")
+def edit_display_name(body: DisplayNameRequest, user=Depends(current_user), db=Depends(get_db)) -> UserOut:
+    try:
+        update_display_name(db, user, body.display_name)
+    except InvalidDisplayNameError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     return _user_out(user)
 
 
