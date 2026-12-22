@@ -73,6 +73,11 @@ export function postJson<T>(path: string, body: unknown): Promise<T> {
   });
 }
 
+// DELETE 요청 (지우기). 성공하면 돌려줄 내용이 없다 (204)
+export function deleteJson(path: string): Promise<void> {
+  return requestJson<void>(path, { method: "DELETE" });
+}
+
 // 요청 하나의 상태: 불러오는 중 / 실패 / 성공
 export type Loadable<T> =
   | { status: "loading" }

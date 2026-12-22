@@ -1,0 +1,27 @@
+// ① 서버 요청 계층: 내 계정 화면이 서버에 보내는 요청을 모아 둔다 (AI 작성: Claude)
+// 이 파일은 화면을 모른다. 주소와 응답 모양만 알고, 실패하면 ApiError를 그대로 던진다 (보여 주는 일은 위 계층이 한다)
+import { ApiError, deleteJson, getJson } from "../api";
+
+// 로그인한 기기 하나 (GET /api/auth/sessions 응답의 한 줄)
+export interface Device {
+  id: string; // 로그아웃시킬 때 쓰는 번호
+  user_agent: string | null; // 브라우저가 스스로 밝히는 이름표
+  created_at: string; // 로그인한 시각 (ISO 8601, UTC)
+  last_seen_at: string | null; // 마지막으로 쓴 시각. 서버가 5분에 한 번만 고친다
+  current: boolean; // 지금 이 화면을 연 기기인지
+}
+
+// 로그인한 기기 목록을 받는다
+export function getDevices(): Promise<Device[]> {
+  return getJson<Device[]>("/api/auth/sessions");
+}
+
+// 기기 하나를 로그아웃시킨다
+export async function logoutDevice(id: string): Promise<void> {
+  try {
+    await deleteJson(`/api/auth/sessions/${encodeURIComponent(id)}`);
+  } catch (error) {
+    // 404 = 이미 로그아웃된 기기. 바라던 결과와 같으므로 성공으로 본다. 다른 실패는 위 계층에 알린다
+    if (!(error instanceof ApiError && error.status === 404)) throw error;
+  }
+}
