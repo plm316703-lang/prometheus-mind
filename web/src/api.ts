@@ -43,8 +43,8 @@ export class ApiError extends Error {
   }
 }
 
-// 요청을 보내고 JSON을 돌려준다. 실패하면 화면에 그대로 보여 줄 문장을 담은 Error를 던진다
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+// 요청을 보내고 성공한 응답을 돌려준다. 실패하면 화면에 그대로 보여 줄 문장을 담은 Error를 던진다
+async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(path, init); // /api/... → Vite 프록시 → FastAPI
@@ -57,6 +57,12 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     const deadline = typeof body?.delete_after === "string" ? body.delete_after : undefined;
     throw new ApiError(errorDetail(body), response.status, errorCode(body), deadline);
   }
+  return response;
+}
+
+// 요청을 보내고 JSON을 돌려준다
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await request(path, init);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
@@ -64,6 +70,13 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 // GET 요청 (읽기)
 export function getJson<T>(path: string): Promise<T> {
   return requestJson<T>(path);
+}
+
+// GET 요청 (파일 내려받기): 파일 내용과, 서버가 Content-Disposition에 정해 준 파일 이름을 돌려준다
+export async function getFile(path: string, fallbackName: string): Promise<{ blob: Blob; name: string }> {
+  const response = await request(path);
+  const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1];
+  return { blob: await response.blob(), name: name ?? fallbackName };
 }
 
 // POST 요청 (새로 만들기): body를 JSON 글자로 바꿔 보낸다

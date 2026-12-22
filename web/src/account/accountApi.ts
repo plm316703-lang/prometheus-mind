@@ -1,6 +1,6 @@
 // ① 서버 요청 계층: 내 계정 화면이 서버에 보내는 요청을 모아 둔다 (AI 작성: Claude)
 // 이 파일은 화면을 모른다. 주소와 응답 모양만 알고, 실패하면 ApiError를 그대로 던진다 (보여 주는 일은 위 계층이 한다)
-import { ApiError, deleteJson, getJson, patchJson, postJson } from "../api";
+import { ApiError, deleteJson, getFile, getJson, patchJson, postJson } from "../api";
 import type { AccountUser } from "../auth/types";
 
 // 로그인한 기기 하나 (GET /api/auth/sessions 응답의 한 줄)
@@ -36,6 +36,11 @@ export function logoutAllDevices(): Promise<void> {
 // 실패: 422 = 50자를 넘음, 401 = 로그인이 끝남
 export function changeNickname(nickname: string): Promise<AccountUser> {
   return patchJson<AccountUser>("/api/auth/me", { display_name: nickname });
+}
+
+// 내 데이터를 JSON 파일로 받는다. 실패: 401 = 로그인이 끝남
+export function exportMyData(): Promise<{ blob: Blob; name: string }> {
+  return getFile("/api/auth/export", "prometheus-export.json");
 }
 
 // 비밀번호를 바꾼다. 성공하면 서버가 다른 기기를 모두 로그아웃시키고, 이 기기는 새 쿠키로 로그인을 유지한다

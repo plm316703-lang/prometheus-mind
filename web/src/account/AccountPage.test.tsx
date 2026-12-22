@@ -1,5 +1,5 @@
 // 내 계정 화면 테스트: 로그인 확인, 프로필 표시, 기기 로그아웃 (AI 작성: Claude)
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../App";
 import { mockApi, renderAt } from "../test/helpers";
@@ -123,6 +123,48 @@ describe("닉네임 수정", () => {
     fireEvent.click(screen.getByRole("button", { name: "취소" }));
     expect(profile().getByText("처음")).toBeTruthy();
     expect(fetchMock.mock.calls.every(([, init]) => init?.method !== "PATCH")).toBe(true);
+  });
+});
+
+describe("내 데이터 내려받기", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // jsdom에는 파일 저장 기능이 없어서, 임시 주소와 링크 클릭을 가짜로 바꿔 무엇을 저장하려 했는지 본다
+  function stubDownload() {
+    const saved: { name: string; blob: Blob }[] = [];
+    let blob: Blob;
+    URL.createObjectURL = vi.fn((value: Blob) => ((blob = value), "blob:test"));
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push({ name: this.download, blob });
+    });
+    return saved;
+  }
+
+  it("서버가 정한 이름으로 받은 내용을 그대로 저장하고 임시 주소를 지운다", async () => {
+    const saved = stubDownload();
+    const fetchMock = open({});
+    const button = await screen.findByRole("button", { name: "내 데이터 내려받기" });
+    fetchMock.mockResolvedValueOnce(
+      new Response('{"format":"prometheus-export"}', { headers: { "Content-Disposition": 'attachment; filename="prometheus-export-20261222.json"' } }),
+    );
+    fireEvent.click(button);
+    expect(await screen.findByText("prometheus-export-20261222.json 파일을 내려받았습니다.")).toBeTruthy();
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/auth/export");
+    expect(saved.map(({ name }) => name)).toEqual(["prometheus-export-20261222.json"]);
+    expect(await saved[0].blob.text()).toBe('{"format":"prometheus-export"}');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test");
+  });
+
+  it.each([
+    [500, "잠시 뒤 다시 시도하세요.", "잠시 뒤 다시 시도하세요."],
+    [401, "로그인이 필요합니다.", /오른쪽 위의 로그인 버튼/],
+  ])("실패하면(%i) 오류 내용을 파일로 저장하지 않는다", async (status, detail, shown) => {
+    const saved = stubDownload();
+    open({ "/api/auth/export": [status, { detail }] });
+    fireEvent.click(await screen.findByRole("button", { name: "내 데이터 내려받기" }));
+    expect(await screen.findByText(shown)).toBeTruthy();
+    expect(saved).toEqual([]);
   });
 });
 
