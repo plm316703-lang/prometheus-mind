@@ -99,6 +99,7 @@ try {
     # --- 5. 서버 켜기 (API가 준비된 뒤에 화면) ---
     Write-Host "[3/4] API 켜기"
     $env:PROMETHEUS_API_PORT = "$apiPort"     # 화면의 /api 요청이 이 포트로 간다 (web/vite.config.ts)
+    $env:PROMETHEUS_ENV = "development"  # 로컬 API에서 개발용 메일 출력을 허용한다
     $api = Start-Process uv -PassThru -NoNewWindow -ArgumentList "run --no-sync uvicorn prometheus_mind.api:app --host 127.0.0.1 --port $apiPort"
     $servers += $api
     Wait-Ready "API" $api "http://127.0.0.1:$apiPort/api/health"

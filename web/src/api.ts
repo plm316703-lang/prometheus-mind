@@ -22,20 +22,29 @@ function errorDetail(body: unknown): string {
   return NO_SERVER_DETAIL;
 }
 
+// 서버가 보낸 오류 이름을 꺼낸다 (결정 0021 5항, 예: "EMAIL_VERIFICATION_REQUIRED"). 없거나 글자가 아니면 undefined
+function errorCode(body: unknown): string | undefined {
+  const code = (body as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : undefined;
+}
+
 // 서버가 실패로 답했을 때 던지는 오류
 // - message: "문장 (HTTP 500)" — 개발 중 원인을 찾기 쉽게 상태 번호를 붙인다 (기존 화면은 그대로 이것을 보여 준다)
 // - detail: 문장만 — 로그인 창처럼 사용자에게 보여 줄 곳은 번호 없이 이것을 쓴다
+// - code: 오류 이름 — 화면을 나눌 때는 문장이 아니라 이것으로 구분한다 (문장은 바뀔 수 있어서)
 export class ApiError extends Error {
   constructor(
     readonly detail: string,
     readonly status: number,
+    readonly code?: string,
+    readonly deleteAfter?: string,
   ) {
     super(`${detail} (HTTP ${status})`);
   }
 }
 
-// 요청을 보내고 JSON을 돌려준다. 실패하면 화면에 그대로 보여 줄 문장을 담은 Error를 던진다
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+// 요청을 보내고 성공한 응답을 돌려준다. 실패하면 화면에 그대로 보여 줄 문장을 담은 Error를 던진다
+async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(path, init); // /api/... → Vite 프록시 → FastAPI
@@ -45,8 +54,15 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null); // 본문이 JSON이 아니면 null
-    throw new ApiError(errorDetail(body), response.status);
+    const deadline = typeof body?.delete_after === "string" ? body.delete_after : undefined;
+    throw new ApiError(errorDetail(body), response.status, errorCode(body), deadline);
   }
+  return response;
+}
+
+// 요청을 보내고 JSON을 돌려준다
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await request(path, init);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
@@ -56,6 +72,13 @@ export function getJson<T>(path: string): Promise<T> {
   return requestJson<T>(path);
 }
 
+// GET 요청 (파일 내려받기): 파일 내용과, 서버가 Content-Disposition에 정해 준 파일 이름을 돌려준다
+export async function getFile(path: string, fallbackName: string): Promise<{ blob: Blob; name: string }> {
+  const response = await request(path);
+  const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1];
+  return { blob: await response.blob(), name: name ?? fallbackName };
+}
+
 // POST 요청 (새로 만들기): body를 JSON 글자로 바꿔 보낸다
 export function postJson<T>(path: string, body: unknown): Promise<T> {
   return requestJson<T>(path, {
@@ -63,6 +86,20 @@ export function postJson<T>(path: string, body: unknown): Promise<T> {
     headers: { "Content-Type": "application/json" }, // FastAPI가 본문을 JSON으로 읽게 알려 준다
     body: JSON.stringify(body),
   });
+}
+
+// PATCH 요청 (일부만 고치기): 바꿀 칸만 보낸다
+export function patchJson<T>(path: string, body: unknown): Promise<T> {
+  return requestJson<T>(path, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+// DELETE 요청 (지우기). 성공하면 돌려줄 내용이 없다 (204)
+export function deleteJson(path: string): Promise<void> {
+  return requestJson<void>(path, { method: "DELETE" });
 }
 
 // 요청 하나의 상태: 불러오는 중 / 실패 / 성공

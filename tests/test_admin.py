@@ -33,7 +33,7 @@ def db(engine):
 
 
 @pytest.fixture
-def client(engine):
+def client(engine, outbox):
     def test_db():
         with Session(engine) as s:
             yield s
@@ -122,17 +122,17 @@ def _login(client, email):
     assert client.post("/api/auth/login", json={"email": email, "password": PW}).status_code == 200
 
 
-def test_api_admin_needs_login_and_admin_role(client):
+def test_api_admin_needs_login_and_admin_role(client, verified_register):
     assert client.get("/api/admin/users").status_code == 401        # 로그인 안 함
-    client.post("/api/auth/register", json={"email": "a@example.com", "password": PW})
+    verified_register(client, {"email": "a@example.com", "password": PW})
     assert client.get("/api/admin/users").status_code == 403        # 로그인했지만 관리자 아님
     assert client.get("/api/admin/audit-logs").status_code == 403
 
 
-def test_api_admin_suspend_flow(client, engine):
-    client.post("/api/auth/register", json={"email": "boss@example.com", "password": PW})
+def test_api_admin_suspend_flow(client, verified_register, engine):
+    verified_register(client, {"email": "boss@example.com", "password": PW})
     target_client = TestClient(app)
-    target_id = target_client.post("/api/auth/register", json={"email": "t@example.com", "password": PW}).json()["id"]
+    target_id = verified_register(target_client, {"email": "t@example.com", "password": PW}).json()["id"]
     _make_admin(engine, "boss@example.com")
     _login(client, "boss@example.com")
 
@@ -155,16 +155,16 @@ def test_api_admin_suspend_flow(client, engine):
     ({}, 422),
     ({"reason": "이유", "role": "admin"}, 422),  # 정해 두지 않은 칸
 ])
-def test_api_suspend_bad_body(client, engine, body, status):
-    client.post("/api/auth/register", json={"email": "boss@example.com", "password": PW})
-    target_id = TestClient(app).post("/api/auth/register", json={"email": "t@example.com", "password": PW}).json()["id"]
+def test_api_suspend_bad_body(client, verified_register, engine, body, status):
+    verified_register(client, {"email": "boss@example.com", "password": PW})
+    target_id = verified_register(TestClient(app), {"email": "t@example.com", "password": PW}).json()["id"]
     _make_admin(engine, "boss@example.com")
     _login(client, "boss@example.com")
     assert client.post(f"/api/admin/users/{target_id}/suspend", json=body).status_code == status
 
 
-def test_api_suspend_unknown_user_is_404(client, engine):
-    client.post("/api/auth/register", json={"email": "boss@example.com", "password": PW})
+def test_api_suspend_unknown_user_is_404(client, verified_register, engine):
+    verified_register(client, {"email": "boss@example.com", "password": PW})
     _make_admin(engine, "boss@example.com")
     _login(client, "boss@example.com")
     assert client.post("/api/admin/users/00000000-0000-0000-0000-000000000000/suspend", json={"reason": "x"}).status_code == 404

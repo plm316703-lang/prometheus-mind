@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from prometheus_mind.api import app
 from prometheus_mind.db import make_engine, get_db
 from prometheus_mind.accounts import register_user
+from prometheus_mind.auth_api import COOKIE_NAME
 from prometheus_mind.auth_sessions import create_session, user_for_token, list_sessions, revoke_session, LAST_SEEN_STEP
 
 ALEMBIC_INI = Path(__file__).parent.parent / "alembic.ini"
@@ -36,7 +37,7 @@ def db(engine):
 
 
 @pytest.fixture
-def client(engine):
+def client(engine, outbox):
     def test_db():
         with Session(engine) as s:
             yield s
@@ -90,8 +91,8 @@ def test_revoke_session_cannot_touch_other_users_device(db):
 
 # ---------------- API: 기기 목록 ----------------
 
-def test_api_sessions_lists_devices_and_marks_current(client):
-    client.post("/api/auth/register", json={"email": "a@example.com", "password": PW})
+def test_api_sessions_lists_devices_and_marks_current(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     mac = TestClient(app, headers={"User-Agent": SAFARI})
     mac.post("/api/auth/login", json={"email": "a@example.com", "password": PW})
     devices = client.get("/api/auth/sessions").json()
@@ -101,8 +102,8 @@ def test_api_sessions_lists_devices_and_marks_current(client):
     assert all("token" not in json.dumps(d) for d in devices)
 
 
-def test_api_revoke_other_device(client):
-    client.post("/api/auth/register", json={"email": "a@example.com", "password": PW})
+def test_api_revoke_other_device(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     mac = TestClient(app, headers={"User-Agent": SAFARI})
     mac.post("/api/auth/login", json={"email": "a@example.com", "password": PW})
     mac_id = next(d["id"] for d in client.get("/api/auth/sessions").json() if not d["current"])
@@ -112,8 +113,38 @@ def test_api_revoke_other_device(client):
     assert client.delete(f"/api/auth/sessions/{mac_id}").status_code == 404  # 이미 지운 번호
 
 
-def test_api_revoke_rejects_strange_id(client):
-    client.post("/api/auth/register", json={"email": "a@example.com", "password": PW})
+def test_api_revoke_all_logs_out_every_device_of_mine_only(client, verified_register):
+    phone, stranger = TestClient(app), TestClient(app)
+    verified_register(client, {"email": "a@example.com", "password": PW})
+    verified_register(stranger, {"email": "b@example.com", "password": PW})
+    assert phone.post("/api/auth/login", json={"email": "a@example.com", "password": PW}).status_code == 200
+    response = client.delete("/api/auth/sessions")
+    assert (response.status_code, response.content) == (204, b"")
+    assert COOKIE_NAME not in client.cookies                      # 이 기기의 쿠키도 지워진다
+    assert client.get("/api/auth/me").status_code == 401
+    assert phone.get("/api/auth/me").status_code == 401           # 쿠키가 남은 다른 기기도 막힌다
+    assert stranger.get("/api/auth/me").status_code == 200        # 다른 회원은 그대로
+
+
+def test_api_logged_out_device_cannot_revoke_all(client, verified_register):
+    phone = TestClient(app)
+    account = {"email": "a@example.com", "password": PW}
+    verified_register(client, account)
+    phone.post("/api/auth/login", json=account)
+    assert client.delete("/api/auth/sessions").status_code == 204
+    client.post("/api/auth/login", json=account)                    # 컴퓨터만 다시 로그인했다
+    assert COOKIE_NAME in phone.cookies                             # 휴대폰에는 예전 쿠키가 남아 있다
+    assert phone.delete("/api/auth/sessions").status_code == 401    # 예전 쿠키로는 거부된다
+    assert client.get("/api/auth/me").status_code == 200            # 새로 로그인한 컴퓨터는 영향이 없다
+
+
+def test_api_revoke_all_needs_login(client):
+    response = client.delete("/api/auth/sessions")
+    assert (response.status_code, response.json()["code"]) == (401, "NOT_AUTHENTICATED")
+
+
+def test_api_revoke_rejects_strange_id(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     assert client.delete("/api/auth/sessions/not-a-uuid").status_code == 422
 
 
@@ -123,8 +154,8 @@ def test_api_sessions_need_login(client):
 
 # ---------------- API: 내보내기 ----------------
 
-def test_api_export_downloads_my_data_without_secrets(client):
-    client.post("/api/auth/register", json={"email": "a@example.com", "password": PW, "display_name": "민혁"})
+def test_api_export_downloads_my_data_without_secrets(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW, "display_name": "민혁"})
     res = client.get("/api/auth/export")
     assert res.status_code == 200
     assert res.headers["content-disposition"].startswith("attachment;")  # 파일로 내려받기

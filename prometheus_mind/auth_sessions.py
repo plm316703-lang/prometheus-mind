@@ -19,6 +19,7 @@ from prometheus_mind.tables import User, UserSession
 
 SESSION_LIFETIME = timedelta(days=14)  # 로그인 유지 기간
 LAST_SEEN_STEP = timedelta(minutes=5)  # 마지막 사용 시각은 5분에 한 번만 고친다 (요청마다 DB에 쓰지 않게)
+MAX_PASSWORD_FAILURES = 5              # 현재 비밀번호 재확인을 이만큼 틀리면 그 기기만 로그아웃한다 (0021 4항)
 MAX_USER_AGENT = 255                   # user_sessions.user_agent 칸 크기
 
 
@@ -70,12 +71,28 @@ def user_for_token(session, token, now=None):
         session.commit()
         return None
     user = session.get(User, row.user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.deletion_requested_at is not None:
         return None
     if row.last_seen_at is None or now - _as_utc(row.last_seen_at) >= LAST_SEEN_STEP:
         row.last_seen_at = now  # "마지막 사용" 갱신 (5분에 한 번)
         session.commit()
     return user
+
+
+# 비밀번호를 재확인하기 "전에" 이 기기의 줄을 잠그고 가져온다. 그 사이 로그아웃됐으면 None
+# 먼저 잠그는 이유: 여러 요청이 동시에 와도 차례로 세어서, 한꺼번에 많은 비밀번호를 시험할 수 없게 한다
+def lock_session(session, token):
+    return session.get(UserSession, session_id_for_token(token) or "", with_for_update=True, populate_existing=True)
+
+
+# 재확인 실패를 센다. 다섯 번째면 이 기기의 줄만 지우고 True를 돌려준다
+def record_password_failure(session, row):
+    row.password_failures += 1
+    ended = row.password_failures >= MAX_PASSWORD_FAILURES
+    if ended:
+        session.delete(row)
+    session.commit()
+    return ended
 
 
 # 로그아웃: 그 밴드 한 줄만 지운다. 이미 없어도 오류 없이 끝난다 (두 번 눌러도 안전)

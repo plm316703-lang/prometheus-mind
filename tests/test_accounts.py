@@ -11,7 +11,7 @@ from prometheus_mind.db import make_engine
 from prometheus_mind.tables import User, AuthIdentity
 from prometheus_mind import accounts
 from prometheus_mind.accounts import (
-    register_user, authenticate, normalize_email,
+    register_user, authenticate, normalize_email, update_display_name,
     InvalidEmailError, WeakPasswordError, EmailTakenError, InvalidDisplayNameError, AccountError,
 )
 
@@ -152,3 +152,22 @@ def test_authenticate_rehashes_old_hash(session, monkeypatch):
     session.refresh(identity)  # DB에서 다시 읽기
     assert identity.password_hash != old_hash
     assert authenticate(session, "min@example.com", GOOD_PW) is not None  # 새 해시로도 로그인된다
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("  민 혁  ", "민 혁"), ("  " + "가" * 50 + "  ", "가" * 50),
+    ("", None), ("  ", None), (None, None),
+])
+def test_display_name_uses_signup_rules(session, value, expected):
+    user = register_user(session, "profile@example.org", GOOD_PW, display_name="기존 이름")
+    update_display_name(session, user, value)
+    session.refresh(user)
+    assert user.display_name == expected
+
+
+@pytest.mark.parametrize("invalid", ["가" * 51, 123, False])
+def test_invalid_display_name_keeps_previous_name(session, invalid):
+    user = register_user(session, "profile@example.org", GOOD_PW, display_name="기존 이름")
+    with pytest.raises(InvalidDisplayNameError):
+        update_display_name(session, user, invalid)
+    assert user.display_name == "기존 이름"

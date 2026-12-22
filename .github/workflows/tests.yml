@@ -27,3 +27,18 @@ jobs:
 
       - name: 전체 테스트 실행
         run: uv run --locked -m pytest -v   # -v: 테스트 이름과 결과를 하나씩 보여 준다
+
+      - name: 임시 MySQL에서 동시 발송과 인증 확인
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          export MYSQL_ROOT_PASSWORD="$password"
+          docker run -d --rm --name auth-test -p 127.0.0.1:3308:3306 \
+            -e MYSQL_ROOT_PASSWORD -e MYSQL_DATABASE=prometheus_test -e MYSQL_ROOT_HOST=% mysql:8.4
+          trap 'docker stop auth-test' EXIT
+          for attempt in {1..60}; do
+            docker exec auth-test mysqladmin ping -h 127.0.0.1 --silent && break
+            sleep 2
+          done
+          export PROMETHEUS_TEST_MYSQL_URL="mysql+pymysql://root:$password@127.0.0.1:3308/prometheus_test"
+          uv run --locked --with cryptography -m pytest -v tests/test_verification_concurrency.py
