@@ -1,6 +1,7 @@
-// ③ 화면 조각 계층 — 프로필 구역: 받은 사용자의 닉네임과 이메일을 그리기만 한다 (AI 작성: Claude)
-// 닉네임 수정은 개발자가 API를 만든 뒤에 붙인다 (0021 순서 3). 이메일 변경은 순서 7까지 읽기 전용이다
+// ③ 화면 조각 계층 — 프로필 구역: 받은 사용자의 닉네임과 이메일을 보여 주고, 닉네임 수정을 연다 (AI 작성: Claude)
+// 이메일 변경은 머리말의 계정 메뉴에 있다
 import type { AccountUser } from "../../auth/types";
+import { Nickname } from "./Nickname";
 
 export function Profile({ user }: { user: AccountUser }) {
   return (
@@ -16,6 +17,7 @@ export function Profile({ user }: { user: AccountUser }) {
       <p>
         {user.email} <EmailStatus verified={user.email_verified} />
       </p>
+      <Nickname current={user.display_name} />
     </section>
   );
 }

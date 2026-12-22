@@ -1,6 +1,7 @@
 // ① 서버 요청 계층: 내 계정 화면이 서버에 보내는 요청을 모아 둔다 (AI 작성: Claude)
 // 이 파일은 화면을 모른다. 주소와 응답 모양만 알고, 실패하면 ApiError를 그대로 던진다 (보여 주는 일은 위 계층이 한다)
-import { ApiError, deleteJson, getJson, postJson } from "../api";
+import { ApiError, deleteJson, getJson, patchJson, postJson } from "../api";
+import type { AccountUser } from "../auth/types";
 
 // 로그인한 기기 하나 (GET /api/auth/sessions 응답의 한 줄)
 export interface Device {
@@ -29,6 +30,12 @@ export async function logoutDevice(id: string): Promise<void> {
 // 지금 쓰는 기기까지 모두 로그아웃시킨다. 서버가 모든 세션과 이 기기의 쿠키를 지운다
 export function logoutAllDevices(): Promise<void> {
   return deleteJson("/api/auth/sessions");
+}
+
+// 닉네임을 바꾸고, 서버가 정리해 저장한 사용자 정보를 받는다 (앞뒤 공백은 서버가 뺀다. 빈 글자는 닉네임 지우기)
+// 실패: 422 = 50자를 넘음, 401 = 로그인이 끝남
+export function changeNickname(nickname: string): Promise<AccountUser> {
+  return patchJson<AccountUser>("/api/auth/me", { display_name: nickname });
 }
 
 // 비밀번호를 바꾼다. 성공하면 서버가 다른 기기를 모두 로그아웃시키고, 이 기기는 새 쿠키로 로그인을 유지한다

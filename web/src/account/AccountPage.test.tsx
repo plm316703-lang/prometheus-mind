@@ -74,6 +74,58 @@ describe("내 계정 화면", () => {
   });
 });
 
+describe("닉네임 수정", () => {
+  const NAMED = { ...ME, display_name: "처음" };
+  // 화면을 연 뒤의 PATCH 응답을 바꿔 끼우고, 입력 칸에 적어 저장한다
+  async function edit(value: string, answer: [number, unknown]) {
+    open({ "/api/auth/me": [200, NAMED] });
+    fireEvent.click(await screen.findByRole("button", { name: "닉네임 수정" }));
+    const input = screen.getByLabelText<HTMLInputElement>("닉네임");
+    expect(input.value).toBe("처음");
+    const fetchMock = mockApi({ "/api/auth/me": answer });
+    fireEvent.change(input, { target: { value } });
+    fireEvent.submit(input.closest("form")!);
+    return fetchMock;
+  }
+  const profile = () => within(screen.getByRole("region", { name: "프로필" }));
+
+  it("적은 이름만 PATCH로 보내고, 서버가 정리한 이름을 보여 준다", async () => {
+    const fetchMock = await edit("  민혁  ", [200, { ...ME, display_name: "민혁" }]);
+    expect(await screen.findByText("닉네임을 저장했습니다.")).toBeTruthy();
+    expect(profile().getByText("민혁")).toBeTruthy();
+    expect(fetchMock.mock.calls).toHaveLength(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect([url, init?.method, JSON.parse(init!.body as string)]).toEqual(["/api/auth/me", "PATCH", { display_name: "  민혁  " }]);
+  });
+
+  it("비워서 저장하면 닉네임을 지운다", async () => {
+    await edit("", [200, ME]);
+    expect(await screen.findByText("닉네임을 지웠습니다.")).toBeTruthy();
+    expect(profile().getByText("닉네임 없음")).toBeTruthy();
+  });
+
+  it("거절되면(422) 이유를 알리고 기존 닉네임과 적은 내용을 남긴다", async () => {
+    await edit("가".repeat(51), [422, { detail: "이름은 50자 이하여야 합니다." }]);
+    expect((await screen.findByRole("alert")).textContent).toBe("이름은 50자 이하여야 합니다.");
+    expect(profile().getByText("처음")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>("닉네임").value).toBe("가".repeat(51));
+  });
+
+  it("그 사이 로그인이 끝났으면(401) 로그인 안내로 바뀐다", async () => {
+    await edit("민혁", [401, { detail: "로그인이 필요합니다." }]);
+    expect(await screen.findByText(/오른쪽 위의 로그인 버튼/)).toBeTruthy();
+  });
+
+  it("취소하면 아무것도 보내지 않는다", async () => {
+    const fetchMock = open({ "/api/auth/me": [200, NAMED] });
+    fireEvent.click(await screen.findByRole("button", { name: "닉네임 수정" }));
+    fireEvent.change(screen.getByLabelText("닉네임"), { target: { value: "다른 이름" } });
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    expect(profile().getByText("처음")).toBeTruthy();
+    expect(fetchMock.mock.calls.every(([, init]) => init?.method !== "PATCH")).toBe(true);
+  });
+});
+
 describe("비밀번호 변경", () => {
   async function submit(confirm: string) {
     const form = (await screen.findByLabelText("현재 비밀번호")).closest("form")!;

@@ -75,6 +75,15 @@ export function postJson<T>(path: string, body: unknown): Promise<T> {
   });
 }
 
+// PATCH 요청 (일부만 고치기): 바꿀 칸만 보낸다
+export function patchJson<T>(path: string, body: unknown): Promise<T> {
+  return requestJson<T>(path, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 // DELETE 요청 (지우기). 성공하면 돌려줄 내용이 없다 (204)
 export function deleteJson(path: string): Promise<void> {
   return requestJson<void>(path, { method: "DELETE" });

@@ -11,7 +11,7 @@
 /* 프로필: 동그란 표시 → 닉네임 → 이메일 */
 .profile__mark { display: grid; place-items: center; width: 72px; height: 72px; margin: 0 auto var(--space-3); border-radius: 50%; font-size: var(--text-xl); font-weight: var(--weight-bold); color: var(--color-accent-strong); background: var(--color-accent-soft); }
 .profile__name { font-size: var(--text-lg); }
-.profile p { margin: 0; color: var(--text-secondary); }
+.profile__name + p { margin: 0; color: var(--text-secondary); }
 .badge.account-verified { color: var(--color-success); background: var(--color-success-soft); }
 
 /* 기기 한 줄: 왼쪽 설명, 오른쪽 버튼 */
