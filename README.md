@@ -47,6 +47,8 @@ On a Mac or Linux computer with [uv](https://docs.astral.sh/uv/) and [Node.js](h
 
 The first run installs dependencies. When **✅ 준비 완료** (ready) appears, open **http://localhost:5173**, and press **Ctrl+C** to stop both servers. If port 8000 or 5173 is already in use, the script stops without changing anything; it only ever stops servers it started itself. Both data folders are git-ignored. Set `PROMETHEUS_DATA_DIR` to use another folder.
 
+If [LM Studio](https://lmstudio.ai/) is installed, `./run.sh` also starts its local server and the two models used by the AI tutor (`gemma-4-e4b-it-qat` and `text-embedding-qwen3-embedding-0.6b`), and on **Ctrl+C** stops only what it started. It never downloads models. Without LM Studio the app still works with prepared hints. Set `PROMETHEUS_LOCAL_AI_START=0` in `.env` to turn this off.
+
 ## Open in Codespaces
 
 On the repository page, click **Code** → **Codespaces** → **Create codespace on main**, then run `./run.sh` in the terminal. If the screen does not open by itself, open port 5173 from the **Ports** tab.

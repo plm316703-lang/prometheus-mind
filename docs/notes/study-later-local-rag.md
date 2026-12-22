@@ -25,3 +25,10 @@ AI가 기억으로 답하지 않고 우리 자료를 보고 답하게 하는 방
 - [ ] 왜 처음부터 원문을 보여 주지 않고, 튜터의 질문 다음에 버튼을 둘까?
 - [ ] [MoreHelp.tsx](../../web/src/lesson/MoreHelp.tsx)에서 패널이 닫힐 때 `abort()`를 부르지 않으면 어떤 일이 생길까?
 - [ ] LM Studio가 꺼져 있을 때 이 버튼은 어떻게 동작할까?
+
+## 4. `run.sh`로 AI까지 자동으로 켜기
+
+- [ ] [lmstudio_server.py](../../prometheus_mind/lmstudio_server.py)는 왜 모델을 켠 "뒤"가 아니라 켜기 "전"에 목록에 적을까?
+- [ ] 내가 LM Studio에서 직접 켠 모델은 왜 꺼지지 않을까? `remember()`와 `stop()`을 따라가 본다.
+- [ ] [lmstudio.py](../../prometheus_mind/lmstudio.py)의 `model()`은 왜 변수가 아니라 함수일까?
+  - 전에는 변수였고, `.env`에 적은 모델 이름이 반영되지 않는 버그가 있었다. `api.py`의 `load_env()`가 언제 불리는지와 함께 본다.

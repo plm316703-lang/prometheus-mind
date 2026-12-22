@@ -96,11 +96,13 @@ run 결과는 Promise<{stdout:string,stderr:string,error:{type:string,message:st
 ## 실행과 저장
 
 로컬 AI는 기본으로 LM Studio(127.0.0.1:1234, OpenAI 호환 /v1)를 쓴다 (2026-12-20 승인).
-LM Studio에서 서버를 켜고(`lms server start`) 모델을 미리 불러 둔다. 모델이 불러와 있지 않으면 묻지 않고 사전 작성 힌트를 쓴다.
+`./run.sh`가 LM Studio 서버와 모델 두 개를 자동으로 켜고, 끌 때는 자기가 켠 것만 끈다(`prometheus_mind/lmstudio_server.py`).
+직접 켜도 된다(`lms server start`, `lms load 모델이름`). 모델은 자동으로 내려받지 않는다. 모델이 불러와 있지 않으면 묻지 않고 사전 작성 힌트를 쓴다.
 
 | 환경 변수 | 기본값 | 뜻 |
 |---|---|---|
 | `PROMETHEUS_LOCAL_AI` | `lmstudio` | `ollama`로 바꾸면 아래 Ollama 설정을 쓴다. 다른 값이면 AI에 묻지 않는다 |
+| `PROMETHEUS_LOCAL_AI_START` | `1` | `0`이면 `run.sh`가 LM Studio를 켜지 않는다 |
 | `PROMETHEUS_LMSTUDIO_MODEL` | `gemma-4-e4b-it-qat` | 튜터·AI 학생이 쓸 모델 이름 |
 | `PROMETHEUS_LMSTUDIO_EMBED_MODEL` | `text-embedding-qwen3-embedding-0.6b` | 단원 검색에 쓸 임베딩 모델 이름 |
 | `PROMETHEUS_LMSTUDIO_PORT` | `1234` | LM Studio 서버 포트 (주소는 127.0.0.1 고정) |

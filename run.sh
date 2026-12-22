@@ -11,6 +11,7 @@
 #        시연 기록 복사는 앞의 검사를 모두 통과한 뒤에만, --demo-reset은 사본을 두었다가 실패하면 되돌림)
 #   → 5. API 켜기 → API가 "이 스크립트가 켠 것"인지 확인(lsof로 프로세스 번호 비교) → 그다음 화면 켜기
 #   → 6. 화면도 같은 방법으로 확인한 뒤에 주소 출력
+#   → 6-1. LM Studio가 있으면 로컬 AI를 뒤에서 켠다 (없거나 실패해도 앱은 그대로 켜진다)
 #   → 7. Ctrl+C를 누르면 이 스크립트가 켠 프로세스만 끈다
 # 다른 사람이(또는 다른 창에서) 켠 서버는 절대 건드리지 않는다.
 # ============================================================
@@ -151,6 +152,8 @@ fi
 API_PID=""
 WEB_PID=""
 WARM_PID=""
+AI_PID=""        # 로컬 AI를 켜는 중인 프로세스
+AI_STATE=""      # 이 실행이 켠 로컬 AI 목록 파일 (끌 때 여기 적힌 것만 끈다)
 READY=0          # "준비 완료"를 알린 뒤에는 1
 LOCK_DIR=""      # 이 실행이 잡은 기록 폴더 잠금 (같은 폴더를 두 run.sh가 함께 쓰지 않게, #59)
 BACKUP_DIR=""    # --demo-reset 직전의 시연 기록 사본 (시작에 실패하면 되돌린다, #59)
@@ -226,6 +229,16 @@ restore_demo_backup() {
   BACKUP_DIR=""
 }
 
+# 이 실행이 켠 로컬 AI만 끈다. 사용자가 LM Studio에서 직접 켠 것은 목록에 없으므로 그대로 둔다
+stop_local_ai() {
+  [ -n "$AI_STATE" ] || return 0
+  if [ -s "$AI_STATE" ]; then
+    uv run --no-sync python -m prometheus_mind.lmstudio_server stop "$AI_STATE" || true
+  fi
+  rm -f "$AI_STATE"
+  AI_STATE=""
+}
+
 cleanup() {
   trap - INT TERM EXIT  # 정리 중에 다시 불리지 않게 한다
   if [ -n "$API_PID$WEB_PID" ]; then
@@ -240,7 +253,12 @@ cleanup() {
       kill_tree "$pid"
     done
     kill_known  # 부모가 먼저 죽어 위에서 못 찾은 고아 프로세스까지 (#60)
+    # 로컬 AI를 아직 켜는 중이면 멈춘다 (그다음 stop_local_ai가 켜진 것까지 정리한다)
+    if [ -n "$AI_PID" ] && jobs -pr | grep -qx "$AI_PID"; then
+      kill_tree "$AI_PID"
+    fi
     wait 2>/dev/null || true  # 모두 끝날 때까지 기다린다
+    stop_local_ai
     echo "끝났습니다."
   fi
   restore_demo_backup
@@ -372,6 +390,12 @@ API_PID=$!
 if ! wait_ready "API" "$API_PID" "$API_PORT" "http://127.0.0.1:$API_PORT/api/health"; then
   exit 1
 fi
+
+# 로컬 AI(LM Studio 서버와 모델 두 개)를 뒤에서 켠다. 기다리지 않으므로 화면이 먼저 뜬다.
+# 끄고 싶으면 .env에 PROMETHEUS_LOCAL_AI_START=0을 적는다.
+AI_STATE="$(mktemp "${TMPDIR:-/tmp}/prometheus-local-ai.XXXXXX")"
+uv run --no-sync python -m prometheus_mind.lmstudio_server start "$AI_STATE" &
+AI_PID=$!
 
 # 명시적으로 요청한 경우에만 예열한다. 실패해도 화면 실행은 계속한다.
 if [ "${PROMETHEUS_WARMUP:-0}" = 1 ]; then
