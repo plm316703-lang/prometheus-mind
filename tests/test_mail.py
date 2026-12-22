@@ -66,3 +66,14 @@ def test_gmail_failure_does_not_print_code(capsys):
         with pytest.raises(MailDeliveryError):
             send_verification_code(load_auth_config(gmail_env()), "demo@example.org", "reset", "012345")
     assert not capsys.readouterr().out
+
+
+def test_change_notice_goes_to_previous_address_without_code():
+    from prometheus_mind.mail import send_email_change_notice
+    config = load_auth_config(gmail_env())
+    with patch("prometheus_mind.mail.smtplib.SMTP_SSL") as smtp:
+        send_email_change_notice(config, "previous@example.org")
+        message = smtp.return_value.__enter__.return_value.send_message.call_args.args[0]
+        assert message["To"] == "previous@example.org"
+        assert "변경" in message["Subject"]
+        assert "인증번호" not in message.get_content()

@@ -108,6 +108,19 @@ def test_recovery_confirmation_is_single_use(engine, outbox):
     assert simultaneous("recovery", {"email": email, "confirm": True}, client.cookies) == [200, 403]
 
 
+def test_email_change_double_submit_sends_one_notice(engine, outbox, verified_register):
+    client = TestClient(app)
+    old = f"{uuid4()}@example.org"
+    new = f"{uuid4()}@example.org"
+    password = "email-change-test-password"
+    assert verified_register(client, {"email": old, "password": password}).status_code == 201
+    assert client.post("/api/auth/email-change/send", json={"email": new}).status_code == 200
+    body = {"email": new, "current_password": password, "code": outbox[-1][2]}
+    assert simultaneous("email-change/verify", body, client.cookies) == [200, 422]
+    assert client.get("/api/auth/me").json()["email"] == new
+    assert outbox.count((old, "change_notice", None)) == 1
+
+
 def test_signup_grant_creates_one_session(engine, outbox):
     from prometheus_mind.tables import User, UserSession
 

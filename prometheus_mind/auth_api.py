@@ -23,8 +23,8 @@
 
 import os
 from typing import Optional
-from typing import Literal
-from prometheus_mind import mail, verification
+from typing import ClassVar, Literal
+from prometheus_mind import email_change, mail, verification
 from sqlalchemy.exc import IntegrityError
 from fastapi import BackgroundTasks, APIRouter, Depends, HTTPException, Request, Response, Path as ApiPath
 from fastapi.responses import JSONResponse
@@ -70,6 +70,15 @@ class EmailRequest(BaseModel):
 
 class SendRequest(EmailRequest):
     purpose: Literal["register", "login", "reset"]
+
+
+class ChangeEmailRequest(EmailRequest):
+    purpose: ClassVar[str] = "change_email"
+
+
+class ConfirmEmailRequest(ChangeEmailRequest):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+    current_password: str = Field(min_length=1, max_length=128)
 
 
 class VerifyRequest(SendRequest):
@@ -153,6 +162,8 @@ def restart():
 
 async def verification_error(request, exc):
     code = str(exc)
+    if code == "CHANGE_PASSWORD_MISMATCH":
+        return auth_error(403, "WRONG_PASSWORD", "현재 비밀번호가 다릅니다. 새 인증번호를 요청하세요.")
     if code == "CHALLENGE_EXPIRED":
         return restart()
     status, detail = {
@@ -160,6 +171,8 @@ async def verification_error(request, exc):
         "INVALID_VERIFICATION_CODE": (400, "인증번호가 다릅니다."),
         "NEW_VERIFICATION_CODE_REQUIRED": (400, "새 번호를 요청하세요."),
         "NOT_AUTHENTICATED": (401, NOT_LOGGED_IN_DETAIL),
+        "EMAIL_VERIFICATION_REQUIRED": (403, "기존 이메일을 먼저 인증해 주세요."),
+        "SAME_EMAIL": (422, "현재 주소와 다른 이메일을 입력하세요."),
         "WRONG_PASSWORD": (403, "현재 비밀번호가 맞지 않습니다."),
     }[code]
     return auth_error(status, code, detail)
@@ -192,6 +205,33 @@ def current_user(request: Request, db=Depends(get_db)):
 
 
 # DB 함수가 기다리는(블로킹) 일이라 async 없이 def (0013과 같은 이유)
+@router.post("/email-change/send")
+def send_email_change(body: ChangeEmailRequest, request: Request, response: Response,
+                      tasks: BackgroundTasks, db=Depends(get_db)):
+    config = request.app.state.auth_config
+    session_id = session_id_for_token(request.cookies.get(COOKIE_NAME))
+    ip = request.client.host if request.client else None
+    delivery = email_change.request_change(db, body, session_id, config, ip)
+    set_challenge(response, config, delivery.token)
+    if delivery.log_id:
+        tasks.add_task(verification.deliver, db.get_bind().engine, config, delivery.log_id, delivery.code)
+    return {"retry_after": config.limits.resend_seconds}
+
+
+@router.post("/email-change/verify")
+def confirm_email_change(body: ConfirmEmailRequest, request: Request, response: Response,
+                         tasks: BackgroundTasks, db=Depends(get_db)):
+    config = request.app.state.auth_config
+    session_id = session_id_for_token(request.cookies.get(COOKIE_NAME))
+    ip = request.client.host if request.client else None
+    notice_id = email_change.confirm_change(
+        db, body, session_id, request.cookies.get(CHALLENGE_COOKIE, ""), config, ip,
+    )
+    response.delete_cookie(CHALLENGE_COOKIE, path="/api/auth")
+    tasks.add_task(verification.deliver, db.get_bind().engine, config, notice_id, None)
+    return {"email": body.email, "email_verified": True}
+
+
 @router.post("/verification/send")
 def send_code(body: SendRequest, request: Request, response: Response,
               tasks: BackgroundTasks, db=Depends(get_db)):

@@ -53,7 +53,8 @@ def server_limit(db, purpose, limits, now):
     total = db.scalar(select(func.count()).select_from(EmailSendLog).where(recent))
     if total + 1 > limits.server_day * 0.8:
         logging.getLogger(__name__).warning("메일 발송 한도의 80%% 초과 (%d건)", total + 1)
-    needed = 1
+    # 변경 번호를 보내기 전에 기존 주소로 보낼 알림 한 통의 여유도 확인한다.
+    needed = 2 if purpose == "change_email" else 1
     if total + needed > limits.server_day:
         return True
     if purpose in ("login", "reset"):
@@ -63,8 +64,11 @@ def server_limit(db, purpose, limits, now):
     return ordinary + needed > limits.server_day - limits.reserved
 
 
-def revoke_old_codes(db, body, now):
+def revoke_old_codes(db, body, now, *, user_id):
+    # 이메일 변경은 새 주소를 고쳐도 같은 계정의 이전 요청을 대체한다.
     target = EmailVerificationCode.email == body.email
+    if body.purpose == "change_email":
+        target = EmailVerificationCode.user_id == user_id
     db.execute(update(EmailVerificationCode).where(
         target, EmailVerificationCode.purpose == body.purpose,
         EmailVerificationCode.used_at.is_(None), EmailVerificationCode.revoked_at.is_(None),

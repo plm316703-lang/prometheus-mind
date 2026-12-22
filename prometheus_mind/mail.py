@@ -71,3 +71,22 @@ def _deliver(config, recipient, message):
     except (OSError, UnicodeError):
         # SMTPException도 OSError에 포함된다. 실패해도 터미널 발송으로 전환하지 않는다.
         raise MailDeliveryError("메일을 보내지 못했습니다. 잠시 후 다시 시도하세요.") from None
+
+
+def send_email_change_notice(config: AuthConfig, recipient: str) -> None:
+    """기존 주소에는 새 주소나 인증번호를 노출하지 않는다."""
+    validate_recipient(recipient)
+    if config.delivery == "terminal" and config.environment == "development":
+        print("[개발용] 기존 주소에 이메일 변경 완료 안내", flush=True)
+        return
+    if config.delivery != "gmail":
+        raise MailDeliveryError("메일 발송 설정을 확인하세요.")
+    message = EmailMessage()
+    message["From"] = config.gmail_address
+    message["To"] = recipient
+    message["Subject"] = "[PROMETHEUS] 계정 이메일 변경 안내"
+    message.set_content(
+        "PROMETHEUS 계정의 로그인 이메일이 변경되었습니다.\n"
+        "직접 변경하지 않았다면 서비스 운영자에게 문의해 주세요."
+    )
+    _deliver(config, recipient, message)

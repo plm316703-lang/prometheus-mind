@@ -92,7 +92,9 @@ def deliver(engine, config, log_id, code):
     with Session(engine) as db:
         log = db.get(EmailSendLog, log_id)
         try:
-            if code is None:
+            if log.purpose == "change_notice":
+                mail.send_email_change_notice(config, log.email)
+            elif code is None:
                 mail.send_existing_account_notice(config, log.email)
             else:
                 mail.send_verification_code(config, log.email, log.purpose, code)
@@ -104,8 +106,7 @@ def deliver(engine, config, log_id, code):
         db.commit()
 
 
-def send(db, body, token, config, ip):
-    user_id = None
+def send(db, body, token, config, ip, *, user_id=None, session_id=None):
     if body.purpose == "login":
         previous = find_grant(db, token, "login", "send") or find_grant(db, token, "login", "code")
         if not previous or not login_user(db, previous):
@@ -119,7 +120,11 @@ def send(db, body, token, config, ip):
         raise VerificationError("RATE_LIMITED")
 
     owner = db.scalar(select(User).where(User.email == body.email))
-    if body.purpose == "reset":
+    if body.purpose == "change_email":
+        if not user_id or not session_id:
+            raise VerificationError("NOT_AUTHENTICATED")
+        allowed = owner is None
+    elif body.purpose == "reset":
         allowed = can_reset(owner, body.email)
         user_id = owner.id if allowed else None
     else:
@@ -130,9 +135,12 @@ def send(db, body, token, config, ip):
                        status="pending" if allowed or notice else "suppressed")
     db.add(log)
     grant, token = issue(db, body.purpose, "code", body.email, user_id)
+    if session_id:
+        # 임시 쿠키를 다른 기기로 옮겨도 처음 요청한 로그인 세션에서만 확인할 수 있다.
+        grant.token_hash = hashlib.sha256(f"{session_id}:{token}".encode()).hexdigest()
     # 발송 생략 시에도 같은 실패 응답과 제한을 적용한다. 6자리로는 일치할 수 없는 값을 쓴다.
     code = f"{secrets.randbelow(1_000_000):06d}" if allowed else None
-    revoke_old_codes(db, body, now)
+    revoke_old_codes(db, body, now, user_id=user_id)
     db.add(EmailVerificationCode(
         challenge_id=grant.id, email=body.email, user_id=user_id, purpose=body.purpose,
         code_hash=digest(config, token, code or "suppressed"), created_at=now,
@@ -143,8 +151,9 @@ def send(db, body, token, config, ip):
     return delivery
 
 
-def check(db, body, token, config):
-    grant = find_grant(db, token, body.purpose, "code")
+def check(db, body, token, config, *, session_id=None):
+    lookup = f"{session_id}:{token}" if session_id else token
+    grant = find_grant(db, lookup, body.purpose, "code")
     if not grant or grant.email != body.email:
         raise VerificationError("NEW_VERIFICATION_CODE_REQUIRED")
     now = now_utc()

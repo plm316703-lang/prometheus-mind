@@ -15,6 +15,8 @@ def outbox(monkeypatch):
                         lambda config, email, purpose, code: messages.append((email, purpose, code)))
     monkeypatch.setattr(mail, "send_existing_account_notice",
                         lambda config, email: messages.append((email, "notice", None)))
+    monkeypatch.setattr(mail, "send_email_change_notice",
+                        lambda config, email: messages.append((email, "change_notice", None)))
     return messages
 
 

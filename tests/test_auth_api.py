@@ -393,6 +393,133 @@ def test_reset_preserves_pending_deletion(client, db, outbox):
     assert user.deletion_requested_at.replace(tzinfo=timezone.utc) == requested
 
 
+CHANGE_SEND = "/api/auth/email-change/send"
+CHANGE_VERIFY = "/api/auth/email-change/verify"
+OLD = {"email": "previous@example.org", "password": PW}
+NEW = {"email": "replacement@example.org"}
+
+
+def begin_change(client, verified_register, outbox):
+    assert verified_register(client, OLD).status_code == 201
+    assert client.post(CHANGE_SEND, json=NEW).status_code == 200
+    assert outbox[-1][:2] == (NEW["email"], "change_email")
+    assert client.get("/api/auth/me").json()["email"] == OLD["email"]
+    return dict(NEW, current_password=PW, code=outbox[-1][2])
+
+
+def test_change_email_confirmed_once_with_old_address_notice(client, verified_register, outbox):
+    body = begin_change(client, verified_register, outbox)
+    original = client.get("/api/auth/me").json()
+    replay = TestClient(app)
+    replay.cookies.update(client.cookies)
+    assert client.post(CHANGE_VERIFY, json=body).json() == dict(NEW, email_verified=True)
+    assert client.get("/api/auth/me").json() == {**original, **NEW}
+    assert outbox[-1] == (OLD["email"], "change_notice", None)
+    assert replay.post(CHANGE_VERIFY, json=body).status_code != 200
+    assert len(outbox) == 3
+    client.post("/api/auth/logout")
+    assert client.post("/api/auth/login", json=OLD).status_code == 401
+    assert client.post("/api/auth/login", json=dict(NEW, password=PW)).status_code == 200
+
+
+def test_email_change_rechecks_password_and_consumes_code(client, verified_register, outbox):
+    body = begin_change(client, verified_register, outbox)
+    assert client.post(CHANGE_VERIFY, json=dict(body, current_password="wrong")).json()["code"] == "WRONG_PASSWORD"
+    assert client.post(CHANGE_VERIFY, json=body).status_code == 400
+    assert client.get("/api/auth/me").json()["email"] == OLD["email"]
+    assert len(outbox) == 2
+
+
+def test_change_rejects_other_session_and_wrong_purpose(client, verified_register, outbox):
+    body = begin_change(client, verified_register, outbox)
+    other = TestClient(app)
+    other.cookies.update(client.cookies)
+    assert other.post("/api/auth/login", json=OLD).status_code == 200
+    from prometheus_mind.auth_api import CHALLENGE_COOKIE
+    other.cookies.set(CHALLENGE_COOKIE, client.cookies.get(CHALLENGE_COOKIE), path="/api/auth")
+    assert other.post(CHANGE_VERIFY, json=body).status_code == 400
+    assert client.post(VERIFY, json=dict(NEW, purpose="reset", code=body["code"])).status_code == 400
+    assert client.post(CHANGE_VERIFY, json=dict(body, email="third@example.org")).status_code == 400
+    assert client.post(CHANGE_VERIFY, json=body).status_code == 200
+
+
+def test_change_requires_active_session(client, verified_register, outbox):
+    assert client.post(CHANGE_SEND, json=NEW).status_code == 401
+    body = begin_change(client, verified_register, outbox)
+    client.post("/api/auth/logout")
+    assert client.post(CHANGE_VERIFY, json=body).status_code == 401
+    assert len(outbox) == 2
+
+
+def test_optional_does_not_allow_unverified_change(client, db, outbox):
+    from dataclasses import replace
+    app.state.auth_config = replace(app.state.auth_config, policy="optional")
+    register_user(db, OLD["email"], PW)
+    assert client.post("/api/auth/login", json=OLD).status_code == 200
+    assert client.post(CHANGE_SEND, json=NEW).status_code == 403
+    assert not outbox
+
+
+def test_change_duplicate_is_suppressed_and_same_address_rejected(client, db, verified_register, outbox):
+    verified_register(client, OLD)
+    register_user(db, NEW["email"], PW)
+    assert client.post(CHANGE_SEND, json={"email": OLD["email"].upper()}).status_code == 422
+    assert client.post(CHANGE_SEND, json=NEW).json() == {"retry_after": 60}
+    assert len(outbox) == 1
+    assert client.post(CHANGE_VERIFY, json=dict(NEW, current_password=PW, code="111111")).status_code == 400
+
+
+def test_change_address_taken_after_send_rolls_back(client, db, verified_register, outbox):
+    body = begin_change(client, verified_register, outbox)
+    register_user(db, NEW["email"], PW)
+    assert client.post(CHANGE_VERIFY, json=body).status_code == 403
+    assert client.get("/api/auth/me").json()["email"] == OLD["email"]
+    assert len(outbox) == 2
+
+
+def test_change_notice_delivery_failure_keeps_new_address(client, db, verified_register, outbox, monkeypatch):
+    from prometheus_mind import mail
+    from prometheus_mind.tables import EmailSendLog
+
+    def unavailable(*args):
+        raise mail.MailDeliveryError("모의 장애")
+
+    body = begin_change(client, verified_register, outbox)
+    monkeypatch.setattr(mail, "send_email_change_notice", unavailable)
+    assert client.post(CHANGE_VERIFY, json=body).status_code == 200
+    assert client.get("/api/auth/me").json()["email"] == NEW["email"]
+    assert db.scalar(select(EmailSendLog.status).where(EmailSendLog.purpose == "change_notice")) == "failed"
+
+
+def test_change_invalidates_pending_reset_for_old_address(client, db, outbox):
+    from prometheus_mind.verification import now_utc
+    register_user(db, OLD["email"], PW, verified_at=now_utc())
+    assert client.post("/api/auth/login", json=OLD).status_code == 200
+    reset = TestClient(app)
+    data = {"email": OLD["email"], "purpose": "reset"}
+    assert reset.post(SEND, json=data).status_code == 200
+    assert reset.post(VERIFY, json=dict(data, code=outbox[-1][2])).status_code == 200
+    assert client.post(CHANGE_SEND, json=NEW).status_code == 200
+    body = dict(NEW, current_password=PW, code=outbox[-1][2])
+    assert client.post(CHANGE_VERIFY, json=body).status_code == 200
+    assert reset.post(RESET, json=dict(NEW_PASSWORD, email=OLD["email"])).status_code == 403
+
+
+def test_email_change_does_not_use_reserved_mail_capacity(client, verified_register, outbox):
+    from dataclasses import replace
+    config = app.state.auth_config
+    app.state.auth_config = replace(config, limits=replace(config.limits, server_day=3, reserved=1))
+    assert verified_register(client, OLD).status_code == 201
+    assert client.post(CHANGE_SEND, json=NEW).status_code == 429
+    app.state.auth_config = config
+    assert client.post(CHANGE_SEND, json=NEW).status_code == 200
+    body = dict(NEW, current_password=PW, code=outbox[-1][2])
+    app.state.auth_config = replace(config, limits=replace(config.limits, server_day=3, reserved=1))
+    assert client.post(CHANGE_VERIFY, json=body).status_code == 429
+    assert client.get("/api/auth/me").json()["email"] == OLD["email"]
+    assert len(outbox) == 2
+
+
 @pytest.mark.parametrize("seconds,expected", [(299, 200), (300, 400), (301, 400)])
 def test_signup_code_deadline(client, outbox, monkeypatch, seconds, expected):
     from prometheus_mind import verification
@@ -515,3 +642,108 @@ def test_reset_never_sends_to_suspended_or_unverified(client, db, outbox, policy
     assert not outbox
     db.refresh(suspended)
     assert not suspended.is_active
+
+
+def test_change_new_destination_revokes_previous_request(client, verified_register, outbox):
+    first = begin_change(client, verified_register, outbox)
+    previous = TestClient(app)
+    previous.cookies.update(client.cookies)
+    target = {"email": "corrected@example.org"}
+    assert client.post(CHANGE_SEND, json=target).status_code == 200
+    second = dict(target, current_password=PW, code=outbox[-1][2])
+    assert previous.post(CHANGE_VERIFY, json=first).status_code == 400
+    assert client.get("/api/auth/me").json()["email"] == OLD["email"]
+    assert client.post(CHANGE_VERIFY, json=second).status_code == 200
+    assert outbox.count((OLD["email"], "change_notice", None)) == 1
+
+
+def test_change_same_destination_does_not_revoke_other_account(client, db, verified_register, outbox, monkeypatch):
+    from prometheus_mind import verification
+    now = datetime.now(timezone.utc)
+    monkeypatch.setattr(verification, "now_utc", lambda: now)
+    first = begin_change(client, verified_register, outbox)
+    other = TestClient(app)
+    other_account = {"email": "separate@example.org", "password": PW}
+    verified_register(other, other_account)
+    now += timedelta(seconds=61)
+    assert other.post(CHANGE_SEND, json=NEW).status_code == 200
+    second = dict(NEW, current_password=PW, code=outbox[-1][2])
+    assert client.post(CHANGE_VERIFY, json=first).status_code == 200
+    assert other.post(CHANGE_VERIFY, json=second).status_code == 403
+    assert other.get("/api/auth/me").json()["email"] == other_account["email"]
+    assert outbox[-1] == (OLD["email"], "change_notice", None)
+
+
+@pytest.mark.parametrize("seconds,status", [(299, 200), (300, 400), (301, 400)])
+def test_change_code_boundary(client, verified_register, outbox, monkeypatch, seconds, status):
+    from prometheus_mind import verification
+    now = datetime.now(timezone.utc)
+    monkeypatch.setattr(verification, "now_utc", lambda: now)
+    body = begin_change(client, verified_register, outbox)
+    now += timedelta(seconds=seconds)
+    assert client.post(CHANGE_VERIFY, json=body).status_code == status
+    expected = NEW if status == 200 else OLD
+    assert client.get("/api/auth/me").json()["email"] == expected["email"]
+    assert len(outbox) == (3 if status == 200 else 2)
+
+
+def test_change_refused_resend_preserves_first_code(client, verified_register, outbox):
+    first = begin_change(client, verified_register, outbox)
+    assert client.post(CHANGE_SEND, json=NEW).status_code == 429
+    assert len(outbox) == 2
+    assert client.post(CHANGE_VERIFY, json=first).status_code == 200
+
+
+def test_change_storage_error_leaves_valid_code_and_no_notice(client, verified_register, outbox, monkeypatch):
+    from prometheus_mind import email_change
+    body = begin_change(client, verified_register, outbox)
+
+    def unavailable(session, user_id):
+        raise RuntimeError("임시 권한 정리 중 저장 장애")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(email_change, "revoke_challenges", unavailable)
+        with pytest.raises(RuntimeError, match="저장 장애"):
+            client.post(CHANGE_VERIFY, json=body)
+    assert client.get("/api/auth/me").json()["email"] == OLD["email"]
+    assert len(outbox) == 2
+    assert client.post(CHANGE_VERIFY, json=body).status_code == 200
+    assert outbox.count((OLD["email"], "change_notice", None)) == 1
+
+
+@pytest.mark.parametrize("condition,expected", [
+    ("session_expired", 401), ("suspended", 401), ("deletion", 401), ("unverified", 403),
+])
+def test_change_rechecks_state_before_saving(client, db, verified_register, outbox, condition, expected):
+    from prometheus_mind.tables import User
+    body = begin_change(client, verified_register, outbox)
+    user = db.scalar(select(User).where(User.email == OLD["email"]))
+    if condition == "session_expired":
+        session = db.scalar(select(UserSession).where(UserSession.user_id == user.id))
+        session.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    elif condition == "suspended":
+        user.is_active = False
+    elif condition == "deletion":
+        user.deletion_requested_at = datetime.now(timezone.utc)
+    else:
+        user.email_verified_at = None
+    db.commit()
+    assert client.post(CHANGE_VERIFY, json=body).status_code == expected
+    db.refresh(user)
+    assert user.email == OLD["email"]
+    assert len(outbox) == 2
+
+
+def test_change_resend_revokes_previous_code_for_same_address(client, verified_register, outbox, monkeypatch):
+    from prometheus_mind import verification
+    now = datetime.now(timezone.utc)
+    monkeypatch.setattr(verification, "now_utc", lambda: now)
+    first = begin_change(client, verified_register, outbox)
+    previous = TestClient(app)
+    previous.cookies.update(client.cookies)
+    now += timedelta(seconds=60)
+    assert client.post(CHANGE_SEND, json=NEW).status_code == 200
+    assert previous.post(CHANGE_VERIFY, json=first).json()["code"] == "NEW_VERIFICATION_CODE_REQUIRED"
+    second = dict(NEW, current_password=PW, code=outbox[-1][2])
+    assert client.post(CHANGE_VERIFY, json=second).status_code == 200
+    assert outbox.count((OLD["email"], "change_notice", None)) == 1
