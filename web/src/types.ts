@@ -175,6 +175,22 @@ export interface TutorResponse {
   text: string;
   model: string | null;
 }
+// 「더 도움받기」: 질문과 관련 있는 단원 원문
+export interface PassageRequest {
+  lesson_id: string;
+  input: string;
+  independent: boolean;
+}
+export interface Passage {
+  lesson_id: string;
+  title: string; // 출처로 보여 줄 단원 이름
+  text: string;
+  current: boolean; // 지금 배우는 단원인가
+}
+export interface PassageResponse {
+  passages: Passage[];
+  method: "embedding" | "keyword";
+}
 export interface AttemptRequest {
   diagram_before?: Diagram;
   diagram_after?: Diagram;

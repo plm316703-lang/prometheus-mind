@@ -1,5 +1,5 @@
 // 로컬 API를 부르는 곳. 화면 컴포넌트는 fetch를 직접 쓰지 않고 이 파일의 함수만 쓴다
-import type { Attempt, AttemptRequest, Lesson, TutorRequest, TutorResponse } from "./types";
+import type { Attempt, AttemptRequest, Lesson, PassageRequest, PassageResponse, TutorRequest, TutorResponse } from "./types";
 import { useEffect, useState } from "react";
 
 // 서버가 오류 detail을 주지 않았을 때(예: API 서버가 꺼져 있어 Vite 프록시가 502를 돌려줄 때) 보여 줄 문구
@@ -132,6 +132,15 @@ export function getLesson(id: string): Promise<Lesson> {
 
 export function askTutor(body: TutorRequest, signal?: AbortSignal): Promise<TutorResponse> {
   return requestJson("/api/tutor", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
+export function findPassages(body: PassageRequest, signal?: AbortSignal): Promise<PassageResponse> {
+  return requestJson("/api/tutor/passages", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

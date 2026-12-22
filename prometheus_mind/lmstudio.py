@@ -30,6 +30,11 @@ def model() -> str:
     return os.environ.get("PROMETHEUS_LMSTUDIO_MODEL") or "gemma-4-e4b-it-qat"  # 튜터·AI 학생이 쓸 모델
 
 
+def embed_model() -> str:
+    # 단원 검색에 쓰는 임베딩 모델 (글의 뜻을 숫자 목록으로 바꾼다)
+    return os.environ.get("PROMETHEUS_LMSTUDIO_EMBED_MODEL") or "text-embedding-qwen3-embedding-0.6b"
+
+
 async def _loaded(client: httpx2.AsyncClient, name: str) -> bool:
     # 모델이 이미 메모리에 올라와 있을 때만 묻는다.
     # 안 올라와 있으면 LM Studio가 그 자리에서 불러오느라 15초를 넘기므로, 처음부터 사전 작성 힌트로 넘긴다
@@ -72,4 +77,22 @@ async def query(body: TutorRequest | None = None) -> TutorResponse | None:
                 return None
             return TutorResponse(source="lmstudio", text=text.strip(), model=name)
     except (TimeoutError, httpx2.HTTPError, ValueError):
+        return None
+
+
+async def embed(texts: list[str]) -> list[list[float]] | None:
+    """글마다 숫자 목록을 하나씩 돌려준다. 모델이 켜져 있지 않거나 답이 이상하면 None."""
+    try:
+        async with asyncio.timeout(TIMEOUT), httpx2.AsyncClient(
+            trust_env=False, follow_redirects=False, timeout=TIMEOUT
+        ) as client:
+            if not await _loaded(client, embed_model()):
+                return None
+            response = await client.post(f"{base()}/v1/embeddings", json={"model": embed_model(), "input": texts})
+            response.raise_for_status()
+            rows = sorted(response.json()["data"], key=lambda row: row["index"])  # 보낸 순서로 맞춘다
+            vectors = [[float(x) for x in row["embedding"]] for row in rows]
+            same_size = len({len(v) for v in vectors}) == 1 and vectors[0]
+            return vectors if len(vectors) == len(texts) and same_size else None
+    except (TimeoutError, httpx2.HTTPError, ValueError, KeyError, TypeError):
         return None

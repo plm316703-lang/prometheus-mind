@@ -19,6 +19,7 @@ import { CodeWorkspace } from "./CodeWorkspace";
 import { outputMatches } from "./compare";
 import { ConceptMap, emptyDiagram } from "./Diagram";
 import type { Diagram } from "../types";
+import { InlineCode } from "./InlineCode";
 import { StudentPanel } from "./StudentPanel";
 import { TutorPanel } from "./TutorPanel";
 import "./lesson.css";
@@ -76,7 +77,7 @@ export function LessonPage() {
 }
 
 function Lesson({ lesson }: { lesson: Lesson }) {
-  const { runner, tutor, saveAttempt } = useServices();
+  const { runner, tutor, findPassages, saveAttempt } = useServices();
   const [step, setStep] = useState<StepKey>("learn");
   const [graph, setGraph] = useState(emptyDiagram);
   const [studentReply, setStudentReply] = useState<TutorResponse>();
@@ -279,7 +280,7 @@ function Lesson({ lesson }: { lesson: Lesson }) {
       </div>
 
       {tutorOpen && !independent && step !== "done" && (
-        <TutorPanel client={tutor} lessonId={lesson.id} code={progress.code} nextHint={nextHint} onClose={() => setTutorOpen(false)} onResponse={addSource} />
+        <TutorPanel client={tutor} findPassages={findPassages} lessonId={lesson.id} code={progress.code} nextHint={nextHint} onClose={() => setTutorOpen(false)} onResponse={addSource} />
       )}
     </div>
   );
@@ -293,16 +294,6 @@ function StepTitle({ index, title }: { index: number; title: string }) {
       <p className="eyebrow">단계 {index}</p>
       <h1>{title}</h1>
     </header>
-  );
-}
-
-// `코드` 표시를 고정폭 글자로 바꿔 그린다
-function InlineCode({ text }: { text: string }) {
-  const parts = text.split("`");
-  return (
-    <>
-      {parts.map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : <span key={i}>{part}</span>))}
-    </>
   );
 }
 

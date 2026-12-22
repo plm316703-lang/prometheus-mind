@@ -1,0 +1,73 @@
+// 「더 도움받기」 테스트: 튜터 답 뒤에만 나오고, 단원 원문과 출처를 보여 주며, 실패·취소를 처리한다
+import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { PassageFinder, TutorClient } from "../services/tutorClient";
+import type { PassageResponse } from "../types";
+import { TutorPanel } from "./TutorPanel";
+
+afterEach(cleanup);
+
+const tutor: TutorClient = async () => ({ source: "lmstudio", text: "money는 어떻게 바뀌나요?", model: "m" });
+const answer: PassageResponse = {
+  method: "embedding",
+  passages: [
+    { lesson_id: "while-loops", title: "while 반복문", text: "`while`은 조건이 참인 동안 되풀이해요.", current: true },
+    { lesson_id: "variables", title: "변수와 출력", text: "예제 코드\nprint(1)", current: false },
+  ],
+};
+
+function panel(find: PassageFinder | null, client: TutorClient = tutor) {
+  return render(<TutorPanel client={client} findPassages={find} lessonId="while-loops" code="" nextHint={() => "힌트"} onClose={() => {}} onResponse={() => {}} />);
+}
+async function send(text: string) {
+  fireEvent.change(screen.getByLabelText("튜터에게 보낼 질문"), { target: { value: text } });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "보내기" })); });
+}
+const more = () => screen.queryByRole("button", { name: "더 도움받기" });
+const clickMore = () => act(async () => { fireEvent.click(more()!); });
+
+it("튜터 답을 받은 뒤에만 나오고, 누르면 단원 원문과 출처를 보여 준다", async () => {
+  const find = vi.fn<PassageFinder>(async () => answer);
+  panel(find);
+  expect(more()).toBeNull();
+  await send("반복이 안 끝나요");
+  expect(find).not.toHaveBeenCalled(); // 누르기 전에는 찾지 않는다
+  await clickMore();
+  expect(find.mock.calls[0][0]).toEqual({ lesson_id: "while-loops", input: "반복이 안 끝나요", independent: false });
+  expect(screen.getByText("while", { selector: "code" })).toBeTruthy();
+  expect(screen.getByText(/「while 반복문」 \(지금 단원\)/)).toBeTruthy();
+  expect(screen.getByText(/「변수와 출력」 \(다른 단원\)/)).toBeTruthy();
+  expect(screen.getByText("print(1)", { selector: "pre" })).toBeTruthy();
+  await send("다음 질문"); // 새 질문을 하면 처음 상태로 돌아간다
+  expect(screen.queryByText("print(1)")).toBeNull();
+  expect(more()).toBeTruthy();
+});
+
+it("찾지 못하면 알리고 다시 누를 수 있다", async () => {
+  const find = vi.fn<PassageFinder>().mockRejectedValueOnce(new Error("x")).mockResolvedValueOnce(answer);
+  panel(find);
+  await send("질문");
+  await clickMore();
+  expect(screen.getByRole("alert")).toBeTruthy();
+  await clickMore();
+  expect(screen.getByText("print(1)")).toBeTruthy();
+});
+
+it("패널이 사라지면 기다리던 요청을 끊는다", async () => {
+  const find = vi.fn<PassageFinder>(() => new Promise(() => {}));
+  const view = panel(find);
+  await send("질문");
+  await clickMore();
+  view.unmount();
+  expect(find.mock.calls[0][1]?.aborted).toBe(true);
+});
+
+it("튜터를 기다리는 동안이나 검색이 연결되지 않았으면 보이지 않는다", async () => {
+  const view = panel(async () => answer, () => new Promise(() => {}));
+  await send("질문");
+  expect(more()).toBeNull();
+  view.unmount();
+  panel(null);
+  await send("질문");
+  expect(more()).toBeNull();
+});

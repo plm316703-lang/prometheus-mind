@@ -23,5 +23,10 @@ async def query(body: TutorRequest | None = None) -> TutorResponse | None:
     return None if chosen is None else await chosen.query(body)
 
 
+async def embed(texts: list[str]) -> list[list[float]] | None:
+    # 단원 검색용. LM Studio를 고른 경우에만 묻는다. None이면 글자 비교로 찾는다
+    return await lmstudio.embed(texts) if provider() is lmstudio else None
+
+
 if __name__ == "__main__":
     asyncio.run(query())  # 선택적 예열. 학습 입력은 보내지 않는다.

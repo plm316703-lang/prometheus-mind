@@ -1,9 +1,12 @@
 // 튜터(로컬 AI) 요청 함수의 모양과, 화면에 보여 줄 메시지 모양
 // 요청·응답 타입(TutorRequest·TutorResponse)은 types.ts(계약)에 있고, 실제 함수는 api.ts의 askTutor다.
-import type { TutorRequest, TutorResponse } from "../types";
+import type { PassageRequest, PassageResponse, TutorRequest, TutorResponse } from "../types";
 
 // askTutor와 같은 모양의 함수
 export type TutorClient = (body: TutorRequest, signal?: AbortSignal) => Promise<TutorResponse>;
+
+// 「더 도움받기」: 질문과 관련 있는 단원 원문을 찾는 함수 (api.ts의 findPassages와 같은 모양)
+export type PassageFinder = (body: PassageRequest, signal?: AbortSignal) => Promise<PassageResponse>;
 
 export const TUTOR_INPUT_MAX = 4000; // 계약: 보낼 수 있는 글자 수
 export const TUTOR_FALLBACK_MS = 15_000; // 이 시간 안에 답이 없으면 미리 써 둔 글로 바꾼다 (서버도 15초)
