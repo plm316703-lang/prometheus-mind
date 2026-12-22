@@ -2,6 +2,7 @@
 # 진짜 MySQL 대신 임시 폴더(tmp_path)의 SQLite 파일에 마이그레이션을 실제로 적용해 본다.
 # 진짜 .env는 읽지 않는다: 주소를 config.attributes로 직접 넘긴다 (alembic/env.py 참고)
 
+from datetime import datetime, timezone
 from pathlib import Path
 import pytest
 from alembic import command
@@ -12,7 +13,9 @@ from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from prometheus_mind.db import make_engine
-from prometheus_mind.tables import Base, User, AuthIdentity
+from prometheus_mind.tables import (
+    Base, User, AuthIdentity, AuthChallenge, EmailVerificationCode, EmailVerificationFailure, EmailSendLog,
+)
 
 ALEMBIC_INI = Path(__file__).parent.parent / "alembic.ini"  # 실행 위치와 관계없이 저장소의 설정 파일
 
@@ -34,7 +37,7 @@ def test_upgrade_head_creates_users_and_auth_identities(db):
     url, config = db
     command.upgrade(config, "head")  # 터미널의 "alembic upgrade head"와 같다
     # 0002 이후: 비밀번호는 users에 없고 auth_identities에 있다 / 0004: 탈퇴 요청 시각 / 0006: 역할
-    assert _columns(url, "users") == {"id", "email", "display_name", "is_active", "created_at", "updated_at", "deletion_requested_at", "role"}
+    assert _columns(url, "users") == {"id", "email", "display_name", "is_active", "created_at", "updated_at", "deletion_requested_at", "role", "email_verified_at"}
     assert _columns(url, "auth_identities") == {"id", "user_id", "provider", "provider_uid", "password_hash", "created_at"}
 
 
@@ -48,9 +51,10 @@ def test_upgrade_0001_then_head_keeps_existing_user(db):
         )
     command.upgrade(config, "head")
     with make_engine(url).connect() as conn:
-        row = conn.exec_driver_sql("SELECT email, is_active, updated_at FROM users").one()
+        row = conn.exec_driver_sql("SELECT email, is_active, updated_at, email_verified_at FROM users").one()
     assert row[0] == "old@example.com"
     assert row[1] in (1, True)          # 기존 행도 is_active 기본값 True
+    assert row[3] is None  # 0007: 기존 계정의 이메일 인증 시각은 비어 있어야 한다
     assert row[2] is not None           # updated_at은 created_at으로 채워졌다
 
 
@@ -163,3 +167,77 @@ def test_upgrade_0005_logs_out_existing_sessions_but_keeps_users(db):
     with make_engine(url).connect() as conn:
         assert conn.exec_driver_sql("SELECT COUNT(*) FROM user_sessions").scalar() == 0
         assert conn.exec_driver_sql("SELECT COUNT(*) FROM users").scalar() == 1
+
+
+def test_0007_round_trip_keeps_existing_user_and_session(db):
+    url, config = db
+    command.upgrade(config, "0006")
+    engine = make_engine(url)
+    before = set(inspect(engine).get_table_names())
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO users (id, email, created_at, updated_at) "
+            "VALUES ('u1', 'old@example.com', '2026-12-21', '2026-12-21')"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO user_sessions (id, public_id, user_id, created_at, expires_at) "
+            "VALUES ('s1', 'p1', 'u1', '2026-12-21', '2027-01-04')"
+        )
+
+    command.upgrade(config, "0007")
+    assert set(inspect(engine).get_table_names()) - before == {
+        "auth_challenges", "email_verification_codes", "email_verification_failures", "email_send_logs",
+    }
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT email_verified_at FROM users").one() == (None,)
+        assert conn.exec_driver_sql("SELECT id FROM user_sessions").one() == ("s1",)
+
+    command.downgrade(config, "0006")
+    assert set(inspect(engine).get_table_names()) == before
+    assert "email_verified_at" not in _columns(url, "users")
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT email FROM users").one() == ("old@example.com",)
+        assert conn.exec_driver_sql("SELECT user_id FROM user_sessions").one() == ("u1",)
+
+
+def test_0007_cascade_leaves_independent_logs_and_counts(db):
+    url, config = db
+    command.upgrade(config, "0007")
+    now = datetime.now(timezone.utc)
+    email = "test@example.org"
+    with make_engine(url).connect() as conn:
+        conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+        with Session(conn) as session:
+            user = User(email=email)
+            session.add(user)
+            session.flush()
+            challenge = AuthChallenge(user_id=user.id, email=email, purpose="login", step="verify_email",
+                                      token_hash="a" * 64, expires_at=now)
+            session.add(challenge)
+            session.flush()
+            session.add(EmailVerificationCode(challenge_id=challenge.id, user_id=user.id, email=email,
+                                              purpose="login", code_hash="b" * 64, expires_at=now))
+            session.add(EmailVerificationFailure(email=email, purpose="login", failed_attempts=1,
+                                                 first_failed_at=now, last_failed_at=now))
+            session.add(EmailSendLog(email=email, purpose="login", delivery_method="terminal", status="sent", sent_at=now))
+            session.flush()
+            session.delete(user)
+            session.flush()
+            assert conn.exec_driver_sql("SELECT COUNT(*) FROM auth_challenges").scalar() == 0
+            assert conn.exec_driver_sql("SELECT COUNT(*) FROM email_verification_codes").scalar() == 0
+            assert conn.exec_driver_sql("SELECT COUNT(*) FROM email_verification_failures").scalar() == 1
+            assert conn.exec_driver_sql("SELECT COUNT(*) FROM email_send_logs").scalar() == 1
+
+
+def test_0007_unique_failures_per_email_and_purpose(db):
+    url, config = db
+    command.upgrade(config, "0007")
+    now = datetime.now(timezone.utc)
+    with Session(make_engine(url)) as session:
+        for purpose in ("login", "reset", "login"):
+            session.add(EmailVerificationFailure(email="a@example.org", purpose=purpose, failed_attempts=1,
+                                                 first_failed_at=now, last_failed_at=now))
+            if purpose == "reset":
+                session.flush()  # 같은 주소라도 용도가 다르면 허용한다
+        with pytest.raises(IntegrityError):
+            session.flush()
