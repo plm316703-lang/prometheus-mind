@@ -18,6 +18,11 @@
 .devices button { flex: none; }
 .account-notice { margin: 0; color: var(--color-success); }
 
+/* 입력 칸: 이름표 아래에 칸, 위에서 아래로 */
+.account-form { display: grid; gap: var(--space-3); max-width: 24rem; margin-bottom: var(--space-3); }
+.account-form label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.account-form__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+
 /* 휴대폰: 이름표 아래에 값, 설명 아래에 버튼 */
 @media (max-width: 480px) {
   .account-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }

@@ -5,7 +5,7 @@
 //   /review/:recordId/:day   복습하기 (기존 ReviewView)
 //   /study                   사례 학습 (기존 StudyView)
 //   /growth                  성장 (기록 목록 + 준비 중인 비교·지도 자리)
-//   /account                 내 계정 (프로필, 로그인한 기기)
+//   /account                 내 계정 (프로필, 비밀번호 변경, 로그인한 기기)
 // 라우터(BrowserRouter / 테스트의 MemoryRouter)는 바깥(main.tsx, 테스트)에서 감싼다
 // 단원 화면은 코드 편집기(CodeMirror)가 커서 필요할 때만 내려받는다 (lazy)
 import { lazy, Suspense } from "react";

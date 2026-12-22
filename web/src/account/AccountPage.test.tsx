@@ -65,6 +65,34 @@ describe("내 계정 화면", () => {
   });
 });
 
+describe("비밀번호 변경", () => {
+  async function submit(confirm: string) {
+    const form = (await screen.findByLabelText("현재 비밀번호")).closest("form")!;
+    const values = { current: "old-password", next: "new-password", confirm };
+    for (const [name, value] of Object.entries(values))
+      fireEvent.change(form.querySelector(`input[name=${name}]`)!, { target: { value } });
+    fireEvent.submit(form);
+  }
+  const listed = (fetchMock: ReturnType<typeof open>) => fetchMock.mock.calls.filter(([url]) => url === "/api/auth/sessions").length;
+
+  it("성공하면 알리고 기기 목록을 새로 받는다", async () => {
+    const fetchMock = open({ "/api/auth/password": [200, null] });
+    await screen.findByText("이 기기");
+    expect(listed(fetchMock)).toBe(1);
+    await submit("new-password");
+    expect(await screen.findByText(/비밀번호를 바꿨습니다/)).toBeTruthy();
+    await waitFor(() => expect(listed(fetchMock)).toBe(2));
+  });
+
+  it("실패하면 이유를 보여 주고 기기 목록은 그대로 둔다", async () => {
+    const fetchMock = open({ "/api/auth/password": [403, { detail: "현재 비밀번호가 맞지 않습니다." }] });
+    await screen.findByText("이 기기");
+    await submit("new-password");
+    expect((await screen.findByRole("alert")).textContent).toBe("현재 비밀번호가 맞지 않습니다.");
+    expect(listed(fetchMock)).toBe(1);
+  });
+});
+
 describe("deviceName", () => {
   it.each([
     [CHROME, "Windows · Chrome"],

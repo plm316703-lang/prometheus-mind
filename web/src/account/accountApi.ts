@@ -1,6 +1,6 @@
 // ① 서버 요청 계층: 내 계정 화면이 서버에 보내는 요청을 모아 둔다 (AI 작성: Claude)
 // 이 파일은 화면을 모른다. 주소와 응답 모양만 알고, 실패하면 ApiError를 그대로 던진다 (보여 주는 일은 위 계층이 한다)
-import { ApiError, deleteJson, getJson } from "../api";
+import { ApiError, deleteJson, getJson, postJson } from "../api";
 
 // 로그인한 기기 하나 (GET /api/auth/sessions 응답의 한 줄)
 export interface Device {
@@ -24,4 +24,10 @@ export async function logoutDevice(id: string): Promise<void> {
     // 404 = 이미 로그아웃된 기기. 바라던 결과와 같으므로 성공으로 본다. 다른 실패는 위 계층에 알린다
     if (!(error instanceof ApiError && error.status === 404)) throw error;
   }
+}
+
+// 비밀번호를 바꾼다. 성공하면 서버가 다른 기기를 모두 로그아웃시키고, 이 기기는 새 쿠키로 로그인을 유지한다
+// 실패: 403 = 현재 비밀번호가 틀림, 422 = 새 비밀번호가 규칙에 맞지 않음, 401 = 로그인이 끝남
+export function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  return postJson<void>("/api/auth/password", { current_password: currentPassword, new_password: newPassword });
 }
