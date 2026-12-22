@@ -410,6 +410,11 @@ echo "⏹  끄려면 Ctrl+C"
 echo "============================================================"
 echo ""
 
+# 더블클릭 실행(start.command)이 요청했을 때만 브라우저를 연다. open은 Mac 명령이라 없으면 넘어간다
+if [ "${PROMETHEUS_OPEN_BROWSER:-0}" = 1 ] && command -v open >/dev/null 2>&1; then
+  open "http://localhost:$WEB_PORT" || true
+fi
+
 # 두 서버가 살아 있는 동안 기다린다. Ctrl+C를 누르면 trap이 정리한다.
 # 둘 중 하나가 혼자 멈추면 나머지도 끄고 실패로 끝낸다. (Mac 기본 bash 3.2에는 wait -n이 없어 1초마다 확인한다)
 while kill -0 "$API_PID" 2>/dev/null && kill -0 "$WEB_PID" 2>/dev/null; do
