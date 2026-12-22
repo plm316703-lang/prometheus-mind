@@ -176,6 +176,12 @@ export interface TutorResponse {
   text: string;
   model: string | null;
 }
+// 단원에 없는 질문에 서버가 주는 안내. TutorResponse가 아니므로 학습 기록(ai_sources)에 넣지 않는다
+export interface OutsideNotice {
+  source: "outside";
+  text: string;
+  model: null;
+}
 // 「더 도움받기」: 질문과 관련 있는 단원 원문이나 오류 설명
 export interface PassageRequest {
   lesson_id: string;

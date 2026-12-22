@@ -40,7 +40,7 @@ export function TutorPanel({ client, findPassages, lessonId, code, error, nextHi
       </p>
       <MessageList messages={chat.messages} />
       {chat.thinking && <ThinkingRow thinking={chat.thinking} onCancel={chat.cancel} who="튜터" />}
-      {findPassages && answered && <MoreHelp key={question.id} find={findPassages} lessonId={lessonId} question={question.text} error={error} />}
+      {findPassages && answered && <MoreHelp key={question.id} find={findPassages} lessonId={lessonId} question={question.text} error={error} outside={last.outside} />}
       <Composer
         label="튜터에게 보낼 질문"
         placeholder="어디서 막혔는지 적어 보세요"

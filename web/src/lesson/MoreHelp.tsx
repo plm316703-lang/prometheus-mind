@@ -12,13 +12,14 @@ interface Props {
   lessonId: string;
   question: string; // 학습자가 마지막으로 보낸 질문
   error?: string; // 방금 실행에서 난 오류
+  outside?: boolean; // 튜터가 "단원에 없는 질문"이라고 했는가. 잘못 가렸을 수도 있으므로 찾아볼 길은 남긴다
 }
 
 type State = { status: "idle" | "loading" | "error" } | { status: "ok"; passages: Passage[] };
 
 const EXAMPLE = "예제 코드\n"; // 서버가 예제 조각 앞에 붙이는 제목 (lesson_search.py)
 
-export function MoreHelp({ find, lessonId, question, error }: Props) {
+export function MoreHelp({ find, lessonId, question, error, outside }: Props) {
   const [state, setState] = useState<State>({ status: "idle" });
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -62,7 +63,7 @@ export function MoreHelp({ find, lessonId, question, error }: Props) {
     <div className="passages__ask">
       {state.status === "error" && <p role="alert">단원 내용을 찾지 못했습니다. 다시 눌러 주세요.</p>}
       <button type="button" className="small" onClick={open} disabled={state.status === "loading"}>
-        {state.status === "loading" ? "단원에서 찾는 중…" : "더 도움받기"}
+        {state.status === "loading" ? "단원에서 찾는 중…" : outside ? "그래도 가까운 단원 글 보기" : "더 도움받기"}
       </button>
     </div>
   );

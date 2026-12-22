@@ -89,3 +89,20 @@ it("오류 설명은 단원 원문과 다른 이름표를 달고, 방금 난 오
   expect(screen.getByText("오류 설명")).toBeTruthy();
   expect(screen.getByText("단원 원문")).toBeTruthy();
 });
+
+it("단원에 없는 질문이면 안내만 보여 주고, 힌트도 답 기록도 쓰지 않는다", async () => {
+  const find = vi.fn<PassageFinder>(async () => answer);
+  const nextHint = vi.fn(() => "힌트");
+  const onResponse = vi.fn();
+  const client: TutorClient = async () => ({ source: "outside", text: "이 질문의 답은 단원에서 찾지 못했습니다.", model: null });
+  render(<TutorPanel client={client} findPassages={find} lessonId="while-loops" code="" nextHint={nextHint} onClose={() => {}} onResponse={onResponse} />);
+  await send("오늘 점심 뭐 먹지?");
+  expect(screen.getByText("이 질문의 답은 단원에서 찾지 못했습니다.")).toBeTruthy();
+  expect(screen.getByText("사전 작성")).toBeTruthy(); // AI가 쓴 글이 아니다
+  expect(nextHint).not.toHaveBeenCalled();
+  expect(onResponse).not.toHaveBeenCalled();
+  expect(more()).toBeNull();
+  // 잘못 가렸을 때를 위해 가까운 글을 볼 길은 남긴다
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "그래도 가까운 단원 글 보기" })); });
+  expect(screen.getByText("print(1)")).toBeTruthy();
+});

@@ -80,6 +80,31 @@ async def query(body: TutorRequest | None = None, related: str = "") -> TutorRes
         return None
 
 
+async def choose(system: str, question: str) -> str | None:
+    """답을 쓰지 않고 번호 하나만 고르게 한다. 모델이 켜져 있지 않거나 번호가 아니면 None."""
+    name = model()
+    try:
+        async with asyncio.timeout(TIMEOUT), httpx2.AsyncClient(
+            trust_env=False, follow_redirects=False, timeout=TIMEOUT
+        ) as client:
+            if not await _loaded(client, name):
+                return None
+            response = await client.post(f"{base()}/v1/chat/completions", json={
+                "model": name,
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": question}],
+                "stream": False,
+                "reasoning_effort": "none",
+                "max_tokens": 3,  # 번호 하나면 충분하다
+                "temperature": 0,
+                "seed": 42,
+            })
+            response.raise_for_status()
+            text = response.json()["choices"][0]["message"]["content"].strip()
+            return text if text.isascii() and text.isdigit() else None
+    except (TimeoutError, httpx2.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return None
+
+
 async def embed(texts: list[str]) -> list[list[float]] | None:
     """글마다 숫자 목록을 하나씩 돌려준다. 모델이 켜져 있지 않거나 답이 이상하면 None."""
     try:

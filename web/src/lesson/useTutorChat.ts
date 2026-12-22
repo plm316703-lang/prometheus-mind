@@ -100,6 +100,11 @@ export function useTutorChat({ client, role, lessonId, code, error, speaker, fal
             pushPrepared("이번에는 사전 작성 내용을 보여 드립니다.");
             return;
           }
+          // 단원에 없는 질문: 서버가 미리 써 둔 안내다. 힌트를 쓰지 않고, 받은 답 기록(onResponse)에도 넣지 않는다
+          if (response.source === "outside") {
+            push({ speaker, source: "prepared", text: response.text, model: null, outside: true });
+            return;
+          }
           push({ speaker, source: messageSource(response), text: response.text, model: response.model });
           onResponseRef.current?.(response);
         })

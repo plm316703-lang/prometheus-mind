@@ -65,7 +65,7 @@ export interface Attempt extends AttemptRequest {
 ```
 
 - getLesson(id: string) → Promise<Lesson> (GET /api/lessons/{id})
-- askTutor(body: TutorRequest, signal?: AbortSignal) → Promise<TutorResponse> (POST /api/tutor)
+- askTutor(body: TutorRequest, signal?: AbortSignal) → Promise<TutorResponse | OutsideNotice> (POST /api/tutor)
 - getAttempts() → Promise<Attempt[]> (GET /api/attempts, 저장 순서)
 - saveAttempt(body: AttemptRequest) → Promise<Attempt> (POST /api/attempts)
 
@@ -76,6 +76,7 @@ export interface Attempt extends AttemptRequest {
 그림이 없으면 생략한다. 처음 그림을 모두 지운 경우 수정본에 빈 목록 둘을 남긴다.
 그림과 설명 보내기를 누르면 student 요청에만 diagram을 넣고 모델에는 모양·글·연결과 설명만 보낸다.
 input은 사용자가 전송을 선택한 현재 문자열만 최대 4000자. 독립 수행 중 호출 금지(403).
+단원에 없는 질문이면 { source: "outside", text, model: null } 안내를 준다. 이 안내는 ai_sources에 저장하지 않는다.
 로컬 응답이 15초 안에 없으면 hint와 model null로 첫 힌트 또는 학생 질문을 준다.
 취소 버튼은 AbortController로 연결한다. 독립 수행 전 기존 요청도 취소한다.
 도움 내역과 응답은 사용자가 저장할 때만 포함한다. 빈 문자열과 빈 목록으로 미수행을 표현한다.

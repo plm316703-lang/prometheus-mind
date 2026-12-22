@@ -40,7 +40,7 @@ def main(chosen: str | None) -> None:
         if "error" in q and "error" in practice.TutorRequest.model_fields:
             body["error"] = q["error"]  # 화면처럼, 방금 실행에서 난 오류도 함께 보낸다
         answer = client.post("/api/tutor", json=body).json()
-        shown = answer["source"] != "hint"
+        shown = answer["source"] not in ("hint", "outside")  # 준비된 힌트와 「단원에 없음」 안내는 튜터의 답이 아니다
         about = shown and any(word in answer["text"] for word in q["about"])
         early = shown and any(word in answer["text"] for word in q.get("avoid", []))
         total, passed, matched, told = total + 1, passed + shown, matched + about, told + early

@@ -29,5 +29,10 @@ async def embed(texts: list[str]) -> list[list[float]] | None:
     return await lmstudio.embed(texts) if provider() is lmstudio else None
 
 
+async def choose(system: str, question: str) -> str | None:
+    # 단원에 있는 질문인지 번호로 고르게 한다. 단원 검색과 짝이라서 LM Studio를 고른 경우에만 묻는다
+    return await lmstudio.choose(system, question) if provider() is lmstudio else None
+
+
 if __name__ == "__main__":
     asyncio.run(query())  # 선택적 예열. 학습 입력은 보내지 않는다.
