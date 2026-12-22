@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager  # "열고 → 멈춤 → 닫기" 모
 from pathlib import Path  # 파일 위치를 다루는 도구
 from dotenv import load_dotenv  # .env 파일을 읽어 환경 변수(os.environ)에 넣어 주는 도구
 from fastapi import FastAPI, HTTPException, Path as ApiPath  # API를 만드는 도구
+from prometheus_mind.auth_config import load_auth_config
 from prometheus_mind.store import load_records, save_record, update_record, RecordFileError, DuplicateRecordError, RecordConflictError
 from prometheus_mind.learn import due_reviews, new_record, set_case, add_question, open_help, set_exercise, add_open_question, add_review
 from prometheus_mind.models import NewRecordRequest, SavedRecord, NewReviewRequest  # POST 요청·응답 모양 (0017)
@@ -36,6 +37,7 @@ def load_env(path):
 @asynccontextmanager  # 아래 함수를 "열고 → 멈춤 → 닫기" 모양으로 만든다
 async def lifespan(app):  # FastAPI가 서버를 켤 때 부르는 함수 (FastAPI 규칙상 async def)
     load_env(ENV_PATH)  # 문 열 때: 저장소 폴더의 .env를 읽어 환경 변수에 넣는다
+    app.state.auth_config = load_auth_config()  # 잘못된 운영 설정이면 요청을 받기 전에 중단한다
     yield  # 영업 중: 서버가 꺼질 때까지 여기서 멈춰 있는다
     # 문 닫을 때: 지금은 할 일 없음
 

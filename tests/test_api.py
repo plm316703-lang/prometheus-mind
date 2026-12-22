@@ -53,6 +53,8 @@ def test_lifespan_loads_env_file_on_startup(tmp_path, monkeypatch):
     monkeypatch.setattr(prometheus_mind.api, "ENV_PATH", emd)  # 2. api 파일의 ENV_PATH를 가짜 경로로 바꾼다 (진짜 .env를 읽지 않게)
     monkeypatch.setenv("PROMETHEUS_DATA_DIR", "placeholder")  # 2. monkeypatch가 원래 상태를 기억하게 한다
     monkeypatch.delenv("PROMETHEUS_DATA_DIR")  # 2. 그다음 환경 변수를 지운다
+    monkeypatch.setenv("PROMETHEUS_ENV", "development")
+    monkeypatch.setenv("PROMETHEUS_MAIL_DELIVERY", "terminal")
     with TestClient(app):  # 3. 문을 연다 → FastAPI가 lifespan을 실행해 가짜 .env를 읽는다
         assert os.environ["PROMETHEUS_DATA_DIR"] == "from_file"  # 4. 문이 열린 동안 from_file이 들어왔는지 확인한다
 
