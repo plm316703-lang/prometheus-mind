@@ -12,6 +12,7 @@
 #   POST /password        비밀번호 변경 + 다른 기기 모두 로그아웃   → 204 (7단계)
 #   POST /delete-account  탈퇴 요청 (7일 유예) + 모든 기기 로그아웃 → 202 (7단계)
 #   GET  /sessions        로그인한 기기 목록                       → 200 (8단계)
+#   DELETE /sessions      이 기기까지 모든 기기 로그아웃            → 204 (0021)
 #   DELETE /sessions/{id} 기기 하나 로그아웃                       → 204, 내 기기가 아니면 404 (8단계)
 #   GET  /export          내 데이터 내보내기 (JSON 파일 내려받기)    → 200 (8단계, 0019 분기권)
 #
@@ -436,6 +437,15 @@ def sessions(request: Request, user=Depends(current_user), db=Depends(get_db)) -
                   last_seen_at=_iso(row.last_seen_at), current=row.id == current_id)
         for row in list_sessions(db, user.id)
     ]
+
+
+# 지금 쓰는 기기까지 모두 로그아웃한다. 대상은 언제나 로그인한 본인이다 (요청에서 회원 번호를 받지 않는다)
+# 요청에서 회원 번호를 받으면 다른 사람 번호를 넣을 수 있어서, 로그인한 본인의 기기만 지운다
+@router.delete("/sessions", status_code=204)
+def revoke_all(response: Response, user=Depends(current_user), db=Depends(get_db)):
+    delete_all_sessions(db, user.id)
+    response.delete_cookie(COOKIE_NAME, path="/")
+    response.status_code = 204
 
 
 # public_id는 UUID 모양만 받는다 (그 밖의 글자는 DB에 묻지도 않고 422)

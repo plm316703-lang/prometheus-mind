@@ -26,6 +26,11 @@ export async function logoutDevice(id: string): Promise<void> {
   }
 }
 
+// 지금 쓰는 기기까지 모두 로그아웃시킨다. 서버가 모든 세션과 이 기기의 쿠키를 지운다
+export function logoutAllDevices(): Promise<void> {
+  return deleteJson("/api/auth/sessions");
+}
+
 // 비밀번호를 바꾼다. 성공하면 서버가 다른 기기를 모두 로그아웃시키고, 이 기기는 새 쿠키로 로그인을 유지한다
 // 실패: 403 = 현재 비밀번호가 틀림, 422 = 새 비밀번호가 규칙에 맞지 않음, 401 = 로그인이 끝남
 export function changePassword(currentPassword: string, newPassword: string): Promise<void> {

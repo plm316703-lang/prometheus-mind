@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountProvider, useAccount } from "../auth/AccountProvider";
 import { mockApi } from "../test/helpers";
 import type { Device } from "./accountApi";
-import { useDevices } from "./useDevices";
+import { ALL_DEVICES, useDevices } from "./useDevices";
 
 const HERE: Device = { id: "a", user_agent: null, created_at: "2026-12-22T01:00:00+00:00", last_seen_at: null, current: true };
 const OTHER: Device = { ...HERE, id: "b", current: false };
@@ -43,6 +43,26 @@ describe("useDevices", () => {
     await waitFor(() => expect(result.current.devices).toHaveLength(2));
     await act(() => result.current.logout(OTHER));
     expect(result.current).toMatchObject({ busyId: null, devices: [HERE, OTHER], loggedOut: null, error: "잠시 뒤 다시 시도하세요." });
+  });
+
+  it("모두 로그아웃하면 DELETE를 한 번 보내고 이 기기도 로그인 안 한 상태로 바꾼다", async () => {
+    const result = await start({});
+    await waitFor(() => expect(result.current.devices).toHaveLength(2));
+    const fetchMock = mockApi({ "/api/auth/sessions": [200, null] });
+    let done!: Promise<void>;
+    act(() => { done = result.current.logoutAll(); });
+    expect(result.current).toMatchObject({ busyId: ALL_DEVICES, signedIn: true }); // 답이 오기 전에는 로그아웃으로 보지 않는다
+    await act(() => done);
+    expect(result.current).toMatchObject({ busyId: null, signedIn: false });
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([["/api/auth/sessions", "DELETE"]]);
+  });
+
+  it("모두 로그아웃에 실패하면 로그인과 목록을 유지하고 서버 문장을 알린다", async () => {
+    const result = await start({});
+    await waitFor(() => expect(result.current.devices).toHaveLength(2));
+    mockApi({ "/api/auth/sessions": [500, { detail: "잠시 뒤 다시 시도하세요." }] });
+    await act(() => result.current.logoutAll());
+    expect(result.current).toMatchObject({ busyId: null, signedIn: true, devices: [HERE, OTHER], error: "잠시 뒤 다시 시도하세요." });
   });
 
   it("그 사이 로그인이 끝났으면(401) 앱 전체를 로그인 안 한 상태로 바꾼다", async () => {

@@ -58,6 +58,15 @@ describe("내 계정 화면", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("모든 기기에서 로그아웃하면 처리하는 동안 버튼을 막고, 끝나면 로그인 안내로 바뀐다", async () => {
+    open({});
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: "모든 기기에서 로그아웃" });
+    fireEvent.click(button);
+    expect(button.disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "iPhone · Safari 로그아웃" }).disabled).toBe(true);
+    expect(await screen.findByText(/오른쪽 위의 로그인 버튼/)).toBeTruthy();
+  });
+
   it("그 사이 로그인이 끝났으면(401) 로그인 안내로 바뀐다", async () => {
     open({ "/api/auth/sessions": [401, { detail: "로그인이 필요합니다." }] });
     expect(await screen.findByText(/오른쪽 위의 로그인 버튼/)).toBeTruthy();
