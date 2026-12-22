@@ -69,6 +69,7 @@ export function Atlas({ attempts, records }: Props) {
     <div className="pm-atlas">
       <div className="pm-sky">
         <Starfield />
+        <Twinkles />
         <h3>지식 별자리</h3>
         {topics.length > 1 && (
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -132,6 +133,25 @@ function Starfield() {
     }
   }, []);
   return <canvas ref={ref} width="1024" height="630" aria-hidden="true" />;
+}
+
+// 반짝이는 별 30개: 배경 별빛 위에 겹쳐 놓고, 저마다 다른 때에 빛나게 한다 (움직임은 CSS의 pm-twinkle)
+// 장식이라 내 기록의 별(버튼)보다 작고 흐리게 둔다. 자리는 고르게 흩어지는 수열이라 열 때마다 같다
+const TWINKLES = Array.from({ length: 30 }, (_, i) => ({
+  left: `${((i + 1) * 75.488) % 100}%`,
+  top: `${((i + 1) * 56.984) % 100}%`,
+  scale: 0.6 + (i % 4) * 0.25, // 크기 네 가지
+  animationDuration: `${3 + (i % 5) * 0.9}s`, // 3~6.6초
+  animationDelay: `${-((i * 1.7) % 7)}s`, // 음수 = 이미 진행 중인 것처럼 시작해서 처음부터 제각각이다
+}));
+function Twinkles() {
+  return (
+    <div className="pm-twinkles" aria-hidden="true">
+      {TWINKLES.map((style, i) => (
+        <i key={i} style={style} />
+      ))}
+    </div>
+  );
 }
 
 export function Plots({ attempts, records }: Props) {
