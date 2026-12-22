@@ -1,98 +1,190 @@
-// 로그인·회원가입 창 (결정 0021 순서 1에서 shell/Account.tsx를 나눈 것, AI 작성: Claude)
-// 여는 버튼은 account/AccountMenu.tsx에 있고, dialogRef로 이 창을 연다
-// 이메일 인증 단계는 이 파일에 더한다 (0021 순서 4, 담당: Codex)
-import { useState } from "react";
+// 이메일 인증이 끝나기 전에는 임시 쿠키만 사용한다. 로그인 상태는 완료 응답에서만 바꾼다.
+import { useEffect, useState } from "react";
 import type { RefObject } from "react";
 import { ApiError, postJson } from "../api";
 import { useAccount } from "./AccountProvider";
 import type { AccountUser } from "./types";
 
+type Step = "login" | "register" | "email" | "code" | "password";
+type Purpose = "register" | "login";
+
 export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | null> }) {
   const { setUser } = useAccount();
-  const [register, setRegister] = useState(false); // true = 회원가입, false = 로그인
-  const [visible, setVisible] = useState(false); // 비밀번호 보기
+  const [step, setStep] = useState<Step>("login");
+  const [purpose, setPurpose] = useState<Purpose>("login");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [sentTo, setSentTo] = useState("");
+  const [retryAt, setRetryAt] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const [needsNewCode, setNeedsNewCode] = useState(false);
+  const remaining = Math.max(0, Math.ceil((retryAt - now) / 1000));
 
-  async function submit(form: HTMLFormElement) {
+  const waiting = remaining > 0 && sentTo === email.trim().toLowerCase();
+
+  useEffect(() => {
+    if (!retryAt) return;
+    const timer = window.setInterval(() => {
+      const time = Date.now();
+      setNow(time);
+      if (time >= retryAt) setRetryAt(0);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [retryAt]);
+
+  function move(next: Step) {
+    setStep(next);
+    setVisible(false);
+    setCode("");
+    setNeedsNewCode(false);
+    setError("");
+    setNotice("");
+  }
+
+  function start(next: Purpose) {
+    // 기존 가입 API와 함께 동작하도록 새 가입 화면은 인증 API를 붙일 때 활성화한다.
+    const verifyFirst = import.meta.env.VITE_PROMETHEUS_EMAIL_VERIFICATION === "1";
+    setPurpose(next);
+    setEmail("");
+    setRetryAt(0);
+    move(next === "login" ? "login" : verifyFirst ? "email" : "register");
+  }
+
+  function finish(user: AccountUser) {
+    if (!user?.email) throw new Error("로그인 정보를 확인하지 못했습니다. 다시 시도해 주세요.");
+    setUser(user);
+    dialogRef.current?.close();
+  }
+
+  async function submit(form: HTMLFormElement, resend = false) {
+    if (busy || ((resend || step === "email") && waiting)) return;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
-      const path = register ? "/api/auth/register" : "/api/auth/login";
-      setUser(await postJson<AccountUser>(path, Object.fromEntries(new FormData(form))));
-      dialogRef.current?.close();
+      if (step === "email" || resend) {
+        const result = await postJson<{ retry_after?: number } | undefined>(
+          "/api/auth/verification/send", { email, purpose },
+        );
+        const time = Date.now();
+        setSentTo(email.trim().toLowerCase());
+        setNow(time);
+        setRetryAt(time + (result?.retry_after ?? 60) * 1000);
+        move("code");
+        setNotice(resend ? "새 번호를 요청했습니다. 가장 최근에 받은 번호를 입력하세요." : "메일함을 확인해 주세요.");
+      } else if (step === "code") {
+        if (needsNewCode) return;
+        const result = await postJson<AccountUser | undefined>("/api/auth/verification/verify", { email, purpose, code });
+        if (purpose === "register") move("password");
+        else if (result?.email) finish(result);
+        else throw new Error("로그인 정보를 확인하지 못했습니다. 다시 로그인해 주세요.");
+      } else {
+        const path = step === "login" ? "/api/auth/login" : "/api/auth/register";
+        const password = new FormData(form).get("password");
+        finish(await postJson<AccountUser>(path, { email, password }));
+      }
     } catch (err) {
-      // 로그인 창에는 "(HTTP 401)" 같은 번호 없이 문장만 보여 준다
-      setError(err instanceof ApiError ? err.detail : (err as Error).message);
+      if (err instanceof ApiError && step === "login" && err.code === "EMAIL_VERIFICATION_REQUIRED") {
+        setPurpose("login");
+        move("email");
+        setNotice(err.detail);
+      } else if (err instanceof ApiError && err.code === "NEW_VERIFICATION_CODE_REQUIRED") {
+        setCode("");
+        setNeedsNewCode(true);
+        setError("이 번호는 더 이상 사용할 수 없습니다. 새 번호를 요청하세요.");
+      } else if (err instanceof ApiError && err.code === "INVALID_VERIFICATION_CODE") {
+        setCode("");
+        setError("인증번호가 다릅니다. 다시 확인해 주세요.");
+      } else {
+        setError(err instanceof ApiError ? err.detail : (err as Error).message);
+      }
     } finally {
       setBusy(false);
     }
   }
 
-  const title = register ? "회원가입" : "로그인";
+  const title = { login: "로그인", register: "회원가입", email: "이메일 인증", code: "인증번호 입력", password: "비밀번호 설정" }[step];
+  const action = { login: "로그인", register: "회원가입", email: "인증번호 보내기", code: "인증번호 확인", password: "가입 완료" }[step];
+  const showPassword = step === "login" || step === "register" || step === "password";
+
   return (
     <dialog
       ref={dialogRef}
       className="access"
       aria-labelledby="access-title"
-      onCancel={(event) => {
-        if (busy) event.preventDefault(); // 처리 중에는 Esc로 닫지 않는다
-      }}
+      onCancel={(event) => { if (busy) event.preventDefault(); }}
       onClose={() => {
-        dialogRef.current?.querySelector("form")?.reset(); // 닫으면 적던 비밀번호를 남기지 않는다
-        setError("");
-        setVisible(false);
-        setRegister(false);
+        dialogRef.current?.querySelector("form")?.reset();
+        start("login");
       }}
     >
-      <button className="ghost close" disabled={busy} aria-label="닫기" onClick={() => dialogRef.current?.close()}>
+      <button type="button" className="ghost close" disabled={busy} aria-label="닫기" onClick={() => dialogRef.current?.close()}>
         ×
       </button>
       <img width="68" src="/hero-flame.png" alt="" />
       <h2 id="access-title">{title}</h2>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit(event.currentTarget);
-        }}
-      >
-        <label>
-          이메일
-          <input name="email" type="email" autoComplete="username" required />
-        </label>
-        <label>
-          비밀번호
-          <input
-            name="password"
-            type={visible ? "text" : "password"}
-            required
-            autoComplete={register ? "new-password" : "current-password"}
-          />
-        </label>
-        <button type="button" className="ghost" onClick={() => setVisible(!visible)}>
-          비밀번호 {visible ? "숨기기" : "보기"}
-        </button>
-        <p className="muted">이 서버의 학습 기록은 계정과 관계없이 공유됩니다.</p>
-        {!register && <p className="muted">탈퇴 신청 후 7일 안에 로그인하면 탈퇴가 취소됩니다.</p>}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+      <form key={step} onSubmit={(event) => {
+        event.preventDefault();
+        void submit(event.currentTarget);
+      }}>
+        {notice && <p className="muted" role="status">{notice}</p>}
+        {step === "code" || step === "password" ? (
+          <p style={{ overflowWrap: "anywhere" }}>{email}</p>
+        ) : (
+          <label>
+            이메일
+            <input name="email" type="email" autoComplete="username" required disabled={busy}
+              value={email} onChange={(event) => setEmail(event.target.value)} />
+          </label>
         )}
-        <button className="primary" disabled={busy}>
-          {busy ? "처리 중…" : title}
+        {step === "email" && <p className="muted">인증번호를 받을 주소를 확인해 주세요. 주소가 틀렸다면 수정할 수 있어요.</p>}
+        {step === "code" && (
+          <>
+            <label>
+              인증번호 6자리
+              <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}"
+                maxLength={6} required disabled={busy || needsNewCode} value={code}
+                onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, ""))} />
+            </label>
+            <p className="muted">발급 후 5분 안에 입력하세요. 메일이 없다면 스팸함도 확인해 주세요.</p>
+          </>
+        )}
+        {showPassword && (
+          <>
+            <label>
+              비밀번호
+              <input name="password" type={visible ? "text" : "password"} required disabled={busy}
+                autoComplete={step === "login" ? "current-password" : "new-password"} />
+            </label>
+            <button type="button" className="ghost" disabled={busy} onClick={() => setVisible(!visible)}>
+              비밀번호 {visible ? "숨기기" : "보기"}
+            </button>
+            <p className="muted">이 서버의 학습 기록은 계정과 관계없이 공유됩니다.</p>
+          </>
+        )}
+        {step === "login" && <p className="muted">탈퇴 신청 후 7일 안에 계정을 복구할 수 있습니다.</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+        <button type="submit" className="primary" disabled={busy || (step === "code" && needsNewCode) || (step === "email" && waiting)}>
+          {busy ? "처리 중…" : step === "email" && waiting ? remaining + "초 뒤 재전송" : action}
         </button>
-        <button
-          type="button"
-          className="ghost"
-          disabled={busy}
-          onClick={() => {
-            setRegister(!register);
-            setVisible(false);
-            setError("");
-          }}
-        >
-          {register ? "로그인으로 돌아가기" : "회원가입"}
+        {step === "email" && waiting && (
+          <button type="button" className="ghost" disabled={busy} onClick={() => move("code")}>인증번호 입력으로 돌아가기</button>
+        )}
+        {step === "code" && (
+          <div>
+            <button type="button" className="ghost" disabled={busy || remaining > 0}
+              onClick={(event) => void submit(event.currentTarget.form!, true)}>
+              {remaining ? "재전송까지 " + remaining + "초" : "인증번호 재전송"}
+            </button>
+            <button type="button" className="ghost" disabled={busy} onClick={() => move("email")}>이메일 수정</button>
+          </div>
+        )}
+        <button type="button" className="ghost" disabled={busy} onClick={() => start(step === "login" ? "register" : "login")}>
+          {step === "login" ? "회원가입" : "로그인으로 돌아가기"}
         </button>
       </form>
     </dialog>
