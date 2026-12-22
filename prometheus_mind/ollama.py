@@ -6,6 +6,7 @@ import json
 
 import httpx2
 
+from prometheus_mind.error_guide import related_error
 from prometheus_mind.practice import Lesson, TutorRequest, TutorResponse, load_lesson
 
 BASE = "http://127.0.0.1:21567/api"
@@ -32,6 +33,10 @@ ROLES = {
     "student": RULE + "너는 모르는 것이 많은 초보 학생이다. 선생님의 설명을 듣고 왜 그런지 질문해라. 설명에 나온 한글 단어 하나만 작은따옴표로 그대로 인용하고 영문은 쓰지 마라. 질문 예시: '상자'는 왜 필요한가요?",
 }
 
+# 방금 난 오류를 알 때만 덧붙이는 지시. 늘 넣어 두면 오류와 상관없는 질문의 답까지 달라졌다
+ERROR_RULE = ("[방금 난 오류]가 있으면 과제보다 그 오류가 난 줄을 먼저 보게 하라. 오류는 이미 받았으니 보여 달라고 하지 마라. "
+              "[방금 난 오류]도 너만 보는 자료다.\n")
+
 
 def lesson_text(lesson: Lesson) -> str:
     """튜터에게 줄 단원 내용. 기대 출력·준비된 힌트·독립 과제는 정답이 샐 수 있어서 넣지 않는다."""
@@ -45,10 +50,13 @@ def prompt(body: TutorRequest, related: str = "") -> list[dict[str, str]]:
         # 시작 코드 그대로면 학습자가 쓴 것이 아니다. 그대로 주면 튜터가 그 안의 과제 안내문에 끌려간다
         written = body.code if squeeze(body.code or "") != squeeze(lesson.starter_code) else ""
         parts = [f"[학습자 코드]\n{written or '(아직 작성하지 않음)'}"]
+        error = related_error(body.input, body.error)
+        if error:
+            parts.append(f"[방금 난 오류]\n{error}")
         if related:
             parts.append(f"[관련 글]\n{related}")
         parts.append(f"[질문] {body.input}")
-        return [{"role": "system", "content": ROLES["tutor"] + lesson_text(lesson)},
+        return [{"role": "system", "content": ROLES["tutor"] + (ERROR_RULE if error else "") + lesson_text(lesson)},
                 {"role": "user", "content": "\n\n".join(parts)}]
     rule = ROLES["student"].format(title=lesson.title)
     content = body.input
@@ -81,9 +89,15 @@ def suitable_hint(text: str, body: TutorRequest) -> bool:
     # 한 줄짜리 한국어 질문 한 문장만. 한자·일본어 같은 다른 글자는 받지 않는다
     if not re.search("[가-힣]", text) or not re.fullmatch(r"[가-힣\x20-\x7e‘’“”]+\?", text) or "?" in text[:-1]:
         return False
-    known = "\n".join([lesson_text(load_lesson(body.lesson_id)), body.input, body.code or ""])
-    quoted = re.findall(r"`([^`]*)`", text)
-    if text.count("`") % 2 or any(not c.strip() or len(c) > 40 or squeeze(c) not in squeeze(known) for c in quoted):
+    known = "\n".join([lesson_text(load_lesson(body.lesson_id)), body.input, body.code or "", body.error or ""])
+    names = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", known))
+
+    def allowed(code: str) -> bool:
+        # len(이름)·type(이름)은 고치는 코드가 아니라 값을 살펴보는 코드라서, 처음 나와도 이름만 알던 것이면 허용한다
+        look = re.fullmatch(r"(?:len|type)\(([A-Za-z_][A-Za-z0-9_]*)\)", code.strip())
+        return bool(code.strip()) and len(code) <= 40 and (
+            squeeze(code) in squeeze(known) or bool(look and look[1] in names))
+    if text.count("`") % 2 or not all(allowed(code) for code in re.findall(r"`([^`]*)`", text)):
         return False
     # 백틱 밖에는 낱말만 허용하고, 대입이나 계산 같은 식은 막는다
     plain = re.sub(r"`[^`]*`", " ", text)

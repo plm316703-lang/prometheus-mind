@@ -5,7 +5,8 @@
 2. 질문과 조각이 얼마나 가까운지 점수를 매긴다.
    - 로컬 AI가 켜져 있으면 임베딩(글의 뜻을 숫자 목록으로 바꾼 것)으로 비교한다.
    - 꺼져 있으면 글자가 얼마나 겹치는지로 비교한다. 정확도는 낮지만 AI 없이도 된다.
-3. 지금 단원에서 하나를 고르고, 다른 단원에 확실히 더 가까운 조각이 있으면 함께 보여 준다.
+3. 질문이 오류에 관한 것이면 그 오류의 설명을 맨 앞에 둔다 (error_guide.py, 이름으로 정확히 찾는다).
+4. 지금 단원에서 하나를 고르고, 다른 단원에 확실히 더 가까운 조각이 있으면 함께 보여 준다.
 
 원문을 그대로 돌려주므로 AI가 내용을 틀리게 바꿀 일이 없다.
 기대 출력·준비된 힌트·과제는 조각에 넣지 않는다. 정답이 샐 수 있기 때문이다.
@@ -18,6 +19,7 @@ from typing import Literal, NamedTuple
 
 from pydantic import Field
 
+from prometheus_mind.error_guide import find_guide, guide_text
 from prometheus_mind.practice import LessonId, Strict, Text, load_lesson, registered_lessons
 
 # 글 목록을 받아 숫자 목록들을 돌려주는 함수. 쓸 수 없으면 None을 돌려준다
@@ -33,13 +35,15 @@ MARGIN = 0.03
 class PassageRequest(Strict):
     lesson_id: LessonId
     input: Text = Field(max_length=4000)
+    error: str | None = Field(default=None, max_length=1000)  # 방금 실행에서 난 오류
     independent: bool
 
 
 class Passage(Strict):
-    lesson_id: LessonId
-    title: Text      # 출처로 보여 줄 단원 이름
-    text: Text       # 단원 원문
+    kind: Literal["lesson", "error"]
+    lesson_id: LessonId | None  # 오류 설명이면 None
+    title: Text      # 출처로 보여 줄 단원 이름이나 오류 이름
+    text: Text       # 단원 원문이나 오류 설명
     current: bool    # 지금 배우는 단원인가
 
 
@@ -116,7 +120,10 @@ async def find(body: PassageRequest, embed: Embed) -> PassageResponse:
         chosen.insert(0, other)   # 확실히 더 가까우니 먼저 보여 준다
     elif other and method == "keyword" and other[0] > here[0]:
         chosen.append(other)      # 글자 비교는 자주 틀리므로 지금 단원을 먼저 보여 준다
-    return PassageResponse(method=method, passages=[
-        Passage(lesson_id=p.lesson_id, title=p.title, text=p.text, current=p.lesson_id == body.lesson_id)
-        for _, p in chosen
-    ])
+    passages = [Passage(kind="lesson", lesson_id=p.lesson_id, title=p.title, text=p.text,
+                        current=p.lesson_id == body.lesson_id) for _, p in chosen]
+    if guide := find_guide(body.input, body.error):
+        # 읽을 것이 너무 많아지지 않게, 오류 설명과 가장 가까운 단원 글 하나만 보여 준다
+        error = Passage(kind="error", lesson_id=None, title=guide[0].id, text=guide_text(*guide), current=False)
+        passages = [error, passages[0]]
+    return PassageResponse(method=method, passages=passages)

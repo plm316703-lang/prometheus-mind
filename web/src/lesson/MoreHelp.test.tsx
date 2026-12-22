@@ -11,8 +11,8 @@ const tutor: TutorClient = async () => ({ source: "lmstudio", text: "`money`는 
 const answer: PassageResponse = {
   method: "embedding",
   passages: [
-    { lesson_id: "while-loops", title: "while 반복문", text: "`while`은 조건이 참인 동안 되풀이해요.", current: true },
-    { lesson_id: "variables", title: "변수와 출력", text: "예제 코드\nprint(1)", current: false },
+    { kind: "lesson", lesson_id: "while-loops", title: "while 반복문", text: "`while`은 조건이 참인 동안 되풀이해요.", current: true },
+    { kind: "lesson", lesson_id: "variables", title: "변수와 출력", text: "예제 코드\nprint(1)", current: false },
   ],
 };
 
@@ -71,4 +71,21 @@ it("튜터를 기다리는 동안이나 검색이 연결되지 않았으면 보�
   panel(null);
   await send("질문");
   expect(more()).toBeNull();
+});
+
+it("오류 설명은 단원 원문과 다른 이름표를 달고, 방금 난 오류를 함께 보낸다", async () => {
+  const find = vi.fn<PassageFinder>(async () => ({
+    method: "keyword",
+    passages: [{ kind: "error", lesson_id: null, title: "TypeError", text: "종류가 맞지 않는다는 뜻입니다.", current: false }, answer.passages[0]],
+  }));
+  const ask = vi.fn<TutorClient>(tutor);
+  render(
+    <TutorPanel client={ask} findPassages={find} lessonId="while-loops" code="" error="TypeError (1번째 줄): x" nextHint={() => "힌트"} onClose={() => {}} onResponse={() => {}} />,
+  );
+  await send("왜 안 돼요?");
+  await clickMore();
+  expect(ask.mock.calls[0][0].error).toBe("TypeError (1번째 줄): x");
+  expect(find.mock.calls[0][0].error).toBe("TypeError (1번째 줄): x");
+  expect(screen.getByText("오류 설명")).toBeTruthy();
+  expect(screen.getByText("단원 원문")).toBeTruthy();
 });

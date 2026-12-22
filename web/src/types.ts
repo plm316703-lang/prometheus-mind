@@ -168,6 +168,7 @@ export interface TutorRequest {
   lesson_id: string;
   input: string;
   code?: string; // 튜터가 볼 학습자의 지금 코드
+  error?: string; // 방금 실행에서 난 오류. 예: "TypeError (2번째 줄): …"
   independent: boolean;
 }
 export interface TutorResponse {
@@ -175,15 +176,17 @@ export interface TutorResponse {
   text: string;
   model: string | null;
 }
-// 「더 도움받기」: 질문과 관련 있는 단원 원문
+// 「더 도움받기」: 질문과 관련 있는 단원 원문이나 오류 설명
 export interface PassageRequest {
   lesson_id: string;
   input: string;
+  error?: string;
   independent: boolean;
 }
 export interface Passage {
-  lesson_id: string;
-  title: string; // 출처로 보여 줄 단원 이름
+  kind: "lesson" | "error";
+  lesson_id: string | null; // 오류 설명이면 null
+  title: string; // 출처로 보여 줄 단원 이름이나 오류 이름
   text: string;
   current: boolean; // 지금 배우는 단원인가
 }

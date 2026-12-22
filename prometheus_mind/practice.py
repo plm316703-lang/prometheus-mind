@@ -124,6 +124,7 @@ class TutorRequest(Strict):
     lesson_id: LessonId
     input: Text = Field(max_length=4000)
     code: str | None = Field(default=None, max_length=4000)  # 튜터가 볼 학습자의 지금 코드
+    error: str | None = Field(default=None, max_length=1000)  # 방금 실행에서 난 오류 (화면이 만든 한 줄 요약)
     independent: bool
 
 

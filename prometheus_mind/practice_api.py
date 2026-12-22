@@ -27,9 +27,10 @@ async def ask(body: TutorRequest) -> TutorResponse | None:
         try:
             async with asyncio.timeout(SEARCH_LIMIT):
                 found = await lesson_search.find(
-                    PassageRequest(lesson_id=body.lesson_id, input=body.input, independent=False), local_ai.embed)
-            if found.method == "embedding":  # 글자 비교는 자주 틀려서 튜터에게 주지 않는다
-                related = "\n\n".join(f"「{p.title}」 {p.text}" for p in found.passages)
+                    PassageRequest(lesson_id=body.lesson_id, input=body.input, error=body.error, independent=False), local_ai.embed)
+            # 글자 비교로 찾은 단원은 자주 틀려서 튜터에게 주지 않는다. 오류 설명은 이름으로 찾으므로 늘 준다
+            related = "\n\n".join(f"「{p.title}」 {p.text}" for p in found.passages
+                                  if p.kind == "error" or found.method == "embedding")
         except (TimeoutError, OSError, ValueError):
             pass  # 찾지 못해도 튜터는 지금 단원만 보고 답할 수 있다
     return await local_ai.query(body, related)

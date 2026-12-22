@@ -1,4 +1,4 @@
-// 「더 도움받기」: 튜터의 질문만으로 부족할 때, 관련 있는 단원 원문을 출처와 함께 보여 준다 (로컬 RAG 2단계)
+// 「더 도움받기」: 튜터의 질문만으로 부족할 때, 관련 있는 단원 원문(오류를 물었으면 오류 설명도)을 출처와 함께 보여 준다 (로컬 RAG 2단계)
 // - AI가 새로 쓴 설명이 아니라 단원에 있는 글 그대로다. 그래서 AI가 틀린 내용을 섞을 수 없다
 // - 질문이 바뀌면 TutorPanel이 key를 바꿔 처음 상태로 되돌린다
 // - 패널이 사라지면(독립 수행 등) 기다리던 요청을 끊는다
@@ -11,13 +11,14 @@ interface Props {
   find: PassageFinder;
   lessonId: string;
   question: string; // 학습자가 마지막으로 보낸 질문
+  error?: string; // 방금 실행에서 난 오류
 }
 
 type State = { status: "idle" | "loading" | "error" } | { status: "ok"; passages: Passage[] };
 
 const EXAMPLE = "예제 코드\n"; // 서버가 예제 조각 앞에 붙이는 제목 (lesson_search.py)
 
-export function MoreHelp({ find, lessonId, question }: Props) {
+export function MoreHelp({ find, lessonId, question, error }: Props) {
   const [state, setState] = useState<State>({ status: "idle" });
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -27,7 +28,7 @@ export function MoreHelp({ find, lessonId, question }: Props) {
     request.current = controller;
     setState({ status: "loading" });
     try {
-      const { passages } = await find({ lesson_id: lessonId, input: question, independent: false }, controller.signal);
+      const { passages } = await find({ lesson_id: lessonId, input: question, error, independent: false }, controller.signal);
       if (!controller.signal.aborted) setState({ status: "ok", passages });
     } catch {
       if (!controller.signal.aborted) setState({ status: "error" });
@@ -38,11 +39,11 @@ export function MoreHelp({ find, lessonId, question }: Props) {
     return (
       <div className="passages" role="region" aria-label="단원에서 찾은 내용">
         {state.passages.map((passage) => (
-          <article key={passage.lesson_id} className="passages__item">
+          <article key={passage.lesson_id ?? passage.title} className="passages__item">
             <p className="chat__meta">
-              <span className="badge prepared">단원 원문</span>
+              <span className="badge prepared">{passage.kind === "error" ? "오류 설명" : "단원 원문"}</span>
               <span>
-                출처: 「{passage.title}」 {passage.current ? "(지금 단원)" : "(다른 단원)"}
+                {passage.kind === "error" ? passage.title : `출처: 「${passage.title}」 ${passage.current ? "(지금 단원)" : "(다른 단원)"}`}
               </span>
             </p>
             {passage.text.startsWith(EXAMPLE) ? (
