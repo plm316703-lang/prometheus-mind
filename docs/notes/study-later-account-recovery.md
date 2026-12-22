@@ -42,3 +42,7 @@ Claude가 작성한 세 기능에서 개발자가 직접 해 볼 내용이다 (0
 - [ ] [useDataExport.ts](../../web/src/account/useDataExport.ts)는 왜 서버 주소로 바로 이동하지 않고, 받아서 저장할까? 로그인이 끝난 상태에서 눌렀을 때를 비교해 본다.
 - [ ] [useWithdrawal.ts](../../web/src/account/useWithdrawal.ts)에서 `setUser(null)`을 탈퇴 요청보다 먼저 부르면, 비밀번호가 틀렸을 때 어떤 일이 생길까?
 - [ ] 주석을 자기 말로 고치고 거부 테스트를 하나 쓴다.
+
+## 6. 로그아웃된 이유 보여 주기
+
+- [ ] [AccountProvider.tsx](../../web/src/auth/AccountProvider.tsx)에서 `setUser(null)`과 `endSession(이유)`은 어떻게 다를까? 직접 로그아웃한 경우와 5번 틀린 경우에 각각 무엇이 불리는지 따라가 본다.

@@ -11,7 +11,7 @@ import { LoginDialog } from "../auth/LoginDialog";
 import type { AccountUser } from "../auth/types";
 
 export function AccountMenu() {
-  const { user, signedIn } = useAccount();
+  const { user, signedIn, setUser, endedReason } = useAccount();
   // 두 창 중 하나만 그리므로 ref 하나를 같이 쓴다. 버튼은 그대로 남아서, 창이 닫히면 초점이 버튼으로 돌아온다
   const dialog = useRef<HTMLDialogElement>(null);
   return (
@@ -20,11 +20,19 @@ export function AccountMenu() {
         className="account"
         disabled={signedIn === null} // 로그인 확인 중에는 누를 수 없다
         aria-label={user ? "내 계정" : "로그인"}
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => {
+          if (!user) setUser(null); // 로그인 창을 열면 지난 로그아웃 이유는 지운다
+          dialog.current?.showModal();
+        }}
       >
         {user ? (user.display_name || user.email).slice(0, 1).toUpperCase() : "로그인"}
       </button>
       {user ? <MyAccountDialog dialogRef={dialog} user={user} /> : <LoginDialog dialogRef={dialog} />}
+      {endedReason && (
+        <span role="status" className="restored">
+          {endedReason}
+        </span>
+      )}
       {user?.deletion_cancelled && (
         <span role="status" className="restored">
           탈퇴가 취소되었습니다.

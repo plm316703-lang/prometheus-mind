@@ -10,7 +10,7 @@ type Props = {
 };
 
 export function EmailChange({ busy, setBusy, onDone }: Props) {
-  const { user, setUser } = useAccount();
+  const { user, setUser, endSession } = useAccount();
   const [email, setEmail] = useState("");
   const [checking, setChecking] = useState(false);
   const [needsCode, setNeedsCode] = useState(false);
@@ -56,7 +56,7 @@ export function EmailChange({ busy, setBusy, onDone }: Props) {
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 401) {
-          setUser(null);
+          endSession(err.detail);
           return;
         }
         if (["NEW_VERIFICATION_CODE_REQUIRED", "WRONG_PASSWORD", "CHALLENGE_EXPIRED"].includes(err.code ?? "")) {

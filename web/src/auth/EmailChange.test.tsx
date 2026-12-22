@@ -113,3 +113,12 @@ it("확정 도중 세션이 만료되면 내 계정 정보를 지운다", async 
   await screen.findByRole("button", { name: "로그인" });
   expect(screen.getByTestId("address").textContent).toBe("");
 });
+
+it("비밀번호를 5번 틀려 로그아웃되면(401) 이유를 알린다", async () => {
+  const { routes } = await requestCode();
+  const detail = "비밀번호를 5번 틀려 이 기기에서 로그아웃했습니다. 다시 로그인하세요.";
+  routes[verify] = [401, { code: "NOT_AUTHENTICATED", detail }];
+  confirmChange();
+  expect(await screen.findByText(detail)).toBeTruthy();
+  expect(screen.getByTestId("address").textContent).toBe("");
+});

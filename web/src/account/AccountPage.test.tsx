@@ -231,6 +231,17 @@ describe("비밀번호 변경", () => {
     await waitFor(() => expect(listed(fetchMock)).toBe(2));
   });
 
+  it("5번 틀려 로그아웃되면(401) 이유를 알리고, 로그인 창을 열면 지운다", async () => {
+    const reason = "비밀번호를 5번 틀려 이 기기에서 로그아웃했습니다. 다시 로그인하세요.";
+    HTMLDialogElement.prototype.showModal ??= () => {}; // jsdom에는 창을 여는 기능이 없을 수 있다
+    open({ "/api/auth/password": [401, { code: "NOT_AUTHENTICATED", detail: reason }] });
+    await submit("new-password");
+    expect(await screen.findByText(reason)).toBeTruthy();
+    expect(screen.getByText(/오른쪽 위의 로그인 버튼/)).toBeTruthy();
+    fireEvent.click(document.querySelector("button.account")!);
+    expect(screen.queryByText(reason)).toBeNull();
+  });
+
   it("실패하면 이유를 보여 주고 기기 목록은 그대로 둔다", async () => {
     const fetchMock = open({ "/api/auth/password": [403, { detail: "현재 비밀번호가 맞지 않습니다." }] });
     await screen.findByText("이 기기");
