@@ -18,9 +18,10 @@ def provider():
     return PROVIDERS.get(os.environ.get("PROMETHEUS_LOCAL_AI", "lmstudio"))
 
 
-async def query(body: TutorRequest | None = None) -> TutorResponse | None:
+async def query(body: TutorRequest | None = None, related: str = "") -> TutorResponse | None:
+    # related: 질문과 관련 있는 단원 글. 튜터가 엉뚱한 질문을 하지 않도록 함께 보여 준다
     chosen = provider()
-    return None if chosen is None else await chosen.query(body)
+    return None if chosen is None else await chosen.query(body, related)
 
 
 async def embed(texts: list[str]) -> list[list[float]] | None:

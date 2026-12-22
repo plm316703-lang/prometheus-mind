@@ -7,6 +7,7 @@ from prometheus_mind.lesson_search import PassageRequest, PassageResponse
 from prometheus_mind.practice import Attempt, AttemptRequest, Lesson, TutorRequest, TutorResponse
 
 router = APIRouter(prefix="/api")
+SEARCH_LIMIT = 3  # 단원 글을 찾는 데 쓸 수 있는 최대 시간(초). 튜터 답이 늦어지지 않게 한다
 
 
 @router.get("/lessons/{id}")
@@ -19,13 +20,28 @@ def lesson(id: practice.LessonId) -> Lesson:
         raise HTTPException(500, "단원 파일을 확인해 주세요.")
 
 
+async def ask(body: TutorRequest) -> TutorResponse | None:
+    """튜터에게 묻기 전에 관련 있는 단원 글을 찾아 함께 준다 (로컬 RAG: 찾기 → 자료 주기 → 답하기)."""
+    related = ""
+    if body.role == "tutor":
+        try:
+            async with asyncio.timeout(SEARCH_LIMIT):
+                found = await lesson_search.find(
+                    PassageRequest(lesson_id=body.lesson_id, input=body.input, independent=False), local_ai.embed)
+            if found.method == "embedding":  # 글자 비교는 자주 틀려서 튜터에게 주지 않는다
+                related = "\n\n".join(f"「{p.title}」 {p.text}" for p in found.passages)
+        except (TimeoutError, OSError, ValueError):
+            pass  # 찾지 못해도 튜터는 지금 단원만 보고 답할 수 있다
+    return await local_ai.query(body, related)
+
+
 @router.post("/tutor")
 async def tutor(body: TutorRequest, request: Request) -> TutorResponse:
     if body.independent:
         raise HTTPException(403, "독립 수행 중에는 도움을 받을 수 없습니다.")
     unit = lesson(body.lesson_id)
     async with asyncio.TaskGroup() as group:
-        task = group.create_task(local_ai.query(body))
+        task = group.create_task(ask(body))
         while not task.done():
             if await request.is_disconnected():
                 task.cancel()

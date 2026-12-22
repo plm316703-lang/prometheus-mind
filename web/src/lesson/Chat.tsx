@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { SOURCE_LABELS, TUTOR_INPUT_MAX } from "../services/tutorClient";
 import type { ChatMessage, MessageSource } from "../services/tutorClient";
+import { InlineCode } from "./InlineCode";
 import type { Thinking } from "./useTutorChat";
 
 export function SourceBadge({ source }: { source: Exclude<MessageSource, "learner"> }) {
@@ -25,7 +26,8 @@ export function MessageList({ messages }: { messages: ChatMessage[] }) {
             {message.source !== "learner" && <SourceBadge source={message.source} />}
           </div>
           {message.note && <p className="chat__note">{message.note}</p>}
-          <p className="chat__text">{message.text}</p>
+          {/* 튜터가 쓴 `이름`은 코드 글자로 보여 준다. 학습자가 쓴 글은 그대로 둔다 */}
+          <p className="chat__text">{message.source === "learner" ? message.text : <InlineCode text={message.text} />}</p>
         </li>
       ))}
     </ol>

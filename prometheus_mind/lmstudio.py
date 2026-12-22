@@ -44,7 +44,7 @@ async def _loaded(client: httpx2.AsyncClient, name: str) -> bool:
     return isinstance(info, dict) and info.get("id") == name and info.get("state") == "loaded"
 
 
-async def query(body: TutorRequest | None = None) -> TutorResponse | None:
+async def query(body: TutorRequest | None = None, related: str = "") -> TutorResponse | None:
     name = model()
     try:
         async with asyncio.timeout(TIMEOUT), httpx2.AsyncClient(
@@ -54,7 +54,7 @@ async def query(body: TutorRequest | None = None) -> TutorResponse | None:
                 return None  # body가 없으면 예열(모델이 올라와 있는지 확인)만 한다
             response = await client.post(f"{base()}/v1/chat/completions", json={
                 "model": name,
-                "messages": prompt(body),
+                "messages": prompt(body, related),
                 "stream": False,
                 # 생각(reasoning) 단계를 끈다. 켜 두면 짧은 답 대신 생각 글만 쓰다가 길이 제한에 걸린다
                 "reasoning_effort": "none",

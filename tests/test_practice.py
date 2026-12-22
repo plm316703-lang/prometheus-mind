@@ -306,7 +306,7 @@ def test_local_ai_choice(fake_unit, monkeypatch):
 
     asked = []
 
-    async def fake_ollama(body):
+    async def fake_ollama(body, related=""):
         asked.append(body.role)
         return None
 
@@ -356,3 +356,79 @@ def test_tutor_hint_rejects(bad):
 
 def test_tutor_code_is_limited():
     assert ask(code="가" * 4001).status_code == 422
+
+
+# --- 찾은 단원 글을 튜터에게도 준다 (로컬 RAG 3단계) ------------------------------
+def test_untouched_starter_code_is_not_shown_as_learner_code():
+    # 시작 코드의 안내문에 끌려가 "나머지" 질문에 기온을 묻던 문제
+    starter = practice.load_lesson("conditionals").starter_code
+    user = ollama.prompt(tutor_request(lesson_id="conditionals", code=starter + "\n"))[1]["content"]
+    assert "현재 기온을 먼저 출력하고" not in user and "아직 작성하지 않음" in user
+    user = ollama.prompt(tutor_request(lesson_id="conditionals", code=starter + "\nprint(temp)"))[1]["content"]
+    assert "print(temp)" in user  # 한 줄이라도 쓰면 학습자의 코드다
+
+
+@pytest.fixture
+def ask_with_related(monkeypatch):
+    """튜터 대신 받은 관련 글을 모으고, 검색(embed)은 테스트마다 바꿔 끼운다."""
+    from prometheus_mind import lesson_search, local_ai
+    seen = []
+
+    async def query(body, related=""):
+        seen.append(related)
+        return practice.TutorResponse(source="lmstudio", text="무엇이 남나요?", model="m")
+
+    def run(embed, role="tutor"):
+        monkeypatch.setattr(local_ai, "query", query)
+        monkeypatch.setattr(local_ai, "embed", embed)
+        monkeypatch.setattr(lesson_search, "_vectors", {})
+        answer = ask(lesson_id="conditionals", role=role, input="나머지는 어떻게 구해요?").json()
+        assert answer["source"] == "lmstudio"  # 검색이 어떻게 되든 튜터는 답한다
+        return seen.pop()
+    return run
+
+
+def test_related_lesson_is_given_to_tutor(ask_with_related):
+    title = practice.load_lesson("operators").title
+
+    async def embed(texts):  # 연산자 단원을 질문과 가장 가깝게 만든다
+        return [[1.0, 0.0] if i == 0 or f"[{title}]" in t else [0.0, 1.0] for i, t in enumerate(texts)]
+    related = ask_with_related(embed)
+    assert related.startswith(f"「{title}」")
+    user = ollama.prompt(tutor_request(), related)[1]["content"]
+    assert related in user and user.index(related) < user.index("[질문]")
+
+
+def test_tutor_answers_even_when_search_fails(ask_with_related, monkeypatch):
+    from prometheus_mind import practice_api
+
+    async def off(texts):
+        return None  # 검색 모델이 꺼져 있으면 글자 비교 결과는 튜터에게 주지 않는다
+
+    async def slow(texts):
+        await asyncio.sleep(10)
+
+    async def broken(texts):
+        raise ValueError
+    monkeypatch.setattr(practice_api, "SEARCH_LIMIT", 0.05)
+    assert [ask_with_related(e) for e in (off, slow, broken)] == ["", "", ""]
+
+
+def test_student_role_does_not_search(ask_with_related):
+    async def never(texts):
+        pytest.fail("AI 학생은 단원을 찾지 않는다")
+    assert ask_with_related(never, role="student") == ""
+
+
+def test_hidden_material_name_is_not_shown():
+    assert not ollama.suitable("관련 글에서 찾아보셨나요?", tutor_request())
+
+
+def test_eval_questions_are_valid():
+    # 진짜 모델로 재는 시험 질문(evals/)이 없는 단원을 가리키거나 한쪽으로 치우치지 않게 한다
+    from pathlib import Path
+    questions = json.loads((Path(__file__).parent.parent / "evals/tutor_questions.json").read_text(encoding="utf-8"))
+    assert [q["set"] for q in questions].count("연습") == [q["set"] for q in questions].count("확인") == 14
+    for q in questions:
+        assert q["lesson_id"] in practice.registered_lessons() and q["about"]
+        practice.TutorRequest(role="tutor", lesson_id=q["lesson_id"], input=q["input"], code=q.get("code"), independent=False)

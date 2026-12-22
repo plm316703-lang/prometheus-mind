@@ -7,7 +7,7 @@ import { TutorPanel } from "./TutorPanel";
 
 afterEach(cleanup);
 
-const tutor: TutorClient = async () => ({ source: "lmstudio", text: "money는 어떻게 바뀌나요?", model: "m" });
+const tutor: TutorClient = async () => ({ source: "lmstudio", text: "`money`는 어떻게 바뀌나요?", model: "m" });
 const answer: PassageResponse = {
   method: "embedding",
   passages: [
@@ -32,6 +32,7 @@ it("튜터 답을 받은 뒤에만 나오고, 누르면 단원 원문과 출처�
   expect(more()).toBeNull();
   await send("반복이 안 끝나요");
   expect(find).not.toHaveBeenCalled(); // 누르기 전에는 찾지 않는다
+  expect(screen.getByText("money", { selector: "code" })).toBeTruthy(); // 튜터가 쓴 `money`는 코드 글자로 보인다
   await clickMore();
   expect(find.mock.calls[0][0]).toEqual({ lesson_id: "while-loops", input: "반복이 안 끝나요", independent: false });
   expect(screen.getByText("while", { selector: "code" })).toBeTruthy();
