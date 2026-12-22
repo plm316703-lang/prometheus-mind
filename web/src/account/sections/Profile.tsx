@@ -4,16 +4,18 @@ import type { AccountUser } from "../../auth/types";
 
 export function Profile({ user }: { user: AccountUser }) {
   return (
-    <section aria-labelledby="profile-title">
-      <h2 id="profile-title">프로필</h2>
-      <dl className="account-facts">
-        <dt>닉네임</dt>
-        <dd>{user.display_name ?? <span className="muted">아직 없음</span>}</dd>
-        <dt>이메일</dt>
-        <dd>
-          {user.email} <EmailStatus verified={user.email_verified} />
-        </dd>
-      </dl>
+    <section className="profile" aria-labelledby="profile-title">
+      <h2 id="profile-title" className="visually-hidden">
+        프로필
+      </h2>
+      {/* 머리말의 계정 버튼과 같은 글자. 장식이라 화면 읽기 프로그램에는 읽히지 않게 한다 */}
+      <span className="profile__mark" aria-hidden="true">
+        {(user.display_name || user.email).slice(0, 1).toUpperCase()}
+      </span>
+      <strong className="profile__name">{user.display_name ?? "닉네임 없음"}</strong>
+      <p>
+        {user.email} <EmailStatus verified={user.email_verified} />
+      </p>
     </section>
   );
 }

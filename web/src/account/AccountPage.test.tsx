@@ -24,10 +24,10 @@ describe("내 계정 화면", () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain("/api/auth/sessions");
   });
 
-  it("닉네임이 없으면 '아직 없음', 인증 여부를 모르면 아무 배지도 붙이지 않는다", async () => {
+  it("닉네임이 없으면 '닉네임 없음', 인증 여부를 모르면 아무 배지도 붙이지 않는다", async () => {
     open({});
     const profile = within(await screen.findByRole("region", { name: "프로필" }));
-    expect(profile.getByText("아직 없음")).toBeTruthy();
+    expect(profile.getByText("닉네임 없음")).toBeTruthy();
     expect(profile.queryByText(/인증/)).toBeNull();
   });
 

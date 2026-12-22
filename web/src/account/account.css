@@ -3,10 +3,15 @@
 .shell .account-page section { margin: 0; }
 .shell .account-page h2 { font-size: var(--text-lg); }
 
-/* 이름표 · 값 두 칸 */
-.account-facts { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0; }
-.account-facts dt { color: var(--text-secondary); }
-.account-facts dd { margin: 0; }
+/* 제목과 설명은 로그인 창처럼 가운데로 모은다. 입력 칸의 이름표와 기기 목록은 읽기 쉽게 왼쪽에 둔다 */
+.account-page > h1,
+.shell .account-page section { text-align: center; }
+.account-form, .devices { text-align: left; }
+
+/* 프로필: 동그란 표시 → 닉네임 → 이메일 */
+.profile__mark { display: grid; place-items: center; width: 72px; height: 72px; margin: 0 auto var(--space-3); border-radius: 50%; font-size: var(--text-xl); font-weight: var(--weight-bold); color: var(--color-accent-strong); background: var(--color-accent-soft); }
+.profile__name { font-size: var(--text-lg); }
+.profile p { margin: 0; color: var(--text-secondary); }
 .badge.account-verified { color: var(--color-success); background: var(--color-success-soft); }
 
 /* 기기 한 줄: 왼쪽 설명, 오른쪽 버튼 */
@@ -19,13 +24,11 @@
 .account-notice { margin: 0; color: var(--color-success); }
 
 /* 입력 칸: 이름표 아래에 칸, 위에서 아래로 */
-.account-form { display: grid; gap: var(--space-3); max-width: 24rem; margin-bottom: var(--space-3); }
+.account-form { display: grid; gap: var(--space-3); max-width: 24rem; margin: var(--space-4) auto var(--space-3); }
 .account-form label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
-.account-form__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.account-form__actions { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-2); }
 
-/* 휴대폰: 이름표 아래에 값, 설명 아래에 버튼 */
+/* 휴대폰: 설명 아래에 버튼 */
 @media (max-width: 480px) {
-  .account-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .account-facts dd { margin-bottom: var(--space-3); }
   .devices li { flex-direction: column; align-items: stretch; gap: var(--space-2); }
 }
