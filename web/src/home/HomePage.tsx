@@ -7,14 +7,13 @@
 //       ③ 학습 여정: 기록을 날짜순으로 이은 선 + 고른 기록의 남은 질문
 //       ④ 최근 기록 · 미해결 질문 두 단
 //   - 불러오지 못하면(서버 꺼짐 등) 첫 방문 화면에 서버 문구를 함께 보여 준다 (학습은 시작할 수 있게)
-import { useContext } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useApi } from "../api";
+import { useAccount } from "../auth/AccountProvider";
 import { FIRST_OPEN_UNIT } from "../content/course";
 import { Artwork, usePause } from "../design/Artwork";
 import { RESULT_LABELS, attemptOpenQuestions, newestFirst } from "../pages/AttemptViews";
 import { dateOnly, isOverdue, localToday } from "../schedule";
-import { SignedIn } from "../shell/Account";
 import type { Attempt, DueReview, LearningRecord } from "../types";
 import { Hero } from "./Hero";
 import { JourneyMap } from "./JourneyMap";
@@ -24,7 +23,7 @@ const RECENT_COUNT = 3;
 const SUMMARY_COUNT = 3; // 한 줄 요약에 바로 보여 줄 복습 수 (나머지는 "외 N건")
 
 export function HomePage() {
-  const signedIn = useContext(SignedIn);
+  const { signedIn } = useAccount();
   const state = useApi<LearningRecord[]>("/api/records");
   const attemptsState = useApi<Attempt[]>("/api/attempts");
   const location = useLocation();

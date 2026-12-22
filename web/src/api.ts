@@ -22,13 +22,21 @@ function errorDetail(body: unknown): string {
   return NO_SERVER_DETAIL;
 }
 
+// 서버가 보낸 오류 이름을 꺼낸다 (결정 0021 5항, 예: "EMAIL_VERIFICATION_REQUIRED"). 없거나 글자가 아니면 undefined
+function errorCode(body: unknown): string | undefined {
+  const code = (body as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : undefined;
+}
+
 // 서버가 실패로 답했을 때 던지는 오류
 // - message: "문장 (HTTP 500)" — 개발 중 원인을 찾기 쉽게 상태 번호를 붙인다 (기존 화면은 그대로 이것을 보여 준다)
 // - detail: 문장만 — 로그인 창처럼 사용자에게 보여 줄 곳은 번호 없이 이것을 쓴다
+// - code: 오류 이름 — 화면을 나눌 때는 문장이 아니라 이것으로 구분한다 (문장은 바뀔 수 있어서)
 export class ApiError extends Error {
   constructor(
     readonly detail: string,
     readonly status: number,
+    readonly code?: string,
   ) {
     super(`${detail} (HTTP ${status})`);
   }
@@ -45,7 +53,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null); // 본문이 JSON이 아니면 null
-    throw new ApiError(errorDetail(body), response.status);
+    throw new ApiError(errorDetail(body), response.status, errorCode(body));
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
