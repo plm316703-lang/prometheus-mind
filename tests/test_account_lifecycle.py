@@ -442,3 +442,61 @@ def test_recovery_optional_policy_still_requires_explicit_choice(client, db, out
     assert result.json()["email_verified"] is False
     assert client.get("/api/auth/me").json()["id"] == user.id
     assert not outbox
+
+
+# ---------------- 비밀번호 재확인 제한 (0021 4항, 0008) ----------------
+
+CHANGE = ("/api/auth/password", {"current_password": "wrong-password", "new_password": NEW_PW})
+LEAVE = ("/api/auth/delete-account", {"password": "wrong-password"})
+
+
+@pytest.fixture
+def two_devices(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW})
+    other = TestClient(app)
+    assert other.post("/api/auth/login", json={"email": "a@example.com", "password": PW}).status_code == 200
+    return client, other
+
+
+# 변경과 탈퇴를 섞어 틀려도 한 기기의 횟수로 함께 센다
+@pytest.mark.parametrize("attempts", [[CHANGE] * 5, [LEAVE] * 5, [CHANGE, LEAVE, CHANGE, LEAVE, CHANGE]])
+def test_fifth_wrong_password_logs_out_only_that_device(two_devices, attempts):
+    here, other = two_devices
+    for path, body in attempts[:4]:
+        response = here.post(path, json=body)
+        assert (response.status_code, response.json()["code"]) == (403, "WRONG_PASSWORD")
+    assert here.get("/api/auth/me").status_code == 200   # 네 번째까지는 로그인 유지
+    path, body = attempts[4]
+    response = here.post(path, json=body)
+    assert (response.status_code, response.json()["code"]) == (401, "NOT_AUTHENTICATED")
+    assert COOKIE_NAME not in here.cookies
+    assert here.get("/api/auth/me").status_code == 401
+    assert other.get("/api/auth/me").status_code == 200  # 주인의 다른 기기는 그대로
+
+
+def test_stolen_cookie_cannot_continue_after_limit(two_devices):
+    here, _ = two_devices
+    stolen = {"Cookie": f"{COOKIE_NAME}={here.cookies[COOKIE_NAME]}"}
+    for _ in range(5):
+        here.post(CHANGE[0], json=CHANGE[1])
+    right = {"current_password": PW, "new_password": NEW_PW}
+    assert TestClient(app).post(CHANGE[0], json=right, headers=stolen).status_code == 401  # 맞는 비밀번호도 소용없다
+
+
+def test_failures_are_counted_per_device_and_restart_after_login(two_devices):
+    here, other = two_devices
+    for device in (here, other):
+        for _ in range(4):
+            assert device.post(CHANGE[0], json=CHANGE[1]).status_code == 403
+    here.post("/api/auth/logout")
+    here.post("/api/auth/login", json={"email": "a@example.com", "password": PW})
+    assert here.post(CHANGE[0], json=CHANGE[1]).status_code == 403   # 새 로그인은 0부터 센다
+    assert other.post(CHANGE[0], json=CHANGE[1]).status_code == 401  # 다른 기기의 횟수는 남아 있다
+
+
+def test_fourth_failure_then_right_password_still_works(two_devices):
+    here, _ = two_devices
+    for _ in range(4):
+        here.post(CHANGE[0], json=CHANGE[1])
+    assert here.post(CHANGE[0], json={"current_password": PW, "new_password": NEW_PW}).status_code == 204
+    assert here.get("/api/auth/me").status_code == 200

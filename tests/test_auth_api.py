@@ -430,6 +430,51 @@ def test_email_change_rechecks_password_and_consumes_code(client, verified_regis
     assert len(outbox) == 2
 
 
+# 이메일 변경에서 틀린 것도 비밀번호 변경·탈퇴와 같은 횟수로 센다 (0021 4항)
+@pytest.mark.parametrize("before", [0, 3, 4])  # 이메일 변경 전에 비밀번호 변경에서 먼저 틀린 횟수
+def test_email_change_shares_password_limit(client, verified_register, outbox, before):
+    body = begin_change(client, verified_register, outbox)
+    other = TestClient(app)
+    assert other.post("/api/auth/login", json=OLD).status_code == 200
+
+    def wrong_password_change():
+        data = {"current_password": "wrong", "new_password": "another-test-password"}
+        return client.post("/api/auth/password", json=data)
+
+    for _ in range(before):
+        assert wrong_password_change().status_code == 403
+    results = [client.post(CHANGE_VERIFY, json=dict(body, current_password="wrong"))]
+    while results[-1].status_code == 403:
+        assert client.get("/api/auth/me").status_code == 200  # 다섯 번째 전까지는 로그인 유지
+        results.append(wrong_password_change())
+    assert before + len(results) == 5
+    assert (results[-1].status_code, results[-1].json()["code"]) == (401, "NOT_AUTHENTICATED")
+    assert client.get("/api/auth/me").status_code == 401
+    assert other.get("/api/auth/me").json()["email"] == OLD["email"]  # 다른 기기와 주소는 그대로
+
+
+def test_successful_email_change_resets_password_failures(client, verified_register, outbox):
+    body = begin_change(client, verified_register, outbox)
+    wrong = {"current_password": "wrong", "new_password": "another-test-password"}
+    for _ in range(4):
+        assert client.post("/api/auth/password", json=wrong).status_code == 403
+    assert client.post(CHANGE_VERIFY, json=body).status_code == 200
+    for _ in range(4):  # 성공한 뒤에는 0부터 다시 센다
+        assert client.post("/api/auth/password", json=wrong).status_code == 403
+    assert client.post("/api/auth/password", json=wrong).status_code == 401
+
+
+def test_wrong_code_does_not_count_as_wrong_password(client, verified_register, outbox):
+    body = begin_change(client, verified_register, outbox)
+    wrong = "000001" if body["code"] == "000000" else "000000"
+    for _ in range(5):  # 번호가 틀리면 비밀번호를 비교하지 않으므로 세지 않는다
+        assert client.post(CHANGE_VERIFY, json=dict(body, code=wrong, current_password="wrong")).status_code == 400
+    for _ in range(4):
+        assert client.post("/api/auth/password", json={
+            "current_password": "wrong", "new_password": "another-test-password"}).status_code == 403
+    assert client.get("/api/auth/me").status_code == 200
+
+
 def test_change_rejects_other_session_and_wrong_purpose(client, verified_register, outbox):
     body = begin_change(client, verified_register, outbox)
     other = TestClient(app)

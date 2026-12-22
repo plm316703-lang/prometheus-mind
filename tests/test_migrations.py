@@ -241,3 +241,19 @@ def test_0007_unique_failures_per_email_and_purpose(db):
                 session.flush()  # 같은 주소라도 용도가 다르면 허용한다
         with pytest.raises(IntegrityError):
             session.flush()
+
+
+def test_0008_keeps_sessions_and_starts_from_zero(db):
+    url, config = db
+    command.upgrade(config, "0007")
+    engine = make_engine(url)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("INSERT INTO users (id, email, created_at, updated_at) VALUES ('u1', 'a@example.com', '2026-12-21', '2026-12-21')")
+        conn.exec_driver_sql("INSERT INTO user_sessions (id, public_id, user_id, created_at, expires_at) VALUES ('s1', 'p1', 'u1', '2026-12-21', '2027-01-04')")
+    command.upgrade(config, "0008")
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT id, password_failures FROM user_sessions").one() == ("s1", 0)
+    command.downgrade(config, "0007")
+    assert "password_failures" not in _columns(url, "user_sessions")
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT id FROM user_sessions").one() == ("s1",)

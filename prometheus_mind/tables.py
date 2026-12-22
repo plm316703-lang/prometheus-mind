@@ -145,6 +145,8 @@ class UserSession(Base):
     user_agent: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     # 마지막으로 이 밴드로 요청한 시각 (요청마다 쓰면 DB가 바빠서 5분에 한 번만 고친다)
     last_seen_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 이 기기에서 현재 비밀번호 재확인을 틀린 횟수 (0021 4항, 마이그레이션 0008). 새로 로그인하면 새 줄이라 0부터 센다
+    password_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     def __repr__(self):  # 토큰 해시도 로그에 남기지 않는다
         return f"UserSession(user_id={self.user_id!r}, expires_at={self.expires_at!r})"

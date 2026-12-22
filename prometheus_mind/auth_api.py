@@ -38,7 +38,7 @@ from prometheus_mind.accounts import (
 )
 from prometheus_mind.auth_sessions import (
     create_session, user_for_token, delete_session, delete_all_sessions, SESSION_LIFETIME,
-    session_id_for_token, list_sessions, revoke_session,
+    session_id_for_token, list_sessions, revoke_session, lock_session, record_password_failure,
 )
 from sqlalchemy import select
 from prometheus_mind.tables import AuthIdentity, User, UserSession
@@ -165,6 +165,10 @@ async def verification_error(request, exc):
     code = str(exc)
     if code == "CHANGE_PASSWORD_MISMATCH":
         return auth_error(403, "WRONG_PASSWORD", "현재 비밀번호가 다릅니다. 새 인증번호를 요청하세요.")
+    if code == "PASSWORD_ATTEMPTS_EXCEEDED":  # 비밀번호 변경·탈퇴·이메일 변경이 함께 쓰는 다섯 번째 실패 응답
+        ended = auth_error(401, "NOT_AUTHENTICATED", "비밀번호를 5번 틀려 이 기기에서 로그아웃했습니다. 다시 로그인하세요.")
+        ended.delete_cookie(COOKIE_NAME, path="/")
+        return ended
     if code == "CHALLENGE_EXPIRED":
         return restart()
     status, detail = {
@@ -395,12 +399,27 @@ def me(user=Depends(current_user)) -> UserOut:
     return _user_out(user)
 
 
+# 비밀번호를 다시 묻는 API가 먼저 부른다: 이 기기의 줄을 잠근다 (실패 횟수를 정확히 세기 위해)
+def _lock_device(db, request):
+    row = lock_session(db, request.cookies.get(COOKIE_NAME))
+    if row is None:
+        raise verification.VerificationError("NOT_AUTHENTICATED")
+    return row
+
+
+# 현재 비밀번호가 틀렸을 때: 네 번째까지는 403, 다섯 번째는 이 기기만 로그아웃하고 401 (0021 4항)
+def _wrong_password(db, device):
+    ended = record_password_failure(db, device)
+    raise verification.VerificationError("PASSWORD_ATTEMPTS_EXCEEDED" if ended else "WRONG_PASSWORD")
+
+
 @router.post("/password", status_code=204)
 def password(body: ChangePasswordRequest, request: Request, response: Response, user=Depends(current_user), db=Depends(get_db)):
+    device = _lock_device(db, request)
     try:
         change_password(db, user, body.current_password, body.new_password)
     except WrongPasswordError:
-        raise verification.VerificationError("WRONG_PASSWORD")  # 403 = 로그인은 됐지만 이 일을 할 확인이 안 됨
+        _wrong_password(db, device)
     except NoPasswordLoginError as error:
         raise HTTPException(status_code=400, detail=str(error))
     except AccountError as error:  # 새 비밀번호 규칙 위반
@@ -412,11 +431,12 @@ def password(body: ChangePasswordRequest, request: Request, response: Response, 
 
 
 @router.post("/delete-account", status_code=202)
-def delete_account(body: DeleteAccountRequest, response: Response, user=Depends(current_user), db=Depends(get_db)) -> DeletionOut:
+def delete_account(body: DeleteAccountRequest, request: Request, response: Response, user=Depends(current_user), db=Depends(get_db)) -> DeletionOut:
+    device = _lock_device(db, request)
     try:
         delete_after = request_deletion(db, user, body.password)
     except WrongPasswordError:
-        raise verification.VerificationError("WRONG_PASSWORD")
+        _wrong_password(db, device)
     except NoPasswordLoginError as error:
         raise HTTPException(status_code=400, detail=str(error))
     response.delete_cookie(COOKIE_NAME, path="/")

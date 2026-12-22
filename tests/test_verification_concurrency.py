@@ -41,8 +41,8 @@ def engine(request, tmp_path):
         engine.dispose()
 
 
-def simultaneous(path, body, cookies):
-    ready = Barrier(2)
+def simultaneous(path, body, cookies, count=2):
+    ready = Barrier(count)
 
     def post():
         client = TestClient(app)
@@ -50,8 +50,8 @@ def simultaneous(path, body, cookies):
         ready.wait(timeout=10)
         return client.post("/api/auth/" + path, json=body).status_code
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = [pool.submit(post) for _ in range(2)]
+    with ThreadPoolExecutor(max_workers=count) as pool:
+        results = [pool.submit(post) for _ in range(count)]
         return sorted(result.result() for result in results)
 
 
@@ -159,3 +159,37 @@ def test_two_deletion_requests_share_deadline(engine):
         deadlines = list(pool.map(submit, times))
     assert deadlines[0] == deadlines[1]
     assert deadlines[0] in [time + DELETION_GRACE for time in times]
+
+
+def test_simultaneous_wrong_passwords_cannot_exceed_limit(engine, verified_register):
+    if engine.dialect.name == "sqlite":
+        pytest.skip("SQLite는 줄 잠금(FOR UPDATE)이 없어 MySQL에서만 확인한다")
+    client = TestClient(app)
+    account = {"email": f"{uuid4()}@example.org", "password": "right-password-1"}
+    assert verified_register(client, account).status_code == 201
+    body = {"current_password": "wrong-password", "new_password": "other-password-2"}
+    # 열 번이 한꺼번에 와도 비밀번호를 비교하는 것은 다섯 번뿐이다: 403 네 번, 그 뒤는 모두 로그아웃
+    assert simultaneous("password", body, client.cookies, count=10) == [401] * 6 + [403] * 4
+
+
+def test_email_change_and_password_change_share_one_locked_count(engine, verified_register, outbox):
+    if engine.dialect.name == "sqlite":
+        pytest.skip("SQLite는 줄 잠금(FOR UPDATE)이 없어 MySQL에서만 확인한다")
+    client = TestClient(app)
+    account = {"email": f"{uuid4()}@example.org", "password": "right-password-1"}
+    assert verified_register(client, account).status_code == 201
+    new = f"{uuid4()}@example.org"
+    assert client.post("/api/auth/email-change/send", json={"email": new}).status_code == 200
+    change = ("password", {"current_password": "wrong-password", "new_password": "other-password-2"})
+    email = ("email-change/verify", {"email": new, "code": outbox[-1][2], "current_password": "wrong-password"})
+    ready = Barrier(6)
+
+    def post(request):
+        device = TestClient(app)
+        device.cookies.update(client.cookies)
+        ready.wait(timeout=10)
+        return device.post("/api/auth/" + request[0], json=request[1]).status_code
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = sorted(pool.map(post, [email] + [change] * 5))
+    assert results == [401, 401, 403, 403, 403, 403]  # 어느 순서로 와도 합쳐서 네 번까지만 403
