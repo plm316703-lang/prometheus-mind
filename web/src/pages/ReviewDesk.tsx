@@ -10,6 +10,7 @@
 //   - 일정·지난 기록: GET /api/records (못 불러와도 ①은 그린다)
 // 복습 화면 규칙(MVP 2장): 여기서는 주제·차수·결과만 보여 준다. 지난 설명·피드백은 결과를 남긴 뒤 복습 화면에서 열린다
 import { useState } from "react";
+import type { CSSProperties } from "react";
 import { useNavigate } from "react-router";
 import { useApi } from "../api";
 import { shortDate } from "../home/JourneyMap";
@@ -111,8 +112,12 @@ function lateText(due: string, today: string) {
   return late === 1 ? "하루 지남" : `${late}일 지남`;
 }
 
-// 1·3·7일 차 궤도: 리본(타원 30개) 위에 세 정거장, 지금 할 차수에 해(주황 원)
+// 1·3·7일 차 궤도: 리본(타원 30개) 위에 세 정거장, 지금 할 차수에 해(주황 원)와 그 둘레를 도는 작은 점
 const STATION_X = { 1: 64, 3: 220, 7: 376 } as const;
+// 리본을 이루는 i번째 타원 (0 = 바깥, 29 = 안쪽). 선과 흐르는 빛이 같은 길을 쓰도록 한곳에서 정한다
+const ribbon = (i: number) => ({ cx: 220, cy: 106, rx: 194 - i * 0.8, ry: 28 + i * 1.45, transform: `rotate(${-18 + i * 0.72} 220 106)` });
+const FLOWS = [2, 8, 14, 20, 26]; // 빛이 흐르는 타원 번호. 30개 모두 흐르면 어지러워서 다섯 개만
+const TAILS = [26, 17, 9, 3]; // 빛 하나 = 길이가 다른 선 네 개를 머리에 맞춰 겹친 것 → 꼬리로 갈수록 옅어진다
 function OrbitStage({ record, day }: { record?: LearningRecord; day?: number }) {
   const sunX = STATION_X[(day ?? 3) as 1 | 3 | 7] ?? 220;
   const label = (d: number) => {
@@ -140,27 +145,39 @@ function OrbitStage({ record, day }: { record?: LearningRecord; day?: number }) 
           {Array.from({ length: 30 }, (_, i) => (
             <ellipse
               key={i}
-              cx="220"
-              cy="106"
-              rx={194 - i * 0.8}
-              ry={28 + i * 1.45}
-              transform={`rotate(${-18 + i * 0.72} 220 106)`}
+              {...ribbon(i)}
               strokeWidth=".62"
               opacity=".52"
             />
           ))}
           <path d="M64 106H376" strokeWidth="1.4" />
         </g>
+        {/* 흐르는 빛: pathLength=100으로 둘레를 맞추고, 짧은 선을 그려 그 위치를 CSS(pm-flow)가 옮긴다.
+            장식이라 움직임 줄이기를 켠 사람에게는 그리지 않는다 */}
+        <g className="pm-flow" fill="none">
+          {FLOWS.flatMap((i, order) =>
+            TAILS.map((tail) => (
+              <ellipse
+                key={`${i}-${tail}`}
+                {...ribbon(i)}
+                className={order % 2 ? "is-warm" : undefined}
+                pathLength={100}
+                style={{ "--tail": `${tail}px`, animationDelay: `${order * -2.4}s` } as CSSProperties}
+              />
+            )),
+          )}
+          <ellipse className="pm-flow__dot" {...ribbon(14)} pathLength={100} />
+        </g>
         <g fill="currentColor">
           <circle cx="64" cy="106" r="4" />
           <circle cx="376" cy="106" r="4" opacity=".5" />
         </g>
-        <circle cx="406" cy="92" r="4" fill="#ffbd75" />
         <g className="pm-sun" transform={`translate(${sunX} 106)`}>
           <circle r="66" fill="url(#pm-sun)" />
           <circle r="22" fill="none" stroke="#e6ac77" />
           <circle r="13" fill="#ffb76d" />
           <circle r="9" fill="#fff6db" />
+          <circle className="pm-satellite" cx="30" cy="-14" r="4" fill="#ffbd75" />
         </g>
       </svg>
       {REVIEW_DAYS.map((d) => (
