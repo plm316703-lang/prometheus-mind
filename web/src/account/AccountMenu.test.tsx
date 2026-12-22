@@ -1,6 +1,7 @@
 // 계정 버튼·로그인 창 테스트: shell/Account.tsx를 나눈 뒤에도 동작이 그대로인지 확인한다 (AI 작성: Claude)
 import { beforeAll, describe, expect, it } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { AccountProvider, useAccount } from "../auth/AccountProvider";
 import { mockApi } from "../test/helpers";
 import { AccountMenu } from "./AccountMenu";
@@ -20,7 +21,7 @@ function State() {
 }
 
 function show() {
-  return render(<AccountProvider><AccountMenu /><State /></AccountProvider>).container;
+  return render(<MemoryRouter><AccountProvider><AccountMenu /><State /></AccountProvider></MemoryRouter>).container;
 }
 
 function submitLogin(container: HTMLElement) {

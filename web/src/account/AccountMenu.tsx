@@ -1,8 +1,9 @@
 // 머리말 오른쪽의 계정 버튼 (결정 0021 순서 1에서 shell/Account.tsx를 나눈 것, AI 작성: Claude)
 //   로그인 전: "로그인" 버튼 → 로그인 창(auth/LoginDialog)
-//   로그인 뒤: 이름 첫 글자 버튼 → 내 계정 창(이메일, 로그아웃)
+//   로그인 뒤: 이름 첫 글자 버튼 → 내 계정 창(이메일, 계정 설정으로 가기, 로그아웃)
 import { useRef, useState } from "react";
 import type { RefObject } from "react";
+import { Link } from "react-router";
 import { ApiError, postJson } from "../api";
 import { useAccount } from "../auth/AccountProvider";
 import { LoginDialog } from "../auth/LoginDialog";
@@ -73,6 +74,9 @@ function MyAccountDialog({ dialogRef, user }: { dialogRef: RefObject<HTMLDialogE
         }}
       >
         <p>{user.email}</p>
+        <Link to="/account" onClick={() => dialogRef.current?.close()}>
+          계정 설정
+        </Link>
         <p className="muted">이 서버의 학습 기록은 계정과 관계없이 공유됩니다.</p>
         {error && (
           <p className="error" role="alert">

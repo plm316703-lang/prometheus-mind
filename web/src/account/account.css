@@ -1,0 +1,26 @@
+/* 내 계정 화면. 색은 토큰만 써서 밝은·어두운 테마를 함께 따른다. 구역(section)의 카드 모양은 공통 규칙을 쓴다 */
+.account-page { display: grid; gap: var(--space-4); }
+.shell .account-page section { margin: 0; }
+.shell .account-page h2 { font-size: var(--text-lg); }
+
+/* 이름표 · 값 두 칸 */
+.account-facts { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0; }
+.account-facts dt { color: var(--text-secondary); }
+.account-facts dd { margin: 0; }
+.badge.account-verified { color: var(--color-success); background: var(--color-success-soft); }
+
+/* 기기 한 줄: 왼쪽 설명, 오른쪽 버튼 */
+.devices { list-style: none; margin: 0; padding: 0; }
+.devices li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
+.devices .badge { margin-left: var(--space-2); }
+.devices small { display: flex; flex-wrap: wrap; column-gap: var(--space-3); font-size: var(--text-xs); }
+.devices small span { white-space: nowrap; } /* 좁은 화면에서 날짜 중간이 아니라 항목 사이에서 줄을 바꾼다 */
+.devices button { flex: none; }
+.account-notice { margin: 0; color: var(--color-success); }
+
+/* 휴대폰: 이름표 아래에 값, 설명 아래에 버튼 */
+@media (max-width: 480px) {
+  .account-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .account-facts dd { margin-bottom: var(--space-3); }
+  .devices li { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+}

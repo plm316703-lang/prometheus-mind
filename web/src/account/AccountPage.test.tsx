@@ -1,0 +1,76 @@
+// 내 계정 화면 테스트: 로그인 확인, 프로필 표시, 기기 로그아웃 (AI 작성: Claude)
+import { describe, expect, it } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { App } from "../App";
+import { mockApi, renderAt } from "../test/helpers";
+import { deviceName } from "./device";
+
+const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1";
+const ME = { email: "learner@example.com", display_name: null };
+const HERE = { id: "a", user_agent: CHROME, created_at: "2026-12-20T01:00:00+00:00", last_seen_at: "2026-12-22T01:00:00+00:00", current: true };
+const PHONE = { ...HERE, id: "b", user_agent: IPHONE, last_seen_at: null, current: false };
+
+function open(routes: Record<string, [number, unknown]>) {
+  const fetchMock = mockApi({ "/api/auth/me": [200, ME], "/api/auth/sessions": [200, [HERE, PHONE]], ...routes });
+  renderAt("/account", <App />);
+  return fetchMock;
+}
+
+describe("내 계정 화면", () => {
+  it("로그인하지 않았으면 안내만 보여 주고 기기 목록을 부르지 않는다", async () => {
+    const fetchMock = open({ "/api/auth/me": [401, { detail: "로그인이 필요합니다." }] });
+    expect(await screen.findByText(/로그인이 필요합니다/)).toBeTruthy();
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain("/api/auth/sessions");
+  });
+
+  it("닉네임이 없으면 '아직 없음', 인증 여부를 모르면 아무 배지도 붙이지 않는다", async () => {
+    open({});
+    const profile = within(await screen.findByRole("region", { name: "프로필" }));
+    expect(profile.getByText("아직 없음")).toBeTruthy();
+    expect(profile.queryByText(/인증/)).toBeNull();
+  });
+
+  it.each([[true, "인증됨"], [false, "미인증"]])("email_verified가 %s이면 '%s'으로 표시한다", async (email_verified, label) => {
+    open({ "/api/auth/me": [200, { ...ME, email_verified }] });
+    expect(await screen.findByText(label)).toBeTruthy();
+  });
+
+  it("이 기기에는 로그아웃 버튼이 없고, 다른 기기는 로그아웃하면 목록에서 빠진다", async () => {
+    const fetchMock = open({ "/api/auth/sessions/b": [200, null] });
+    expect(await screen.findByText("이 기기")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Windows · Chrome 로그아웃" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "iPhone · Safari 로그아웃" }));
+    expect(await screen.findByText("iPhone · Safari 기기를 로그아웃했습니다.")).toBeTruthy();
+    expect(fetchMock.mock.calls.at(-1)![1]?.method).toBe("DELETE");
+    expect(screen.queryByText("iPhone · Safari")).toBeNull();
+    expect(screen.getByText("Windows · Chrome")).toBeTruthy();
+  });
+
+  it("이미 로그아웃된 기기(404)는 성공으로, 서버 오류(500)는 기기를 남기고 문장만 보여 준다", async () => {
+    open({ "/api/auth/sessions/b": [500, { detail: "잠시 뒤 다시 시도하세요." }] });
+    fireEvent.click(await screen.findByRole("button", { name: "iPhone · Safari 로그아웃" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("잠시 뒤 다시 시도하세요.");
+    expect(screen.getByText("iPhone · Safari")).toBeTruthy();
+    mockApi({ "/api/auth/sessions/b": [404, { detail: "그런 로그인 기기가 없습니다." }] });
+    fireEvent.click(screen.getByRole("button", { name: "iPhone · Safari 로그아웃" }));
+    await waitFor(() => expect(screen.queryByText("iPhone · Safari")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("그 사이 로그인이 끝났으면(401) 로그인 안내로 바뀐다", async () => {
+    open({ "/api/auth/sessions": [401, { detail: "로그인이 필요합니다." }] });
+    expect(await screen.findByText(/오른쪽 위의 로그인 버튼/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "로그인" })).toBeTruthy();
+  });
+});
+
+describe("deviceName", () => {
+  it.each([
+    [CHROME, "Windows · Chrome"],
+    [`${CHROME} Edg/143.0.0.0`, "Windows · Edge"],
+    [IPHONE, "iPhone · Safari"],
+    ["curl/8.0", "알 수 없는 기기"],
+    [null, "알 수 없는 기기"],
+  ])("%s → %s", (agent, name) => expect(deviceName(agent)).toBe(name));
+});
