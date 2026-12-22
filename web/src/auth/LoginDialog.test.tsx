@@ -160,39 +160,79 @@ it("재설정 권한 만료 시 로그인하지 않고 주소 확인부터 다�
   expect(screen.getByText("false")).toBeTruthy();
 });
 
-it.each(["decline", "recover", "verify"])("복구 선택 후 로그인 상태를 확인한다 (%s)", async (choice) => {
-  const { routes, fetch, input, submit, dialog } = await openDialog();
-  const confirm = vi.fn(() => choice !== "decline");
-  vi.stubGlobal("confirm", confirm);
-  routes["/api/auth/login"] = [403, {
+// 탈퇴 신청 중인 계정으로 로그인해 복구 화면까지 간다
+async function openRecovery() {
+  const state = await openDialog();
+  state.routes["/api/auth/login"] = [403, {
     code: "ACCOUNT_RECOVERY_REQUIRED", detail: "복구 선택", delete_after: "2026-12-31T10:00:00Z",
   }];
-  routes["/api/auth/recovery"] = choice === "verify"
-    ? [403, { code: "EMAIL_VERIFICATION_REQUIRED", detail: "복구 후 인증 필요" }]
-    : [200, { email, deletion_cancelled: true }];
-  if (choice === "decline") {
-    const original = fetch.getMockImplementation()!;
-    fetch.mockImplementation((url, init) => url === "/api/auth/recovery"
-      ? Promise.resolve(new Response(null, { status: 204 })) : original(url, init));
-  }
-  input("email", email);
-  input("password", "dummy-only");
-  submit();
-  if (choice === "recover") await screen.findByText("true");
-  else if (choice === "verify") await screen.findByText("복구 후 인증 필요");
-  else await screen.findByText(/탈퇴 신청을 유지합니다/);
-  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("2026"));
-  expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual({ email, confirm: choice !== "decline" });
-  if (choice !== "recover") {
-    expect(screen.getByText("false")).toBeTruthy();
-    expect(dialog.close).not.toHaveBeenCalled();
-  }
+  state.input("email", email);
+  state.input("password", "dummy-only");
+  state.submit();
+  await screen.findByText("탈퇴 신청 중인 계정");
+  const recoveries = () => state.fetch.mock.calls.filter(([url]) => url === "/api/auth/recovery")
+    .map(([, init]) => JSON.parse(String(init?.body)));
+  return { ...state, recoveries };
+}
+
+it("복구 화면은 기한을 보여 주고, 고르기 전에는 요청을 보내지 않으며 비밀번호를 남기지 않는다", async () => {
+  const { dialog, recoveries } = await openRecovery();
+  expect(dialog.querySelector("time")!.textContent).toContain("2026년 12월 31일");
+  expect(dialog.querySelector("[name=password]")).toBeNull();
+  fireEvent(dialog, new Event("close")); // 닫기 버튼이나 Esc로 창이 닫힌 뒤
+  expect(await screen.findByText("비밀번호를 잊으셨나요?")).toBeTruthy(); // 다시 열면 로그인부터 시작한다
+  expect(recoveries()).toEqual([]);
+  expect(screen.getByText("false")).toBeTruthy();
 });
 
-it.each([undefined, "invalid"])("삭제 예정 시각이 유효하지 않으면 복구 요청을 보내지 않는다 (%s)", async (deadline) => {
+it("계정 복구를 누르면 한 번만 요청하고 로그인한다", async () => {
+  const { routes, dialog, recoveries } = await openRecovery();
+  routes["/api/auth/recovery"] = [200, { email, deletion_cancelled: true }];
+  const button = screen.getByText("계정 복구");
+  fireEvent.click(button);
+  fireEvent.click(button);
+  const escape = new Event("cancel", { cancelable: true });
+  fireEvent(dialog, escape);
+  expect(escape.defaultPrevented).toBe(true); // 처리 중에는 Esc로 닫히지 않는다
+  expect((screen.getByLabelText("닫기") as HTMLButtonElement).disabled).toBe(true);
+  await screen.findByText("true");
+  expect(recoveries()).toEqual([{ email, confirm: true }]);
+});
+
+it("탈퇴 유지를 누르면 로그인하지 않고 로그인 화면으로 돌아온다", async () => {
+  const { fetch, dialog, recoveries } = await openRecovery();
+  fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  fireEvent.click(screen.getByText("탈퇴 유지"));
+  await screen.findByText(/탈퇴 신청을 유지합니다/);
+  expect(recoveries()).toEqual([{ email, confirm: false }]);
+  expect(screen.getByText("false")).toBeTruthy();
+  expect(dialog.close).not.toHaveBeenCalled();
+});
+
+it("복구 뒤 이메일 인증이 남으면 다시 복구하지 않고 로그인용 인증으로 이어간다", async () => {
+  const { routes, fetch, submit, recoveries } = await openRecovery();
+  routes["/api/auth/recovery"] = [403, { code: "EMAIL_VERIFICATION_REQUIRED", detail: "복구 후 인증 필요" }];
+  fireEvent.click(screen.getByText("계정 복구"));
+  await screen.findByText("복구 후 인증 필요");
+  expect(screen.getByText("false")).toBeTruthy();
+  submit();
+  await screen.findByText("인증번호 입력");
+  expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual({ email, purpose: "login" });
+  expect(recoveries()).toHaveLength(1);
+});
+
+it("복구 권한이 만료되면 로그인하지 않고 비밀번호부터 다시 받는다", async () => {
+  const { routes, dialog } = await openRecovery();
+  routes["/api/auth/recovery"] = [403, { code: "CHALLENGE_EXPIRED", detail: "복구 권한 만료" }];
+  fireEvent.click(screen.getByText("계정 복구"));
+  await screen.findByText("복구 권한 만료");
+  expect((dialog.querySelector("[name=password]") as HTMLInputElement).value).toBe("");
+  expect(screen.getByText("false")).toBeTruthy();
+  expect(dialog.close).not.toHaveBeenCalled();
+});
+
+it.each([undefined, "invalid"])("삭제 예정 시각이 유효하지 않으면 복구 화면을 열지 않는다 (%s)", async (deadline) => {
   const { routes, fetch, input, submit } = await openDialog();
-  const confirm = vi.fn(() => true);
-  vi.stubGlobal("confirm", confirm);
   routes["/api/auth/login"] = [403, {
     code: "ACCOUNT_RECOVERY_REQUIRED", detail: "복구 선택", delete_after: deadline,
   }];
@@ -200,25 +240,9 @@ it.each([undefined, "invalid"])("삭제 예정 시각이 유효하지 않으면 
   input("password", "dummy-only");
   submit();
   await screen.findByRole("alert");
-  expect(confirm).not.toHaveBeenCalled();
+  expect(screen.queryByText("계정 복구")).toBeNull();
   expect(fetch.mock.calls.at(-1)?.[0]).toBe("/api/auth/login");
   expect(screen.getByText("false")).toBeTruthy();
-});
-
-it("복구 확인 중 권한이 만료되면 로그인하지 않고 비밀번호를 비운다", async () => {
-  const { routes, input, submit, dialog } = await openDialog();
-  vi.stubGlobal("confirm", () => true);
-  routes["/api/auth/login"] = [403, {
-    code: "ACCOUNT_RECOVERY_REQUIRED", detail: "복구 선택", delete_after: "2027-01-01T00:00:00Z",
-  }];
-  routes["/api/auth/recovery"] = [403, { code: "CHALLENGE_EXPIRED", detail: "복구 권한 만료" }];
-  input("email", email);
-  input("password", "dummy-only");
-  submit();
-  await screen.findByText("복구 권한 만료");
-  expect((dialog.querySelector("[name=password]") as HTMLInputElement).value).toBe("");
-  expect(screen.getByText("false")).toBeTruthy();
-  expect(dialog.close).not.toHaveBeenCalled();
 });
 
 it.each([{}, { verified: false }])("인증 성공 표시가 없으면 새 비밀번호 입력을 열지 않는다 (%j)", async (body) => {
