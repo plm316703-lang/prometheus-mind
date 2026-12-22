@@ -167,6 +167,7 @@ export interface TutorRequest {
   role: "tutor" | "student";
   lesson_id: string;
   input: string;
+  code?: string; // 튜터가 볼 학습자의 지금 코드
   independent: boolean;
 }
 export interface TutorResponse {

@@ -123,6 +123,7 @@ class TutorRequest(Strict):
     role: Literal["tutor", "student"]
     lesson_id: LessonId
     input: Text = Field(max_length=4000)
+    code: str | None = Field(default=None, max_length=4000)  # 튜터가 볼 학습자의 지금 코드
     independent: bool
 
 

@@ -16,6 +16,7 @@ interface Options {
   client: TutorClient | null; // null = 로컬 AI 연결 안 됨 → 바로 미리 써 둔 글을 쓴다
   role: "tutor" | "student";
   lessonId: string;
+  code?: string; // 학습자의 지금 코드. 보낸 순간의 코드를 함께 보낸다
   speaker: "tutor" | "student"; // 답하는 쪽 이름표
   fallback: () => string; // 미리 써 둔 글을 하나 꺼내 주는 함수 (힌트는 부를 때마다 다음 것)
   initial?: ChatMessage[]; // 처음부터 보여 줄 메시지 (예: AI 학생의 사전 작성 질문)
@@ -27,7 +28,7 @@ export interface Thinking {
   elapsed: number; // 초
 }
 
-export function useTutorChat({ client, role, lessonId, speaker, fallback, initial = [], onResponse }: Options) {
+export function useTutorChat({ client, role, lessonId, code, speaker, fallback, initial = [], onResponse }: Options) {
   const [messages, setMessages] = useState<ChatMessage[]>(initial);
   const [thinking, setThinking] = useState<Thinking | null>(null);
   const nextId = useRef(initial.length + 1);
@@ -88,7 +89,7 @@ export function useTutorChat({ client, role, lessonId, speaker, fallback, initia
         pushPrepared(`로컬 AI가 ${TUTOR_FALLBACK_MS / 1000}초 안에 답하지 않아 사전 작성 내용을 보여 드립니다.`);
       }, TUTOR_FALLBACK_MS);
 
-      client({ role, lesson_id: lessonId, input, independent: false }, abort.signal)
+      client({ role, lesson_id: lessonId, input, code: code?.slice(0, TUTOR_INPUT_MAX), independent: false }, abort.signal)
         .then((response) => {
           if (token.current !== mine || abort.signal.aborted) return; // 늦게 온 답 → 버림
           abortCurrent();
@@ -107,7 +108,7 @@ export function useTutorChat({ client, role, lessonId, speaker, fallback, initia
           pushPrepared("로컬 AI 요청이 실패해 사전 작성 내용을 보여 드립니다.");
         });
     },
-    [abortCurrent, client, fallback, lessonId, push, pushPrepared, role, speaker],
+    [abortCurrent, client, code, fallback, lessonId, push, pushPrepared, role, speaker],
   );
 
   // 생각 중일 때 1초마다 경과 시간을 늘린다

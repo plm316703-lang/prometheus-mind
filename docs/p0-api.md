@@ -101,7 +101,7 @@ LM Studio에서 서버를 켜고(`lms server start`) 모델을 미리 불러 둔
 | 환경 변수 | 기본값 | 뜻 |
 |---|---|---|
 | `PROMETHEUS_LOCAL_AI` | `lmstudio` | `ollama`로 바꾸면 아래 Ollama 설정을 쓴다. 다른 값이면 AI에 묻지 않는다 |
-| `PROMETHEUS_LMSTUDIO_MODEL` | `qwen/qwen4-35b-a3b` | LM Studio에 불러 둔 모델 이름 |
+| `PROMETHEUS_LMSTUDIO_MODEL` | `gemma-4-e4b-it-qat` | 튜터·AI 학생이 쓸 모델 이름 |
 | `PROMETHEUS_LMSTUDIO_PORT` | `1234` | LM Studio 서버 포트 (주소는 127.0.0.1 고정) |
 
 생각(reasoning) 단계는 끄고(`reasoning_effort: "none"`) 요청한다. 길이 제한에 잘린 답은 쓰지 않는다.

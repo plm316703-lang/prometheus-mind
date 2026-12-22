@@ -90,6 +90,15 @@ def ask(**kwargs):
     return client.post("/api/tutor", json=question | kwargs)
 
 
+def check_messages(messages, role):
+    system, user = messages[0]["content"], messages[1]["content"]
+    assert [m["role"] for m in messages] == ["system", "user"]
+    if role == "student":
+        assert system == ollama.ROLES["student"].format(title=unit["title"]) and user == question["input"]
+    else:
+        assert unit["explanation"] in system and user.endswith("[질문] " + question["input"])
+
+
 def test_blocked():
     assert ask(independent=True).status_code == 403
     for bad in [dict(independent=0), dict(history=[]), dict(input=" "), dict(role="system")]:
@@ -113,8 +122,7 @@ def test_local(fake_unit, monkeypatch, role, caplog):
     assert [c[0] for c in calls] == ["http://127.0.0.1:21567/api/" + x for x in ("show", "chat")]
     assert calls[0][1] == {"model": "qwen3:8b"}
     payload = calls[1][1]
-    assert payload["messages"] == [{"role": "system", "content": ollama.ROLES[role]},
-                                   {"role": "user", "content": question["input"]}]
+    check_messages(payload["messages"], role)
     assert "tools" not in payload and payload["think"] is False
     assert question["input"] not in caplog.text
 
@@ -251,12 +259,12 @@ def lm_reply(content="‘입력’은 무엇인가요?", finish="stop", model=No
     async def get(self, endpoint):
         calls.append(("GET", endpoint, None))
         assert not self.follow_redirects and not self.trust_env
-        info = {"id": lmstudio.MODEL, "state": state}
+        info = {"id": lmstudio.model(), "state": state}
         return lmstudio.httpx2.Response(200, json=info, request=lmstudio.httpx2.Request("GET", endpoint))
 
     async def post(self, endpoint, json):
         calls.append(("POST", endpoint, json))
-        payload = {"model": model or lmstudio.MODEL,
+        payload = {"model": model or lmstudio.model(),
                    "choices": [{"finish_reason": finish, "message": {"role": "assistant", "content": content}}]}
         return lmstudio.httpx2.Response(200, json=payload, request=lmstudio.httpx2.Request("POST", endpoint))
 
@@ -268,12 +276,11 @@ def test_lmstudio(fake_unit, monkeypatch, role):
     calls, get, post = lm_reply()
     monkeypatch.setattr(lmstudio.httpx2.AsyncClient, "get", get)
     monkeypatch.setattr(lmstudio.httpx2.AsyncClient, "post", post)
-    assert ask(role=role).json() == dict(source="lmstudio", text="‘입력’은 무엇인가요?", model=lmstudio.MODEL)
-    assert calls[0][1] == f"http://127.0.0.1:1234/api/v0/models/{lmstudio.MODEL}"
+    assert ask(role=role).json() == dict(source="lmstudio", text="‘입력’은 무엇인가요?", model=lmstudio.model())
+    assert calls[0][1] == f"http://127.0.0.1:1234/api/v0/models/{lmstudio.model()}"
     assert calls[1][1] == "http://127.0.0.1:1234/v1/chat/completions"
     payload = calls[1][2]
-    assert payload["messages"] == [{"role": "system", "content": ollama.ROLES[role]},
-                                   {"role": "user", "content": question["input"]}]
+    check_messages(payload["messages"], role)
     assert payload["reasoning_effort"] == "none" and "tools" not in payload
 
 
@@ -310,3 +317,42 @@ def test_local_ai_choice(fake_unit, monkeypatch):
         assert ask().json()["source"] == "hint"
     assert asked == ["tutor"]  # ollama일 때 한 번만 물었다
     assert local_ai.provider() is None
+
+
+# --- 튜터가 지금 단원과 학습자 코드를 본다 (로컬 RAG 1단계) ----------------------
+def tutor_request(**kwargs):
+    return practice.TutorRequest(**(dict(role="tutor", lesson_id="while-loops", input="반복이 안 끝나요",
+                                         code="money = 0\nwhile money < 10000:\n    print(money)", independent=False) | kwargs))
+
+
+def test_tutor_prompt_has_lesson_and_code_but_no_answers():
+    lesson = practice.load_lesson("while-loops")
+    text = "\n".join(m["content"] for m in ollama.prompt(tutor_request()))
+    assert lesson.title in text and lesson.explanation in text and "while money < 10000" in text
+    assert "변수와 출력" not in text                       # 예전에는 모든 단원이 이 수업으로 안내됐다
+    for secret in [lesson.expected_output, lesson.independent_task, lesson.independent_expected_output, *lesson.hints]:
+        assert secret not in text
+
+
+@pytest.mark.parametrize("good", [
+    "`money`의 값이 반복문 안에서 어떻게 변하고 있는지 확인해 보셨나요?",
+    "`while money<10000`에서 조건은 언제 거짓이 될까요?",   # 띄어쓰기만 다른 학습자 코드
+    "money는 한 바퀴를 돌 때마다 어떻게 달라지나요?",
+])
+def test_tutor_hint_allows_known_code(good):
+    assert ollama.suitable(good, tutor_request())
+
+
+@pytest.mark.parametrize("bad", [
+    "`money = money + 3000`을 넣어 보시겠어요?",           # 처음 나온 코드 = 정답일 수 있다
+    "money = money 더하기를 넣어 보시겠어요?",              # 백틱 없이 쓴 식
+    "`total`을 확인해 보셨나요?", "total을 확인해 보셨나요?",  # 어디에도 없는 이름
+    "정답은 무엇일까요?", "확인해 보세요.", "왜 그럴까요? 다시 볼까요?",
+    "값을 真正히 바꾸고 있나요?", "값을 `money 확인해 보셨나요?", "첫 줄\n둘째 줄인가요?", "가" * 160 + "?",
+])
+def test_tutor_hint_rejects(bad):
+    assert not ollama.suitable(bad, tutor_request())
+
+
+def test_tutor_code_is_limited():
+    assert ask(code="가" * 4001).status_code == 422

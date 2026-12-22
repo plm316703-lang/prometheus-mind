@@ -180,7 +180,7 @@ describe("코드 실행", () => {
 
 describe("출처 배지와 튜터", () => {
   it("사전 작성 힌트에는 '사전 작성', 로컬 AI 답에는 '로컬 AI · 제안' 배지를 붙인다", async () => {
-    const tutor: TutorClient = async () => ({ source: "ollama", text: "AI의 제안 답", model: "qwen3:8b" });
+    const tutor = vi.fn<TutorClient>(async () => ({ source: "ollama", text: "AI의 제안 답", model: "qwen3:8b" }));
     await renderLesson({ tutor });
     goStep("직접 작성·실행");
     fireEvent.click(screen.getByRole("button", { name: /힌트 1 열기/ }));
@@ -195,6 +195,7 @@ describe("출처 배지와 튜터", () => {
     const panel = screen.getByRole("complementary", { name: "튜터" });
     expect(within(panel).getByText("AI의 제안 답")).toBeTruthy();
     expect(within(panel).getByText("로컬 AI · 제안")).toBeTruthy();
+    expect(typeof tutor.mock.calls[0][0].code).toBe("string"); // 지금 코드도 함께 보낸다
   });
 
   it("서버가 hint로 답하면 다음 사전 작성 힌트를 '사전 작성' 배지와 함께 차례로 보여 준다", async () => {

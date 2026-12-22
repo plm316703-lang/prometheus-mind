@@ -279,7 +279,7 @@ function Lesson({ lesson }: { lesson: Lesson }) {
       </div>
 
       {tutorOpen && !independent && step !== "done" && (
-        <TutorPanel client={tutor} lessonId={lesson.id} nextHint={nextHint} onClose={() => setTutorOpen(false)} onResponse={addSource} />
+        <TutorPanel client={tutor} lessonId={lesson.id} code={progress.code} nextHint={nextHint} onClose={() => setTutorOpen(false)} onResponse={addSource} />
       )}
     </div>
   );

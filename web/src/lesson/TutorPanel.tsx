@@ -10,13 +10,14 @@ import { useTutorChat } from "./useTutorChat";
 interface Props {
   client: TutorClient | null;
   lessonId: string;
+  code: string; // 튜터가 함께 볼 지금 코드
   nextHint: () => string; // 다음 사전 작성 힌트를 꺼내고, 연 힌트로 기록한다
   onClose: () => void;
   onResponse: (response: TutorResponse) => void; // 받은 답을 시도 기록(ai_sources)에 모은다
 }
 
-export function TutorPanel({ client, lessonId, nextHint, onClose, onResponse }: Props) {
-  const chat = useTutorChat({ client, role: "tutor", lessonId, speaker: "tutor", fallback: nextHint, onResponse });
+export function TutorPanel({ client, lessonId, code, nextHint, onClose, onResponse }: Props) {
+  const chat = useTutorChat({ client, role: "tutor", lessonId, code, speaker: "tutor", fallback: nextHint, onResponse });
   return (
     <aside className="side-panel" aria-label="튜터">
       <header className="side-panel__head">
