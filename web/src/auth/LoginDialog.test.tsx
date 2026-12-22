@@ -115,6 +115,50 @@ it("가입 권한이 만료되면 비밀번호를 지우고 이메일 단계로 
   expect(screen.getByText("false")).toBeTruthy();
 });
 
+it("재설정은 이메일 확인 후 새 비밀번호를 보내고 로그인 화면으로 돌아온다", async () => {
+  const { fetch, dialog, input, submit } = await openDialog();
+  input("email", email);
+  input("password", "old-password");
+  fireEvent.click(screen.getByText("비밀번호를 잊으셨나요?"));
+  expect(dialog.querySelector("[name=password]")).toBeNull();
+  submit();
+  await screen.findByText("인증번호 입력");
+  expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual({ email, purpose: "reset" });
+  expect(screen.getByText(/인증된 계정이 있으면/)).toBeTruthy();
+  input("code", "123456");
+  submit();
+  await screen.findByText("새 비밀번호 설정");
+  expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual({ email, purpose: "reset", code: "123456" });
+  expect((dialog.querySelector("[name=password]") as HTMLInputElement).value).toBe("");
+  input("password", "replacement-test-password");
+  fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  submit();
+  await screen.findByText(/새 비밀번호로 다시 로그인/);
+  expect(fetch.mock.calls.at(-1)?.[0]).toBe("/api/auth/password/reset");
+  expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual({ email, new_password: "replacement-test-password" });
+  expect((dialog.querySelector("[name=password]") as HTMLInputElement).value).toBe("");
+  expect(screen.getByText("false")).toBeTruthy();
+  expect(dialog.close).not.toHaveBeenCalled();
+});
+
+it("재설정 권한 만료 시 로그인하지 않고 주소 확인부터 다시 시작한다", async () => {
+  const { routes, dialog, input, submit } = await openDialog();
+  fireEvent.click(screen.getByText("비밀번호를 잊으셨나요?"));
+  input("email", email);
+  submit();
+  await screen.findByText("인증번호 입력");
+  input("code", "012345");
+  submit();
+  await screen.findByText("새 비밀번호 설정");
+  routes["/api/auth/password/reset"] = [403, { code: "CHALLENGE_EXPIRED", detail: "인증 만료" }];
+  input("password", "replacement-test-password");
+  submit();
+  await screen.findByText("인증 만료");
+  expect(dialog.querySelector("[name=password]")).toBeNull();
+  expect(screen.getByText("인증번호 보내기")).toBeTruthy();
+  expect(screen.getByText("false")).toBeTruthy();
+});
+
 it.each(["decline", "recover", "verify"])("복구 선택 후 로그인 상태를 확인한다 (%s)", async (choice) => {
   const { routes, fetch, input, submit, dialog } = await openDialog();
   const confirm = vi.fn(() => choice !== "decline");
@@ -174,4 +218,42 @@ it("복구 확인 중 권한이 만료되면 로그인하지 않고 비밀번호
   expect((dialog.querySelector("[name=password]") as HTMLInputElement).value).toBe("");
   expect(screen.getByText("false")).toBeTruthy();
   expect(dialog.close).not.toHaveBeenCalled();
+});
+
+it.each([{}, { verified: false }])("인증 성공 표시가 없으면 새 비밀번호 입력을 열지 않는다 (%j)", async (body) => {
+  const { routes, input, submit, dialog } = await openDialog();
+  fireEvent.click(screen.getByText("비밀번호를 잊으셨나요?"));
+  input("email", email);
+  submit();
+  await screen.findByText("인증번호 입력");
+  routes[verify] = [200, body];
+  input("code", "012345");
+  submit();
+  await waitFor(() => expect((dialog.querySelector("button.primary") as HTMLButtonElement).disabled).toBe(false));
+  expect(dialog.querySelector("[name=password]")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain("인증 결과");
+  expect(screen.getByText("false")).toBeTruthy();
+});
+
+it("새 비밀번호가 거절되면 재설정 화면에서 수정하고 다시 제출할 수 있다", async () => {
+  const { routes, input, submit, fetch } = await openDialog();
+  fireEvent.click(screen.getByText("비밀번호를 잊으셨나요?"));
+  input("email", email);
+  submit();
+  await screen.findByText("인증번호 입력");
+  routes[verify] = [200, { verified: true }];
+  input("code", "012345");
+  submit();
+  await screen.findByText("새 비밀번호 설정");
+  routes["/api/auth/password/reset"] = [422, { detail: "비밀번호는 8자 이상이어야 합니다." }];
+  input("password", "short");
+  submit();
+  await screen.findByText("비밀번호는 8자 이상이어야 합니다.");
+  expect(screen.getByText("false")).toBeTruthy();
+  fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  input("password", "replacement-test-password");
+  submit();
+  await screen.findByText(/새 비밀번호로 다시 로그인/);
+  expect(fetch.mock.calls.filter(([url]) => url === send)).toHaveLength(1);
+  expect(fetch.mock.calls.filter(([url]) => url === verify)).toHaveLength(1);
 });

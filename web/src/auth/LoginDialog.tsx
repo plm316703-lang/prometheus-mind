@@ -6,7 +6,7 @@ import { useAccount } from "./AccountProvider";
 import type { AccountUser } from "./types";
 
 type Step = "login" | "email" | "code" | "password";
-type Purpose = "register" | "login";
+type Purpose = "register" | "login" | "reset";
 
 export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | null> }) {
   const { setUser } = useAccount();
@@ -47,7 +47,7 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
 
   function start(next: Purpose) {
     setPurpose(next);
-    setEmail("");
+    if (next !== "reset") setEmail("");
     setRetryAt(0);
     move(next === "login" ? "login" : "email");
   }
@@ -93,7 +93,9 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
         setNow(time);
         setRetryAt(time + (result?.retry_after ?? 60) * 1000);
         move("code");
-        setNotice(resend ? "새 번호를 요청했습니다. 가장 최근에 받은 번호를 입력하세요." : "메일함을 확인해 주세요.");
+        if (purpose === "reset") {
+          setNotice("인증된 계정이 있으면 해당 주소로 재설정 번호를 보냅니다.");
+        } else setNotice(resend ? "새 번호를 요청했습니다. 가장 최근에 받은 번호를 입력하세요." : "메일함을 확인해 주세요.");
       } else if (step === "code") {
         if (needsNewCode) return;
         const path = "/api/auth/verification/verify";
@@ -105,6 +107,13 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
           if (result?.verified !== true) throw new Error("인증 결과를 확인하지 못했습니다. 새 번호를 요청해 주세요.");
           move("password");
         }
+      } else if (step === "password" && purpose === "reset") {
+        const new_password = new FormData(form).get("password");
+        await postJson<void>("/api/auth/password/reset", { email, new_password });
+        setPurpose("login");
+        setRetryAt(0);
+        move("login");
+        setNotice("비밀번호를 재설정했습니다. 새 비밀번호로 다시 로그인해 주세요.");
       } else if (step === "login") {
         await login(form);
       } else {
@@ -135,11 +144,12 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
     }
   }
 
+  const resetting = purpose === "reset";
   const title = {
-    login: "로그인", email: "이메일 인증",
-    code: "인증번호 입력", password: "비밀번호 설정",
+    login: "로그인", email: resetting ? "비밀번호 재설정" : "이메일 인증",
+    code: "인증번호 입력", password: resetting ? "새 비밀번호 설정" : "비밀번호 설정",
   }[step];
-  const action = { login: "로그인", email: "인증번호 보내기", code: "인증번호 확인", password: "가입 완료" }[step];
+  const action = { login: "로그인", email: "인증번호 보내기", code: "인증번호 확인", password: resetting ? "비밀번호 재설정" : "가입 완료" }[step];
   const showPassword = step === "login" || step === "password";
 
   return (
@@ -187,14 +197,16 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
         {showPassword && (
           <>
             <label>
-              비밀번호
+              {resetting ? "새 비밀번호" : "비밀번호"}
               <input name="password" type={visible ? "text" : "password"} required disabled={busy}
                 autoComplete={step === "login" ? "current-password" : "new-password"} />
             </label>
             <button type="button" className="ghost" disabled={busy} onClick={() => setVisible(!visible)}>
               비밀번호 {visible ? "숨기기" : "보기"}
             </button>
-            <p className="muted">이 서버의 학습 기록은 계정과 관계없이 공유됩니다.</p>
+            {resetting
+              ? <p className="muted">8~128자로 입력하세요. 재설정하면 모든 기기에서 로그아웃됩니다.</p>
+              : <p className="muted">이 서버의 학습 기록은 계정과 관계없이 공유됩니다.</p>}
           </>
         )}
         {step === "login" && <p className="muted">탈퇴 신청 후 7일 안에 계정을 복구할 수 있습니다.</p>}
@@ -202,6 +214,11 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
         <button type="submit" className="primary" disabled={busy || (step === "code" && needsNewCode) || (step === "email" && waiting)}>
           {busy ? "처리 중…" : step === "email" && waiting ? remaining + "초 뒤 재전송" : action}
         </button>
+        {step === "login" && (
+          <button type="button" className="ghost" disabled={busy} onClick={() => start("reset")}>
+            비밀번호를 잊으셨나요?
+          </button>
+        )}
         {step === "email" && waiting && (
           <button type="button" className="ghost" disabled={busy} onClick={() => move("code")}>인증번호 입력으로 돌아가기</button>
         )}

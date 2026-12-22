@@ -309,6 +309,90 @@ def test_verified_duplicate_gets_notice_only(client, db, outbox):
     assert client.post(VERIFY, json=dict(SIGNUP, code="000000")).json()["code"] == "INVALID_VERIFICATION_CODE"
 
 
+RESET = "/api/auth/password/reset"
+RESET_REQUEST = {"purpose": "reset", "email": "reset@example.org"}
+NEW_PASSWORD = {"email": RESET_REQUEST["email"], "new_password": "replacement-test-password"}
+
+
+def start_reset(client, db, outbox):
+    user = register_user(db, RESET_REQUEST["email"], PW, verified_at=datetime.now(timezone.utc))
+    assert client.post(SEND, json=RESET_REQUEST).status_code == 200
+    assert outbox[-1][:2] == (user.email, "reset")
+    return user, dict(RESET_REQUEST, code=outbox[-1][2])
+
+
+def test_reset_requires_own_grant_and_new_login(client, db, outbox):
+    user, data = start_reset(client, db, outbox)
+    other = TestClient(app)
+    assert other.post("/api/auth/login", json={"email": user.email, "password": PW}).status_code == 200
+    assert client.post(RESET, json=NEW_PASSWORD).status_code == 403
+    assert client.post(VERIFY, json=dict(data, purpose="register")).status_code == 400
+    assert client.post(VERIFY, json=data).status_code == 200
+    assert client.get("/api/auth/me").status_code == 401
+    assert other.post(RESET, json=NEW_PASSWORD).status_code == 403
+    assert client.post(RESET, json=dict(NEW_PASSWORD, email="other@example.org")).status_code == 403
+    assert client.post(RESET, json=dict(NEW_PASSWORD, new_password="short")).status_code == 422
+    assert other.get("/api/auth/me").status_code == 200
+    replay = TestClient(app)
+    replay.cookies.update(client.cookies)
+    assert client.post(RESET, json=NEW_PASSWORD).status_code == 204
+    assert replay.post(RESET, json=NEW_PASSWORD).status_code == 403
+    assert other.get("/api/auth/me").status_code == 401
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.post("/api/auth/login", json={"email": user.email, "password": PW}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": user.email, "password": NEW_PASSWORD["new_password"]}).status_code == 200
+
+
+def test_reset_responses_identical_for_unknown_unverified_and_verified(client, db, outbox):
+    register_user(db, "unverified@example.org", PW)
+    register_user(db, "verified@example.org", PW, verified_at=datetime.now(timezone.utc))
+    outcomes = []
+    for email in ("unknown@example.org", "unverified@example.org", "verified@example.org"):
+        data = dict(RESET_REQUEST, email=email)
+        responses = [client.post(SEND, json=data), client.post(SEND, json=data)]
+        wrong = "000000" if not outbox or outbox[-1][2] != "000000" else "000001"
+        responses.extend(client.post(VERIFY, json=dict(data, code=wrong)) for _ in range(6))
+        outcomes.append([(r.status_code, r.json()) for r in responses])
+    assert outcomes[0] == outcomes[1] == outcomes[2]
+    assert outcomes[0][0][0] == 200 and outcomes[0][1][0] == 429
+    assert outcomes[0][-1][1]["code"] == "NEW_VERIFICATION_CODE_REQUIRED"
+    assert len(outbox) == 1 and outbox[0][:2] == ("verified@example.org", "reset")
+
+
+@pytest.mark.parametrize("change", ["suspended", "email", "unverified", "expired", "password"])
+def test_reset_rechecks_account_and_expiry(client, db, outbox, change, monkeypatch):
+    from prometheus_mind import verification
+    from prometheus_mind.accounts import change_password
+    user, data = start_reset(client, db, outbox)
+    assert client.post(VERIFY, json=data).status_code == 200
+    if change == "suspended":
+        user.is_active = False
+    elif change == "email":
+        user.email = "another@example.org"
+    elif change == "unverified":
+        user.email_verified_at = None
+    elif change == "password":
+        change_password(db, user, PW, "another-test-password")
+    else:
+        future = verification.now_utc() + timedelta(minutes=10)
+        monkeypatch.setattr(verification, "now_utc", lambda: future)
+    db.commit()
+    assert client.post(RESET, json=NEW_PASSWORD).status_code == 403
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_reset_preserves_pending_deletion(client, db, outbox):
+    requested = datetime.now(timezone.utc)
+    user = register_user(db, RESET_REQUEST["email"], PW, verified_at=requested)
+    user.deletion_requested_at = requested
+    db.commit()
+    assert client.post(SEND, json=RESET_REQUEST).status_code == 200
+    assert client.post(VERIFY, json=dict(RESET_REQUEST, code=outbox[-1][2])).status_code == 200
+    assert client.post(RESET, json=NEW_PASSWORD).status_code == 204
+    db.refresh(user)
+    assert user.deletion_requested_at.replace(tzinfo=timezone.utc) == requested
+
+
 @pytest.mark.parametrize("seconds,expected", [(299, 200), (300, 400), (301, 400)])
 def test_signup_code_deadline(client, outbox, monkeypatch, seconds, expected):
     from prometheus_mind import verification
@@ -357,3 +441,77 @@ def test_signup_session_failure_allows_retry(client, db, outbox, monkeypatch):
     assert db.scalar(select(User.id).where(User.email == SIGNUP["email"])) is None
     assert client.get("/api/auth/me").status_code == 401
     assert client.post("/api/auth/register", json=account).status_code == 201
+
+
+def test_reset_does_not_clear_unrelated_login_cookie(client, db, outbox):
+    other = register_user(db, "another@example.org", PW, verified_at=datetime.now(timezone.utc))
+    assert client.post("/api/auth/login", json={"email": other.email, "password": PW}).status_code == 200
+    original = client.cookies.get(COOKIE_NAME)
+    _, data = start_reset(client, db, outbox)
+    assert client.post(VERIFY, json=data).status_code == 200
+    assert client.post(RESET, json=NEW_PASSWORD).status_code == 204
+    assert client.cookies.get(COOKIE_NAME) == original
+    assert client.get("/api/auth/me").json()["id"] == other.id
+
+
+def test_reset_clears_own_login_cookie(client, db, outbox):
+    user = register_user(db, RESET_REQUEST["email"], PW, verified_at=datetime.now(timezone.utc))
+    assert client.post("/api/auth/login", json={"email": user.email, "password": PW}).status_code == 200
+    assert client.post(SEND, json=RESET_REQUEST).status_code == 200
+    assert client.post(VERIFY, json=dict(RESET_REQUEST, code=outbox[-1][2])).status_code == 200
+    assert client.post(RESET, json=NEW_PASSWORD).status_code == 204
+    assert COOKIE_NAME not in client.cookies
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_reset_rollback_preserves_password_session_and_grant(client, db, outbox, monkeypatch):
+    from prometheus_mind import accounts
+    user, data = start_reset(client, db, outbox)
+    old_login = {"email": user.email, "password": PW}
+    device = TestClient(app)
+    assert device.post("/api/auth/login", json=old_login).status_code == 200
+    assert client.post(VERIFY, json=data).status_code == 200
+
+    def unavailable(session, user_id):
+        raise RuntimeError("임시 권한 정리 실패")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(accounts, "revoke_challenges", unavailable)
+        with pytest.raises(RuntimeError, match="임시 권한 정리 실패"):
+            client.post(RESET, json=NEW_PASSWORD)
+    assert device.get("/api/auth/me").json()["id"] == user.id
+    assert TestClient(app).post("/api/auth/login", json=old_login).status_code == 200
+    assert client.post(RESET, json=NEW_PASSWORD).status_code == 204
+    assert device.get("/api/auth/me").status_code == 401
+
+
+@pytest.mark.parametrize("seconds,status", [(599, 204), (600, 403), (601, 403)])
+def test_reset_password_step_deadline(client, db, outbox, monkeypatch, seconds, status):
+    from prometheus_mind import verification
+    now = datetime.now(timezone.utc)
+    monkeypatch.setattr(verification, "now_utc", lambda: now)
+    user, data = start_reset(client, db, outbox)
+    now += timedelta(minutes=4)
+    assert client.post(VERIFY, json=data).status_code == 200
+    now += timedelta(seconds=seconds)
+    assert client.post(RESET, json=NEW_PASSWORD).status_code == status
+    password = NEW_PASSWORD["new_password"] if status == 204 else PW
+    assert client.post("/api/auth/login", json={"email": user.email, "password": password}).status_code == 200
+
+
+@pytest.mark.parametrize("policy", ["optional", "required"])
+def test_reset_never_sends_to_suspended_or_unverified(client, db, outbox, policy):
+    from dataclasses import replace
+    app.state.auth_config = replace(app.state.auth_config, policy=policy)
+    suspended = register_user(db, "paused@example.org", PW, verified_at=datetime.now(timezone.utc))
+    suspended.is_active = False
+    db.commit()
+    register_user(db, "unconfirmed@example.org", PW)
+    for email in [suspended.email, "unconfirmed@example.org", "unknown@example.org"]:
+        request = dict(RESET_REQUEST, email=email)
+        assert client.post(SEND, json=request).json() == {"retry_after": 60}
+        assert client.post(SEND, json=request).status_code == 429
+        assert client.post(RESET, json=dict(NEW_PASSWORD, email=email)).status_code == 403
+    assert not outbox
+    db.refresh(suspended)
+    assert not suspended.is_active

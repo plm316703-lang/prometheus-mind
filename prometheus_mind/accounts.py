@@ -233,6 +233,19 @@ def revoke_challenges(session, user_id):
     session.execute(delete(AuthChallenge).where(AuthChallenge.user_id == user_id))
 
 
+def reset_password(session, user, new_password):
+    """이메일 확인을 마친 재설정 요청만 호출한다. 저장은 한 번에 확정한다."""
+    check_password_rules(new_password)
+    identity = _password_identity(session, user.id)
+    if identity is None or identity.password_hash is None:
+        raise NoPasswordLoginError("비밀번호로 로그인하는 계정이 아닙니다.")
+    identity.password_hash = hash_password(new_password)
+    session.execute(delete(LoginFailure).where(LoginFailure.email == user.email))
+    session.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    revoke_challenges(session, user.id)
+    session.commit()
+
+
 def change_password(session, user, current_password, new_password):
     identity = _password_identity(session, user.id)
     if identity is None or identity.password_hash is None:

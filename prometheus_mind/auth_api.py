@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from prometheus_mind.db import get_db
 from datetime import datetime, timezone
 from prometheus_mind.accounts import (
-    DELETION_GRACE, as_utc, normalize_email, register_user, authenticate, change_password, request_deletion, cancel_deletion,
+    DELETION_GRACE, as_utc, normalize_email, register_user, authenticate, change_password, reset_password, request_deletion, cancel_deletion,
     AccountError, EmailTakenError, LoginLockedError, WrongPasswordError, NoPasswordLoginError,
 )
 from prometheus_mind.auth_sessions import (
@@ -40,7 +40,7 @@ from prometheus_mind.auth_sessions import (
     session_id_for_token, list_sessions, revoke_session,
 )
 from sqlalchemy import select
-from prometheus_mind.tables import AuthIdentity, User
+from prometheus_mind.tables import AuthIdentity, User, UserSession
 
 EXPORT_FORMAT_VERSION = 1  # 내보내기 파일 모양이 바뀌면 올린다 (다른 프로그램이 이 숫자를 보고 읽는 법을 정한다)
 
@@ -69,7 +69,7 @@ class EmailRequest(BaseModel):
 
 
 class SendRequest(EmailRequest):
-    purpose: Literal["register", "login"]
+    purpose: Literal["register", "login", "reset"]
 
 
 class VerifyRequest(SendRequest):
@@ -80,6 +80,12 @@ class RecoveryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     email: str
     confirm: bool
+
+
+class ResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    email: str
+    new_password: str
 
 
 class RegisterRequest(BaseModel):
@@ -202,7 +208,9 @@ def send_code(body: SendRequest, request: Request, response: Response,
 def verify_code(body: VerifyRequest, request: Request, response: Response, db=Depends(get_db)):
     config = request.app.state.auth_config
     grant = verification.check(db, body, request.cookies.get(CHALLENGE_COOKIE, ""), config)
-    if body.purpose == "register":
+    if body.purpose in ("register", "reset"):
+        if body.purpose == "reset":
+            verification.reset_user(db, grant)
         _, token = verification.issue(db, body.purpose, "password", body.email, grant.user_id)
         set_challenge(response, config, token)
         db.commit()
@@ -221,6 +229,29 @@ def verify_code(body: VerifyRequest, request: Request, response: Response, db=De
     _set_session_cookie(response, token)
     response.delete_cookie(CHALLENGE_COOKIE, path="/api/auth")
     return _user_out(user)
+
+
+@router.post("/password/reset", status_code=204)
+def finish_reset(body: ResetRequest, request: Request, response: Response, db=Depends(get_db)):
+    grant = verification.find_grant(db, request.cookies.get(CHALLENGE_COOKIE, ""), "reset", "password")
+    user = verification.reset_user(db, grant)
+    try:
+        if normalize_email(body.email) != grant.email:
+            return restart()
+        # 다른 탭에서 별도 계정으로 로그인했다면 그 쿠키는 유지한다.
+        session_id = session_id_for_token(request.cookies.get(COOKIE_NAME))
+        own_session = session_id is not None and db.scalar(
+            select(UserSession.user_id).where(UserSession.id == session_id)
+        ) == user.id
+        reset_password(db, user, body.new_password)
+    except NoPasswordLoginError:
+        return restart()
+    except AccountError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    response.delete_cookie(CHALLENGE_COOKIE, path="/api/auth")
+    if own_session:
+        response.delete_cookie(COOKIE_NAME, path="/")
+    response.status_code = 204
 
 
 @router.post("/register", status_code=201)

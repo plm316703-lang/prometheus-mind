@@ -249,6 +249,24 @@ def test_api_login_lock_is_429_with_retry_after(client, verified_register):
     assert int(locked.headers["retry-after"]) > 0
 
 
+def test_reset_clears_only_target_sessions_and_login_lock(db):
+    from prometheus_mind.accounts import reset_password
+    user = register_user(db, "reset@example.org", PW, verified_at=T0)
+    other = register_user(db, "other@example.org", PW)
+    first, second = create_session(db, user), create_session(db, user)
+    untouched = create_session(db, other)
+    for _ in range(MAX_FAILURES):
+        assert authenticate(db, user.email, "wrong") is None
+    with pytest.raises(LoginLockedError):
+        authenticate(db, user.email, PW)
+    reset_password(db, user, NEW_PW)
+    assert user_for_token(db, first) is None
+    assert user_for_token(db, second) is None
+    assert user_for_token(db, untouched).id == other.id
+    assert authenticate(db, user.email, NEW_PW).id == user.id
+    assert authenticate(db, user.email, PW) is None
+
+
 RECOVERY = "/api/auth/recovery"
 RECOVER = {"email": "leaving@example.org", "confirm": True}
 CREDENTIALS = {"email": RECOVER["email"], "password": PW}

@@ -1,4 +1,4 @@
-"""가입·로그인 단계의 임시 권한과 이메일 인증 (0021)."""
+"""가입·로그인·비밀번호 재설정 단계의 임시 권한과 이메일 인증 (0021)."""
 import hashlib
 import hmac
 import secrets
@@ -66,6 +66,21 @@ def login_user(db, grant):
         return user
 
 
+def can_reset(user, email):
+    # DB의 대소문자·악센트 비교 설정과 무관하게 인증한 주소와 정확히 일치해야 한다.
+    return (user is not None and user.email == email
+            and user.email_verified_at is not None and user.is_active)
+
+
+def reset_user(db, grant):
+    if not grant or grant.purpose != "reset" or not grant.user_id:
+        raise VerificationError("CHALLENGE_EXPIRED")
+    user = db.get(User, grant.user_id, with_for_update=True, populate_existing=True)
+    if not can_reset(user, grant.email) or as_utc(grant.expires_at) <= now_utc():
+        raise VerificationError("CHALLENGE_EXPIRED")
+    return user
+
+
 def digest(config, token, code):
     # 개발 환경에서 키를 생략해도 DB에는 없는 임시 쿠키 원문이 있어야 비교할 수 있다.
     key = (config.verification_key or token).encode()
@@ -104,7 +119,11 @@ def send(db, body, token, config, ip):
         raise VerificationError("RATE_LIMITED")
 
     owner = db.scalar(select(User).where(User.email == body.email))
-    allowed = owner is None or owner.id == user_id
+    if body.purpose == "reset":
+        allowed = can_reset(owner, body.email)
+        user_id = owner.id if allowed else None
+    else:
+        allowed = owner is None or owner.id == user_id
     notice = not allowed and body.purpose == "register" and owner.email_verified_at is not None
     log = EmailSendLog(email=body.email, purpose=body.purpose, ip_address=ip,
                        delivery_method=config.delivery, created_at=now,

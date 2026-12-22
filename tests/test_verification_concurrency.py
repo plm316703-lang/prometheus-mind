@@ -74,6 +74,25 @@ def test_no_lost_attempt_or_duplicate_success(engine, outbox):
     assert simultaneous("verification/verify", dict(body, code=code), client.cookies) == [200, 400]
 
 
+def test_one_reset_only_and_no_session_from_previous_password(engine, outbox):
+    from prometheus_mind.accounts import register_user
+    from prometheus_mind.verification import now_utc
+
+    email = f"{uuid4()}@example.org"
+    with Session(engine) as db:
+        register_user(db, email, "old-test-password", verified_at=now_utc())
+    client = TestClient(app)
+    body = {"email": email, "purpose": "reset"}
+    assert client.post("/api/auth/verification/send", json=body).status_code == 200
+    body["code"] = outbox[-1][2]
+    assert client.post("/api/auth/verification/verify", json=body).status_code == 200
+    new = {"email": email, "new_password": "new-test-password"}
+    assert simultaneous("password/reset", new, client.cookies) == [204, 403]
+    old = {"email": email, "password": "old-test-password"}
+    assert client.post("/api/auth/login", json=old).status_code == 401
+    assert client.get("/api/auth/me").status_code == 401
+
+
 def test_recovery_confirmation_is_single_use(engine, outbox):
     from prometheus_mind.accounts import register_user, request_deletion
     from prometheus_mind.verification import now_utc
