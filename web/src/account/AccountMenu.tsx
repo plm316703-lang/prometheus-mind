@@ -1,0 +1,88 @@
+// 머리말 오른쪽의 계정 버튼 (결정 0021 순서 1에서 shell/Account.tsx를 나눈 것, AI 작성: Claude)
+//   로그인 전: "로그인" 버튼 → 로그인 창(auth/LoginDialog)
+//   로그인 뒤: 이름 첫 글자 버튼 → 내 계정 창(이메일, 로그아웃)
+import { useRef, useState } from "react";
+import type { RefObject } from "react";
+import { ApiError, postJson } from "../api";
+import { useAccount } from "../auth/AccountProvider";
+import { LoginDialog } from "../auth/LoginDialog";
+import type { AccountUser } from "../auth/types";
+
+export function AccountMenu() {
+  const { user, signedIn } = useAccount();
+  // 두 창 중 하나만 그리므로 ref 하나를 같이 쓴다. 버튼은 그대로 남아서, 창이 닫히면 초점이 버튼으로 돌아온다
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button
+        className="account"
+        disabled={signedIn === null} // 로그인 확인 중에는 누를 수 없다
+        aria-label={user ? "내 계정" : "로그인"}
+        onClick={() => dialog.current?.showModal()}
+      >
+        {user ? (user.display_name || user.email).slice(0, 1).toUpperCase() : "로그인"}
+      </button>
+      {user ? <MyAccountDialog dialogRef={dialog} user={user} /> : <LoginDialog dialogRef={dialog} />}
+      {user?.deletion_cancelled && (
+        <span role="status" className="restored">
+          탈퇴가 취소되었습니다.
+        </span>
+      )}
+    </>
+  );
+}
+
+function MyAccountDialog({ dialogRef, user }: { dialogRef: RefObject<HTMLDialogElement | null>; user: AccountUser }) {
+  const { setUser } = useAccount();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function logout() {
+    setBusy(true);
+    setError("");
+    try {
+      await postJson<void>("/api/auth/logout", {});
+      setUser(null);
+      dialogRef.current?.close();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : (err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="access"
+      aria-labelledby="my-account-title"
+      onCancel={(event) => {
+        if (busy) event.preventDefault();
+      }}
+      onClose={() => setError("")}
+    >
+      <button className="ghost close" disabled={busy} aria-label="닫기" onClick={() => dialogRef.current?.close()}>
+        ×
+      </button>
+      <img width="68" src="/hero-flame.png" alt="" />
+      <h2 id="my-account-title">내 계정</h2>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void logout();
+        }}
+      >
+        <p>{user.email}</p>
+        <p className="muted">이 서버의 학습 기록은 계정과 관계없이 공유됩니다.</p>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="primary" disabled={busy}>
+          {busy ? "처리 중…" : "로그아웃"}
+        </button>
+      </form>
+    </dialog>
+  );
+}
