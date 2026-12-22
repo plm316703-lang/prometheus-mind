@@ -36,3 +36,9 @@ Claude가 작성한 세 기능에서 개발자가 직접 해 볼 내용이다 (0
 - [ ] `normalize_display_name()`에서 공백을 빼는 일과 길이를 재는 일의 순서를 바꾸면 어떤 입력의 결과가 달라질까?
 - [ ] 며칠 뒤 [accounts.py](../../prometheus_mind/accounts.py)의 `normalize_display_name()`을 AI 없이 빈 파일에서 다시 써 본다.
 - [ ] 주석을 자기 말로 고치고 거부 테스트를 하나 쓴다.
+
+## 5. 내 데이터 내려받기와 탈퇴 화면
+
+- [ ] [useDataExport.ts](../../web/src/account/useDataExport.ts)는 왜 서버 주소로 바로 이동하지 않고, 받아서 저장할까? 로그인이 끝난 상태에서 눌렀을 때를 비교해 본다.
+- [ ] [useWithdrawal.ts](../../web/src/account/useWithdrawal.ts)에서 `setUser(null)`을 탈퇴 요청보다 먼저 부르면, 비밀번호가 틀렸을 때 어떤 일이 생길까?
+- [ ] 주석을 자기 말로 고치고 거부 테스트를 하나 쓴다.
