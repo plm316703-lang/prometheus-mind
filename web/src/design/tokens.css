@@ -43,7 +43,8 @@
   /* ---- 글자 (한국어 우선: Pretendard → 시스템 한글 글꼴) ---- */
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
     "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  /* 코드 글꼴. 영문 글꼴에 없는 한글은 Pretendard로 그린다 (없으면 Windows가 획이 깨져 보이는 굴림체로 그린다) */
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Pretendard Variable", Pretendard, monospace;
   /* 크기 단계: 본문 17px 기준, 1.25배씩 */
   --text-xs: 0.8125rem; /* 13px: 배지 */
   --text-sm: 0.9375rem; /* 15px: 보조 설명 */

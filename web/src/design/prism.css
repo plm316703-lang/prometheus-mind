@@ -116,8 +116,7 @@
   padding: 22px;
   border-radius: 16px;
   font:
-    15px/1.85 Consolas,
-    monospace;
+    15px/1.85 var(--font-mono);
   margin: 20px 0;
 }
 .catalogue .example small {

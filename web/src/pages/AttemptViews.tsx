@@ -43,7 +43,7 @@ export function AttemptList({ attempts }: { attempts: Attempt[] }) {
           </span>
           <span className="muted">
             {/* AI 답 = 튜터 답 + AI 학생 질문. 실습 실패 = ③ 직접 작성 단계에서 기대 출력과 달랐던 실행 (독립 수행은 결과로 따로 남는다) */}
-            {dateOnly(attempt.created_at)} · 힌트 {attempt.helps.length}개 · AI 답 {attempt.ai_sources.length}개 · 실습 실패 {attempt.failures.length}번
+            {dateOnly(attempt.created_at)} · 힌트 {attempt.helps.length}개 · AI 답 {attempt.ai_sources.filter((answer) => answer.source !== "hint").length}개 · 실습 실패 {attempt.failures.length}번
           </span>
           {(attempt.open_questions ?? []).some((q) => q.trim() !== "") && (
             <ul className="muted" aria-label="남긴 질문">
