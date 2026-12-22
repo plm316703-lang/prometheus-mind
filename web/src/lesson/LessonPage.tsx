@@ -561,9 +561,9 @@ function Summary({
         <dd>{resultLabel[progress.independentResult]}</dd>
         <dt>연 힌트</dt>
         <dd>{progress.helps.length}개</dd>
-        {/* 튜터 답과 AI 학생 질문을 함께 센다 (둘 다 ai_sources에 남는다) */}
+        {/* 튜터 답과 AI 학생 질문을 함께 센다. 사전 작성으로 바뀐 것(hint)은 AI 답이 아니므로 뺀다 (0018 5항) */}
         <dt>받은 AI 답 (튜터·AI 학생)</dt>
-        <dd>{progress.aiSources.length}개</dd>
+        <dd>{progress.aiSources.filter((answer) => answer.source !== "hint").length}개</dd>
         {/* ③ 직접 작성 단계의 실행만 센다. 독립 수행은 위의 결과로 따로 남는다 (0018 6항) */}
         <dt>직접 작성에서 통과하지 못한 실행</dt>
         <dd>{progress.failures.length}번</dd>

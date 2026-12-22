@@ -58,7 +58,7 @@ const attempt: Attempt = {
   helps: ["hint:1"],
   ai_sources: [
     { source: "hint", text: "튜터 힌트", model: null },
-    { source: "hint", text: "학생 질문", model: null },
+    { source: "lmstudio", text: "학생 질문", model: "test-model" },
   ],
   independent_code: "",
   independent_output: "",
@@ -249,7 +249,8 @@ describe("주소별 화면", () => {
     const list = await screen.findByRole("list", { name: "단원 시도 목록" });
     expect(within(list).getByText("변수와 출력")).toBeTruthy();
     expect(within(list).queryByText("variables")).toBeNull();
-    expect(list.textContent).toContain("AI 답 2개 · 실습 실패 1번");
+    // 사전 작성 힌트(hint) 1개는 세지 않고, 진짜 AI 답 1개만 센다
+    expect(list.textContent).toContain("AI 답 1개 · 실습 실패 1번");
     expect(within(list).getByText("질문: 문자열과 숫자를 더하면?")).toBeTruthy();
   });
 

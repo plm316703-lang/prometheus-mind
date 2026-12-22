@@ -54,6 +54,22 @@ uv run pytest
 - 8000번이나 5173번 포트를 이미 다른 프로그램(예: 다른 창에서 켠 `run.sh`)이 쓰고 있으면, 아무것도 바꾸지 않고 안내 문구와 함께 멈춥니다. 그 창에서 먼저 Ctrl+C로 끄고 다시 실행하세요. `run.sh`는 자기가 켠 서버만 끕니다.
 - 다른 폴더를 쓰려면 `PROMETHEUS_DATA_DIR=/원하는/폴더 ./run.sh` 처럼 실행합니다.
 
+### Windows: 더블클릭으로 실행
+
+uv, Node.js, Docker Desktop을 설치하고 Docker Desktop을 켠 뒤, 저장소 폴더에서 파일을 더블클릭합니다. 준비되면 브라우저가 저절로 열립니다.
+
+- `start.cmd`: 내 기록으로 실행 (`.env`의 `PROMETHEUS_DATA_DIR`, 없으면 `my_data/`)
+- `start-demo.cmd`: 시연용 가짜 기록으로 실행 (`demo_data/`). 처음 상태로 되돌릴지 물어봅니다. 되돌리면 이전 기록은 `demo_data/previous/`로 옮깁니다.
+- 끄려면 검은 창에서 Ctrl+C를 누르거나 창을 닫습니다. MySQL은 켜진 채로 둡니다.
+
+### Mac: 더블클릭으로 실행
+
+uv, Node.js, Docker Desktop을 설치하고 Docker Desktop을 켠 뒤, Finder에서 파일을 더블클릭합니다.
+
+- `start.command`: 내 기록으로 실행 (`./run.sh`와 같이 `local_data/`에 저장)
+- `start-demo.command`: 시연용 가짜 기록으로 실행 (`demo_data/`). 되돌릴지 물어보고, 되돌리면 이전 기록을 `demo_data/previous/`에 남깁니다.
+- 끄려면 터미널 창에서 Ctrl+C를 누릅니다. MySQL은 켜진 채로 둡니다.
+
 ## Codespaces에서 열기
 
 설치가 어려운 컴퓨터(예: 학원 컴퓨터)에서는 브라우저만으로 실행할 수 있습니다. GitHub 계정이 필요합니다.
