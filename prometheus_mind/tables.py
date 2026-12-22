@@ -19,7 +19,7 @@
 import uuid  # 겹치지 않는 ID를 만드는 도구 (0001: 기록 ID는 UUID)
 from datetime import datetime, timezone
 from typing import Optional
-from sqlalchemy import String, DateTime, Boolean, Integer, ForeignKey, UniqueConstraint, true
+from sqlalchemy import String, DateTime, Boolean, Integer, ForeignKey, UniqueConstraint, CheckConstraint, Index, true
 from sqlalchemy.dialects import mysql
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -40,6 +40,10 @@ def _utc_now():
     return datetime.now(timezone.utc)
 
 
+# 인증 단계의 만료와 사용 시각은 UTC로 기록하고 MySQL에서도 마이크로초를 보존한다.
+_AUTH_TIME = DateTime(timezone=True).with_variant(mysql.DATETIME(fsp=6), "mysql")
+
+
 # ------------------------------------------------------------
 # users: 사람 한 명. 로그인 방법(비밀번호·구글)은 여기 두지 않는다 → auth_identities
 # ------------------------------------------------------------
@@ -53,6 +57,8 @@ class User(Base):
 
     # 254: 이메일 주소의 표준 최대 길이 / nullable=False: 빈칸(NULL) 금지
     email: Mapped[str] = mapped_column(String(254), nullable=False)
+    # 기존 회원은 인증 이력이 없으므로 가입 시각으로 채우지 않는다.
+    email_verified_at: Mapped[Optional[datetime]] = mapped_column(_AUTH_TIME)
 
     # 화면에 보일 이름. 처음엔 비어 있어도 된다 (Optional = 없을 수도 있음 = NULL 허용)
     display_name: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
@@ -180,3 +186,85 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(50), nullable=False)                     # 예: "user.suspend"
     target_user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)  # 대상 사람 (없으면 비움)
     reason: Mapped[str] = mapped_column(String(500), nullable=False)                    # 왜 했는지 (빈칸 금지)
+
+
+# 0021: 정식 로그인 세션과 분리한 단계별 임시 권한. 가입 전에는 회원 ID가 없다.
+class AuthChallenge(Base):
+    __tablename__ = "auth_challenges"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_auth_challenges_token_hash"),
+        CheckConstraint("user_id IS NOT NULL OR email IS NOT NULL", name="ck_auth_challenges_target"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    token_hash: Mapped[str] = mapped_column(String(64))
+    user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", name="fk_auth_challenges_user", ondelete="CASCADE"), index=True
+    )
+    email: Mapped[Optional[str]] = mapped_column(String(254))
+    purpose: Mapped[str] = mapped_column(String(30))
+    step: Mapped[str] = mapped_column(String(30))
+    created_at: Mapped[datetime] = mapped_column(_AUTH_TIME, default=_utc_now)
+    expires_at: Mapped[datetime] = mapped_column(_AUTH_TIME, index=True)
+    consumed_at: Mapped[Optional[datetime]] = mapped_column(_AUTH_TIME)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(_AUTH_TIME)
+
+
+# 재발송마다 새 행을 만든다. 같은 임시 권한에 속한 번호도 사용·무효화 시각을 따로 둔다.
+class EmailVerificationCode(Base):
+    __tablename__ = "email_verification_codes"
+    __table_args__ = (
+        Index("ix_email_codes_email_purpose_created", "email", "purpose", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    challenge_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("auth_challenges.id", name="fk_email_codes_challenge", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", name="fk_email_codes_user", ondelete="CASCADE"), index=True
+    )
+    email: Mapped[str] = mapped_column(String(254))
+    purpose: Mapped[str] = mapped_column(String(30))
+    code_hash: Mapped[str] = mapped_column(String(64))  # 인증번호 원문 대신 HMAC 결과만 저장
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(_AUTH_TIME, default=_utc_now)
+    expires_at: Mapped[datetime] = mapped_column(_AUTH_TIME, index=True)
+    used_at: Mapped[Optional[datetime]] = mapped_column(_AUTH_TIME)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(_AUTH_TIME)
+
+
+# 번호를 다시 받거나 임시 권한이 바뀌어도 이메일·용도별 집계는 이어진다.
+class EmailVerificationFailure(Base):
+    __tablename__ = "email_verification_failures"
+    __table_args__ = (
+        UniqueConstraint("email", "purpose", name="uq_email_failures_email_purpose"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    email: Mapped[str] = mapped_column(String(254))
+    purpose: Mapped[str] = mapped_column(String(30))
+    failed_attempts: Mapped[int] = mapped_column(Integer)
+    first_failed_at: Mapped[datetime] = mapped_column(_AUTH_TIME, index=True)
+    last_failed_at: Mapped[datetime] = mapped_column(_AUTH_TIME)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(_AUTH_TIME)
+
+
+# 발송을 생략한 요청도 제한 계산에 필요하다. 본문과 SMTP 오류 원문은 저장하지 않는다.
+class EmailSendLog(Base):
+    __tablename__ = "email_send_logs"
+    __table_args__ = (
+        Index("ix_email_send_logs_email_created", "email", "created_at"),
+        Index("ix_email_send_logs_ip_created", "ip_address", "created_at"),
+        CheckConstraint("status IN ('pending', 'sent', 'failed', 'suppressed')", name="ck_email_send_logs_status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    email: Mapped[str] = mapped_column(String(254))
+    purpose: Mapped[str] = mapped_column(String(30))
+    ip_address: Mapped[Optional[str]] = mapped_column(String(45))
+    delivery_method: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(_AUTH_TIME, default=_utc_now, index=True)
+    sent_at: Mapped[Optional[datetime]] = mapped_column(_AUTH_TIME)
+    error_code: Mapped[Optional[str]] = mapped_column(String(50))

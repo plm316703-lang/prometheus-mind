@@ -78,12 +78,14 @@ describe("계정 버튼과 로그인 창", () => {
     expect(screen.queryByText("탈퇴가 취소되었습니다.")).toBeNull();
   });
 
-  it("회원가입으로 바꾸면 가입 주소로 보낸다", async () => {
-    const fetchMock = mockApi({ "/api/auth/me": NOT_SIGNED_IN, "/api/auth/register": [201, USER] });
+  it("회원가입은 먼저 인증번호를 요청한다", async () => {
+    const send = "/api/auth/verification/send";
+    const fetchMock = mockApi({ "/api/auth/me": NOT_SIGNED_IN, [send]: [200, { retry_after: 60 }] });
     const container = show();
     fireEvent.click(screen.getByText("회원가입"));
-    submitLogin(container);
-    await screen.findByRole("button", { name: "내 계정" });
-    expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/auth/register");
+    fireEvent.change(container.querySelector("input[name=email]")!, { target: { value: USER.email } });
+    fireEvent.submit(container.querySelector("form")!);
+    await screen.findByText("인증번호 입력");
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe(send);
   });
 });

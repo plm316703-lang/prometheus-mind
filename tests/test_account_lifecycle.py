@@ -42,7 +42,7 @@ def db(engine):
 
 
 @pytest.fixture
-def client(engine):
+def client(engine, outbox):
     def test_db():
         with Session(engine) as s:
             yield s
@@ -152,9 +152,9 @@ def test_login_within_grace_works_and_cancel_restores(db):
     request_deletion(db, user, PW, now=T0)
     back = authenticate(db, "a@example.com", PW, now=T0 + DELETION_GRACE - timedelta(minutes=1))
     assert back is not None
-    assert cancel_deletion(db, back) is True
+    assert cancel_deletion(db, back, now=T0 + DELETION_GRACE - timedelta(minutes=1)) is True
     assert back.deletion_requested_at is None
-    assert cancel_deletion(db, back) is False  # 이미 취소됐으면 False
+    assert cancel_deletion(db, back, now=T0 + DELETION_GRACE - timedelta(minutes=1)) is False  # 이미 취소됐으면 False
 
 
 def test_login_after_grace_fails(db):
@@ -184,12 +184,8 @@ def test_purge_with_nothing_to_do(db):
 
 # ---------------- API ----------------
 
-def _register(client, email="a@example.com"):
-    return client.post("/api/auth/register", json={"email": email, "password": PW})
-
-
-def test_api_change_password_logs_out_other_devices(client, engine):
-    _register(client)
+def test_api_change_password_logs_out_other_devices(client, verified_register, engine):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     other_device = TestClient(app)  # 두 번째 기기
     other_device.post("/api/auth/login", json={"email": "a@example.com", "password": PW})
     assert other_device.get("/api/auth/me").status_code == 200
@@ -205,8 +201,8 @@ def test_api_change_password_logs_out_other_devices(client, engine):
     ({"current_password": PW, "new_password": "short"}, 422),
     ({"current_password": PW}, 422),
 ])
-def test_api_change_password_errors(client, body, status):
-    _register(client)
+def test_api_change_password_errors(client, verified_register, body, status):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     assert client.post("/api/auth/password", json=body).status_code == status
 
 
@@ -214,30 +210,235 @@ def test_api_change_password_needs_login(client):
     assert client.post("/api/auth/password", json={"current_password": PW, "new_password": NEW_PW}).status_code == 401
 
 
-def test_api_delete_account_then_login_restores(client):
-    _register(client)
+def test_api_delete_account_requires_explicit_recovery(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     res = client.post("/api/auth/delete-account", json={"password": PW})
     assert res.status_code == 202
     assert "delete_after" in res.json()
     assert client.get("/api/auth/me").status_code == 401  # 바로 로그아웃
     back = client.post("/api/auth/login", json={"email": "a@example.com", "password": PW})
-    assert back.status_code == 200
-    assert back.json()["deletion_cancelled"] is True
+    assert back.status_code == 403
+    assert back.json()["code"] == "ACCOUNT_RECOVERY_REQUIRED"
+    assert datetime.fromisoformat(back.json()["delete_after"]) == datetime.fromisoformat(res.json()["delete_after"])
+    assert client.get("/api/auth/me").status_code == 401
+    replay = TestClient(app)
+    replay.cookies.update(client.cookies)
+    body = {"email": "a@example.com", "confirm": True}
+    recovered = client.post("/api/auth/recovery", json=body)
+    assert recovered.status_code == 200
+    assert recovered.json()["deletion_cancelled"] is True
+    assert replay.post("/api/auth/recovery", json=body).status_code == 403
+    assert client.get("/api/auth/me").status_code == 200
     again = client.post("/api/auth/login", json={"email": "a@example.com", "password": PW})
     assert again.json()["deletion_cancelled"] is False
 
 
-def test_api_delete_account_wrong_password_is_403(client):
-    _register(client)
+def test_api_delete_account_wrong_password_is_403(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     assert client.post("/api/auth/delete-account", json={"password": "wrong-pw-xx"}).status_code == 403
     assert client.get("/api/auth/me").status_code == 200  # 실패하면 그대로 로그인 상태
 
 
-def test_api_login_lock_is_429_with_retry_after(client):
-    _register(client)
+def test_api_login_lock_is_429_with_retry_after(client, verified_register):
+    verified_register(client, {"email": "a@example.com", "password": PW})
     client.cookies.clear()
     for _ in range(MAX_FAILURES):
         assert client.post("/api/auth/login", json={"email": "a@example.com", "password": "wrong-pw-xx"}).status_code == 401
     locked = client.post("/api/auth/login", json={"email": "a@example.com", "password": PW})
     assert locked.status_code == 429
     assert int(locked.headers["retry-after"]) > 0
+
+
+def test_reset_clears_only_target_sessions_and_login_lock(db):
+    from prometheus_mind.accounts import reset_password
+    user = register_user(db, "reset@example.org", PW, verified_at=T0)
+    other = register_user(db, "other@example.org", PW)
+    first, second = create_session(db, user), create_session(db, user)
+    untouched = create_session(db, other)
+    for _ in range(MAX_FAILURES):
+        assert authenticate(db, user.email, "wrong") is None
+    with pytest.raises(LoginLockedError):
+        authenticate(db, user.email, PW)
+    reset_password(db, user, NEW_PW)
+    assert user_for_token(db, first) is None
+    assert user_for_token(db, second) is None
+    assert user_for_token(db, untouched).id == other.id
+    assert authenticate(db, user.email, NEW_PW).id == user.id
+    assert authenticate(db, user.email, PW) is None
+
+
+RECOVERY = "/api/auth/recovery"
+RECOVER = {"email": "leaving@example.org", "confirm": True}
+CREDENTIALS = {"email": RECOVER["email"], "password": PW}
+
+
+def pending_recovery(client, db):
+    user = register_user(db, RECOVER["email"], PW)
+    request_deletion(db, user, PW)
+    login = client.post("/api/auth/login", json=CREDENTIALS)
+    assert login.status_code == 403
+    assert login.json()["code"] == "ACCOUNT_RECOVERY_REQUIRED"
+    db.refresh(user)
+    assert user.deletion_requested_at is not None
+    assert client.get("/api/auth/me").status_code == 401
+    return user
+
+
+def test_decline_preserves_deletion_and_revokes_grant(client, db):
+    user = pending_recovery(client, db)
+    requested = user.deletion_requested_at
+    replay = TestClient(app)
+    replay.cookies.update(client.cookies)
+    assert client.post(RECOVERY, json=dict(RECOVER, confirm=False)).status_code == 204
+    assert replay.post(RECOVERY, json=RECOVER).status_code == 403
+    assert client.get("/api/auth/me").status_code == 401
+    db.refresh(user)
+    assert user.deletion_requested_at == requested
+
+
+@pytest.mark.parametrize("condition", ["expired", "suspended", "grant_expired", "wrong_email", "missing_cookie"])
+def test_recovery_rechecks_grant_and_account(client, db, condition, monkeypatch):
+    from prometheus_mind import verification
+    user = pending_recovery(client, db)
+    body = RECOVER
+    if condition == "expired":
+        now = verification.now_utc()
+        user.deletion_requested_at = now - DELETION_GRACE
+        monkeypatch.setattr(verification, "now_utc", lambda: now)
+    elif condition == "suspended":
+        user.is_active = False
+    elif condition == "grant_expired":
+        later = verification.now_utc() + timedelta(minutes=10)
+        monkeypatch.setattr(verification, "now_utc", lambda: later)
+    elif condition == "wrong_email":
+        body = dict(RECOVER, email="other@example.org")
+    else:
+        client.cookies.clear()
+    db.commit()
+    assert client.post(RECOVERY, json=body).status_code == 403
+    assert client.get("/api/auth/me").status_code == 401
+    db.refresh(user)
+    assert user.deletion_requested_at is not None
+
+
+def test_recovery_before_email_survives_delivery_outage(client, db, outbox, monkeypatch):
+    from prometheus_mind import mail
+    user = pending_recovery(client, db)
+    data = {"purpose": "login", "email": RECOVER["email"]}
+    assert client.post("/api/auth/verification/send", json=data).status_code == 403
+    assert client.post(RECOVERY, json={"email": user.email}).status_code == 422
+    result = client.post(RECOVERY, json=RECOVER)
+    assert result.status_code == 403 and result.json()["code"] == "EMAIL_VERIFICATION_REQUIRED"
+    assert not outbox
+
+    def unavailable(*args):
+        raise mail.MailDeliveryError("테스트 장애")
+
+    monkeypatch.setattr(mail, "send_verification_code", unavailable)
+    assert client.post("/api/auth/verification/send", json=data).status_code == 200
+    assert client.get("/api/auth/me").status_code == 401
+    db.refresh(user)
+    assert user.deletion_requested_at is None
+    client.cookies.clear()
+    assert client.post("/api/auth/login", json=CREDENTIALS).json()["code"] == "EMAIL_VERIFICATION_REQUIRED"
+
+
+def test_recovery_requires_email_before_session(client, db, outbox):
+    user = pending_recovery(client, db)
+    result = client.post(RECOVERY, json=RECOVER)
+    assert result.json()["code"] == "EMAIL_VERIFICATION_REQUIRED"
+    data = {"purpose": "login", "email": user.email}
+    assert client.post("/api/auth/verification/send", json=data).status_code == 200
+    assert client.get("/api/auth/me").status_code == 401
+    verified = client.post("/api/auth/verification/verify", json=dict(data, code=outbox[-1][2]))
+    assert verified.status_code == 200
+    assert client.get("/api/auth/me").json()["id"] == user.id
+
+
+def test_repeat_deletion_preserves_first_deadline_and_recovery(client, db):
+    user = pending_recovery(client, db)
+    first = user.deletion_requested_at.replace(tzinfo=timezone.utc)
+    deadline = request_deletion(db, user, PW, now=first + timedelta(hours=1))
+    assert deadline == first + DELETION_GRACE
+    assert client.post(RECOVERY, json=RECOVER).json()["code"] == "EMAIL_VERIFICATION_REQUIRED"
+
+
+def test_deletion_already_removed_sessions_at_first_commit(db):
+    user = register_user(db, RECOVER["email"], PW)
+    first, second = create_session(db, user), create_session(db, user)
+    request_deletion(db, user, PW)
+    assert db.scalar(select(func.count()).select_from(UserSession).where(UserSession.user_id == user.id)) == 0
+    assert user_for_token(db, first) is None
+    assert user_for_token(db, second) is None
+
+
+def test_leftover_session_cannot_skip_recovery(db):
+    user = register_user(db, RECOVER["email"], PW)
+    token = create_session(db, user)
+    # 구버전에서 탈퇴 신청만 저장된 뒤 중단된 상태를 재현한다.
+    user.deletion_requested_at = datetime.now(timezone.utc)
+    db.commit()
+    assert user_for_token(db, token) is None
+    assert cancel_deletion(db, user)
+    assert user_for_token(db, token) is None
+
+
+def test_purge_removes_pending_recovery_grant(client, db):
+    from prometheus_mind.tables import AuthChallenge
+    user = pending_recovery(client, db)
+    user_id = user.id
+    deadline = user.deletion_requested_at.replace(tzinfo=timezone.utc) + DELETION_GRACE
+    assert purge_deleted_users(db, now=deadline) == 1
+    assert db.scalar(select(AuthChallenge.id).where(AuthChallenge.user_id == user_id)) is None
+    assert client.post(RECOVERY, json=RECOVER).status_code == 403
+
+
+@pytest.mark.parametrize("value", ["true", 1, None])
+def test_recovery_requires_explicit_boolean(client, db, value):
+    user = pending_recovery(client, db)
+    assert client.post(RECOVERY, json=dict(RECOVER, confirm=value)).status_code == 422
+    db.refresh(user)
+    assert user.deletion_requested_at is not None
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_other_device_cannot_recover_again(client, db):
+    user = pending_recovery(client, db)
+    other = TestClient(app)
+    assert other.post("/api/auth/login", json=CREDENTIALS).json()["code"] == "ACCOUNT_RECOVERY_REQUIRED"
+    assert client.post(RECOVERY, json=RECOVER).json()["code"] == "EMAIL_VERIFICATION_REQUIRED"
+    assert other.post(RECOVERY, json=RECOVER).status_code == 403
+    assert other.get("/api/auth/me").status_code == 401
+    db.refresh(user)
+    assert user.deletion_requested_at is None
+
+
+def test_recovery_session_failure_rolls_back_and_allows_retry(client, db, verified_register, monkeypatch):
+    verified_register(client, CREDENTIALS)
+    assert client.post("/api/auth/delete-account", json={"password": PW}).status_code == 202
+    login = client.post("/api/auth/login", json=CREDENTIALS)
+    assert login.json()["code"] == "ACCOUNT_RECOVERY_REQUIRED"
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("복구 중 세션 저장 장애")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("prometheus_mind.auth_api.create_session", unavailable)
+        with pytest.raises(RuntimeError, match="복구 중 세션 저장 장애"):
+            client.post(RECOVERY, json=RECOVER)
+    requested = db.scalar(select(User.deletion_requested_at).where(User.email == RECOVER["email"]))
+    assert requested.replace(tzinfo=timezone.utc) + DELETION_GRACE == datetime.fromisoformat(login.json()["delete_after"])
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.post(RECOVERY, json=RECOVER).status_code == 200
+
+
+def test_recovery_optional_policy_still_requires_explicit_choice(client, db, outbox):
+    from dataclasses import replace
+    app.state.auth_config = replace(app.state.auth_config, policy="optional")
+    user = pending_recovery(client, db)
+    result = client.post(RECOVERY, json=RECOVER)
+    assert result.status_code == 200
+    assert result.json()["deletion_cancelled"] is True
+    assert result.json()["email_verified"] is False
+    assert client.get("/api/auth/me").json()["id"] == user.id
+    assert not outbox

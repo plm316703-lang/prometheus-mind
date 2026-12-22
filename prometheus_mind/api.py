@@ -4,12 +4,14 @@ from contextlib import asynccontextmanager  # "열고 → 멈춤 → 닫기" 모
 from pathlib import Path  # 파일 위치를 다루는 도구
 from dotenv import load_dotenv  # .env 파일을 읽어 환경 변수(os.environ)에 넣어 주는 도구
 from fastapi import FastAPI, HTTPException, Path as ApiPath  # API를 만드는 도구
+from prometheus_mind.auth_config import load_auth_config
 from prometheus_mind.store import load_records, save_record, update_record, RecordFileError, DuplicateRecordError, RecordConflictError
 from prometheus_mind.learn import due_reviews, new_record, set_case, add_question, open_help, set_exercise, add_open_question, add_review
 from prometheus_mind.models import NewRecordRequest, SavedRecord, NewReviewRequest  # POST 요청·응답 모양 (0017)
 from prometheus_mind.cases import load_case, CaseNotFoundError, CaseFileError
 from prometheus_mind.practice_api import router as practice_router
-from prometheus_mind.auth_api import router as auth_router  # 회원가입·로그인 API (DB 6단계, 0019)
+from prometheus_mind.verification import VerificationError
+from prometheus_mind.auth_api import verification_error, router as auth_router  # 회원가입·로그인 API (DB 6단계, 0019)
 from prometheus_mind.admin_api import router as admin_router  # 관리자 API (DB 8단계, 0019 4항)
 
 ENV_PATH = Path(__file__).parent.parent / ".env"  # 저장소 폴더의 .env 위치 (실행 위치와 관계없이 같은 파일)
@@ -36,11 +38,13 @@ def load_env(path):
 @asynccontextmanager  # 아래 함수를 "열고 → 멈춤 → 닫기" 모양으로 만든다
 async def lifespan(app):  # FastAPI가 서버를 켤 때 부르는 함수 (FastAPI 규칙상 async def)
     load_env(ENV_PATH)  # 문 열 때: 저장소 폴더의 .env를 읽어 환경 변수에 넣는다
+    app.state.auth_config = load_auth_config()  # 잘못된 운영 설정이면 요청을 받기 전에 중단한다
     yield  # 영업 중: 서버가 꺼질 때까지 여기서 멈춰 있는다
     # 문 닫을 때: 지금은 할 일 없음
 
 
 app = FastAPI(lifespan=lifespan)  # lifespan을 이 가게의 문 열기·닫기 담당으로 등록한다
+app.add_exception_handler(VerificationError, verification_error)
 app.include_router(practice_router)
 app.include_router(auth_router)  # /api/auth/... 주소 등록. DB는 이 주소로 요청이 올 때만 처음 접속한다
 app.include_router(admin_router)  # /api/admin/... 주소 등록 (관리자만)

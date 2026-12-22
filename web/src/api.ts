@@ -37,6 +37,7 @@ export class ApiError extends Error {
     readonly detail: string,
     readonly status: number,
     readonly code?: string,
+    readonly deleteAfter?: string,
   ) {
     super(`${detail} (HTTP ${status})`);
   }
@@ -53,7 +54,8 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null); // 본문이 JSON이 아니면 null
-    throw new ApiError(errorDetail(body), response.status, errorCode(body));
+    const deadline = typeof body?.delete_after === "string" ? body.delete_after : undefined;
+    throw new ApiError(errorDetail(body), response.status, errorCode(body), deadline);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

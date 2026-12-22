@@ -364,6 +364,7 @@ wait_ready() {
 }
 
 # --- 7. 두 서버 켜기 (백그라운드, API 먼저 확인한 뒤 화면) ----------------------------------
+export PROMETHEUS_ENV=development  # 로컬 실행기에서만 개발 환경을 지정한다
 uv run uvicorn prometheus_mind.api:app --host 127.0.0.1 --port "$API_PORT" &
 API_PID=$!
 # 화면 서버는 API가 "이 스크립트가 켠 것"으로 확인된 뒤에만 켠다.

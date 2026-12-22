@@ -6,6 +6,7 @@ import type { RefObject } from "react";
 import { Link } from "react-router";
 import { ApiError, postJson } from "../api";
 import { useAccount } from "../auth/AccountProvider";
+import { EmailChange } from "../auth/EmailChange";
 import { LoginDialog } from "../auth/LoginDialog";
 import type { AccountUser } from "../auth/types";
 
@@ -37,6 +38,8 @@ function MyAccountDialog({ dialogRef, user }: { dialogRef: RefObject<HTMLDialogE
   const { setUser } = useAccount();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [changing, setChanging] = useState(false);
+  const [changed, setChanged] = useState(false);
 
   async function logout() {
     setBusy(true);
@@ -60,33 +63,45 @@ function MyAccountDialog({ dialogRef, user }: { dialogRef: RefObject<HTMLDialogE
       onCancel={(event) => {
         if (busy) event.preventDefault();
       }}
-      onClose={() => setError("")}
+      onClose={() => { setError(""); setChanging(false); setChanged(false); }}
     >
       <button className="ghost close" disabled={busy} aria-label="닫기" onClick={() => dialogRef.current?.close()}>
         ×
       </button>
       <img width="68" src="/hero-flame.png" alt="" />
-      <h2 id="my-account-title">내 계정</h2>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void logout();
-        }}
-      >
-        <p>{user.email}</p>
-        <Link to="/account" onClick={() => dialogRef.current?.close()}>
-          계정 설정
-        </Link>
-        <p className="muted">이 서버의 학습 기록은 계정과 관계없이 공유됩니다.</p>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <button className="primary" disabled={busy}>
-          {busy ? "처리 중…" : "로그아웃"}
-        </button>
-      </form>
+      <h2 id="my-account-title">{changing ? "이메일 변경" : "내 계정"}</h2>
+      {changing ? (
+        <EmailChange busy={busy} setBusy={setBusy} onDone={(done) => {
+          setChanging(false);
+          setChanged(done);
+        }} />
+      ) : (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void logout();
+          }}
+        >
+          <p>{user.email}</p>
+          <Link to="/account" onClick={() => dialogRef.current?.close()}>
+            계정 설정
+          </Link>
+          {changed && <p role="status">로그인 이메일이 변경되었습니다.</p>}
+          {user.email_verified === true && (
+            <button className="ghost" type="button" disabled={busy}
+              onClick={() => { setChanging(true); setError(""); }}>이메일 변경</button>
+          )}
+          <p className="muted">이 서버의 학습 기록은 계정과 관계없이 공유됩니다.</p>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="primary" disabled={busy}>
+            {busy ? "처리 중…" : "로그아웃"}
+          </button>
+        </form>
+      )}
     </dialog>
   );
 }
