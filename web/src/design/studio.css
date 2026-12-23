@@ -29,6 +29,11 @@
 .access .close { position: absolute; right: 8px; top: 8px; font-size: 22px; }
 .access label { display: block; margin: 16px 0 0; font-size: 14px; text-align: left; }
 .access input { display:block; width:100%; margin-top:6px; padding:12px; color:inherit; font:inherit; background:var(--surface-page); border:1px solid var(--border-strong); border-radius:10px; }
+/* 가입할 때 나이와 동의: 글자 입력칸 모양을 쓰지 않고 한 줄로 놓는다 */
+.access__age { display:flex; flex-wrap:wrap; gap:4px 20px; margin:16px 0 0; padding:0; border:0; text-align:left; font-size:14px; }
+.access__age legend { padding:0; }
+.access .access__age label, .access .access__check { display:flex; align-items:center; gap:8px; margin-top:10px; }
+.access :is(input[type=radio],input[type=checkbox]) { width:18px; height:18px; flex:none; margin:0; padding:0; }
 .access .muted { font-size: 13px; margin-bottom: 8px; }
 .access .primary { width:100%; margin:12px 0; }
 .restored { position:absolute; right:12px; top:100%; padding:12px; background:var(--surface-card); }

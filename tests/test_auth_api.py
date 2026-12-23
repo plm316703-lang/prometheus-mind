@@ -2,6 +2,7 @@
 # 임시 SQLite에 마이그레이션(0001→0003)을 적용하고, API의 get_db를 그 DB로 바꿔치기한다.
 # 진짜 MySQL과 진짜 .env는 쓰지 않는다.
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pytest
@@ -12,7 +13,7 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from prometheus_mind.api import app
 from prometheus_mind.db import make_engine, get_db
-from prometheus_mind.tables import UserSession
+from prometheus_mind.tables import User, UserSession
 from prometheus_mind.accounts import register_user
 from prometheus_mind.auth_sessions import create_session, user_for_token, delete_session, delete_all_sessions, SESSION_LIFETIME
 from prometheus_mind.auth_api import COOKIE_NAME
@@ -847,3 +848,31 @@ def test_patch_me_requires_a_live_session(client, verified_register):
     assert result.json()["code"] == "NOT_AUTHENTICATED"
     assert client.post("/api/auth/login", json=PROFILE_ACCOUNT).status_code == 200
     assert client.get("/api/auth/me").json() == original
+
+
+# ---- 가입할 때 나이 확인과 처리방침 동의 (0026) ----
+@pytest.mark.parametrize("extra, code", [
+    ({}, "GUARDIAN_CONSENT_REQUIRED"),
+    ({"age_14_or_older": False, "policy_agreed": True}, "GUARDIAN_CONSENT_REQUIRED"),
+    ({"age_14_or_older": True}, "POLICY_AGREEMENT_REQUIRED"),
+    ({"age_14_or_older": True, "policy_agreed": False}, "POLICY_AGREEMENT_REQUIRED"),
+])
+def test_production_signup_needs_age_and_agreement(client, verified_register, db, extra, code):
+    account = {"email": "a@example.com", "password": PW}
+    app.state.auth_config = replace(app.state.auth_config, environment="production")
+    client.base_url = "https://testserver"  # 운영 환경의 쿠키는 HTTPS로만 오간다
+    refused = verified_register(client, account | extra)
+    assert (refused.status_code, refused.json()["code"]) == (403, code)
+    assert db.scalar(select(User)) is None
+    # 인증을 다시 하지 않고 고쳐서 바로 가입할 수 있다
+    agreed = client.post("/api/auth/register", json=account | {"age_14_or_older": True, "policy_agreed": True})
+    assert agreed.status_code == 201
+    user = db.scalar(select(User))
+    assert user.policy_agreed_at is not None and user.policy_version
+
+
+def test_development_signup_may_omit_but_not_refuse(client, verified_register, db):
+    account = {"email": "a@example.com", "password": PW}
+    assert verified_register(client, account | {"age_14_or_older": False}).status_code == 403
+    assert client.post("/api/auth/register", json=account).status_code == 201
+    assert db.scalar(select(User)).policy_agreed_at is None  # 동의하지 않은 것을 동의했다고 적지 않는다

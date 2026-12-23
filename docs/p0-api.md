@@ -165,3 +165,16 @@ OLLAMA_BIN=/path/to/bin/ollama OLLAMA_MODELS=/path/to/models ./serve-local.sh
 |---|---|---|---|
 | 413 | `REQUEST_TOO_LARGE` | 요청 하나가 512KB를 넘음 | 쓰던 내용을 지우지 않고 줄여 달라고 안내 |
 | 429 | `RATE_LIMITED` | 계정마다 저장 1시간 60번, 튜터·단원 찾기 10분 60번 초과 | 쓰던 내용을 지우지 않고 잠시 뒤 다시 하도록 안내 |
+
+## 가입할 때 나이 확인과 처리방침 동의 (0026)
+
+`POST /api/auth/register`에 두 칸을 더한다. 나머지는 그대로다.
+
+```json
+{"email": "...", "password": "...", "age_14_or_older": true, "policy_agreed": true}
+```
+
+- 운영 환경에서는 둘 다 `true`여야 한다. 개발 환경에서는 생략할 수 있지만 `false`는 거부한다.
+- 만 14세 미만이거나 답이 없으면 403 `GUARDIAN_CONSENT_REQUIRED`, 동의하지 않았으면 403 `POLICY_AGREEMENT_REQUIRED`.
+- 이 두 오류는 이메일 인증을 쓰지 않으므로, 고쳐서 바로 다시 보낼 수 있다.
+- 만 14세 미만의 이메일을 저장하지 않도록, 화면은 **인증 메일을 요청하기 전에** 나이를 먼저 묻는다.

@@ -54,6 +54,7 @@ router = APIRouter(prefix="/api/auth")
 
 COOKIE_NAME = "prometheus_session"
 SAVE_LIMIT = RateLimit(60, 3600)  # 계정마다 기록·복습·단원 시도 저장을 합쳐 1시간 60번 (0025)
+POLICY_VERSION = "2026-12-23"  # 개인정보처리방침의 판. 방침을 고치면 함께 바꾼다 (0026)
 LOGIN_LIMIT = RateLimit(50, 600)  # 운영 환경에서 IP마다 로그인 실패 10분 50번. 교실처럼 IP를 함께 쓰는 곳을 생각해 넉넉히 둔다 (0025)
 TUTOR_LIMIT = RateLimit(60, 600)  # 계정마다 튜터 질문과 단원 찾기를 합쳐 10분 60번 (0025)
 LOGIN_FAILED_DETAIL = "이메일 또는 비밀번호가 맞지 않습니다."  # 어느 쪽이 틀렸는지 말하지 않는다 (0019 2항)
@@ -111,6 +112,9 @@ class RegisterRequest(BaseModel):
     email: str
     password: str
     display_name: Optional[str] = None
+    # 생략하면 None. 운영 환경에서는 둘 다 True여야 가입된다 (0026)
+    age_14_or_older: Optional[bool] = None
+    policy_agreed: Optional[bool] = None
 
 
 class DisplayNameRequest(BaseModel):
@@ -342,6 +346,12 @@ def finish_reset(body: ResetRequest, request: Request, response: Response, db=De
 
 @router.post("/register", status_code=201)
 def register(body: RegisterRequest, request: Request, response: Response, db=Depends(get_db)) -> UserOut:
+    # 인증 권한을 쓰기 전에 확인한다. 그래야 화면에서 고쳐 다시 보낼 수 있다 (0026)
+    required = request.app.state.auth_config.environment == "production"
+    if body.age_14_or_older is False or (required and not body.age_14_or_older):
+        return auth_error(403, "GUARDIAN_CONSENT_REQUIRED", "만 14세 미만은 보호자의 동의가 필요합니다. 보호자 동의 기능을 준비하고 있습니다.")
+    if body.policy_agreed is False or (required and not body.policy_agreed):
+        return auth_error(403, "POLICY_AGREEMENT_REQUIRED", "가입하려면 개인정보처리방침에 동의해 주세요.")
     try:
         email = normalize_email(body.email)
         grant = verification.find_grant(db, request.cookies.get(CHALLENGE_COOKIE, ""), "register", "password")
@@ -351,6 +361,8 @@ def register(body: RegisterRequest, request: Request, response: Response, db=Dep
         user = register_user(
             db, email, body.password, body.display_name, verified_at=grant.created_at, commit=False,
         )
+        if body.policy_agreed:
+            user.policy_agreed_at, user.policy_version = verification.now_utc(), POLICY_VERSION
     except EmailTakenError:
         return restart()
     except AccountError as error:  # 이메일 모양·비밀번호 길이·이름 길이 → 요청 쪽 잘못
@@ -556,6 +568,8 @@ def export(user=Depends(current_user), db=Depends(get_db)):
             "created_at": _iso(user.created_at),
             "updated_at": _iso(user.updated_at),
             "deletion_requested_at": _iso(user.deletion_requested_at),
+            "policy_agreed_at": _iso(user.policy_agreed_at),
+            "policy_version": user.policy_version,
         },
         "login_methods": [{"provider": i.provider, "created_at": _iso(i.created_at)} for i in identities],
         "devices": [

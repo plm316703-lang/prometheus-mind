@@ -80,6 +80,10 @@ class User(Base):
     # is_active와 따로 두는 이유: is_active=False는 "관리자 정지", 이 칸은 "본인이 떠나는 중"이라 뜻과 처리가 다르다
     deletion_requested_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    # 개인정보처리방침에 동의한 시각과 그때의 판 (0026). 이 기능 전에 가입한 회원은 비어 있다
+    policy_agreed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    policy_version: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+
     # print(user) 했을 때 보이는 모양
     def __repr__(self):
         return f"User(id={self.id!r}, email={self.email!r})"

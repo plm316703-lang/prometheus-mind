@@ -38,7 +38,8 @@ def test_upgrade_head_creates_users_and_auth_identities(db):
     url, config = db
     command.upgrade(config, "head")  # 터미널의 "alembic upgrade head"와 같다
     # 0002 이후: 비밀번호는 users에 없고 auth_identities에 있다 / 0004: 탈퇴 요청 시각 / 0006: 역할
-    assert _columns(url, "users") == {"id", "email", "display_name", "is_active", "created_at", "updated_at", "deletion_requested_at", "role", "email_verified_at"}
+    assert _columns(url, "users") == {"id", "email", "display_name", "is_active", "created_at", "updated_at", "deletion_requested_at", "role", "email_verified_at",
+                                      "policy_agreed_at", "policy_version"}
     assert _columns(url, "auth_identities") == {"id", "user_id", "provider", "provider_uid", "password_hash", "created_at"}
 
 
@@ -203,7 +204,7 @@ def test_0007_round_trip_keeps_existing_user_and_session(db):
 
 def test_0007_cascade_leaves_independent_logs_and_counts(db):
     url, config = db
-    command.upgrade(config, "0007")
+    command.upgrade(config, "head")  # User 클래스로 저장하므로 표도 지금 모양이어야 한다
     now = datetime.now(timezone.utc)
     email = "test@example.org"
     with make_engine(url).connect() as conn:
@@ -331,3 +332,19 @@ def test_0009_keeps_old_record_body_as_it_was(db):
         session.commit()
     with Session(engine) as session:
         assert session.query(LearningRecord).one().body == old
+
+
+# ---- 0010: 처리방침 동의 (0026) ----
+def test_0010_round_trip_leaves_old_users_without_agreement(db):
+    url, config = db
+    command.upgrade(config, "0009")
+    engine = make_engine(url)
+    with engine.begin() as conn:
+        _add_users(conn)
+    command.upgrade(config, "0010")
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT policy_agreed_at, policy_version FROM users").all() == [(None, None)] * 2
+    command.downgrade(config, "0009")
+    assert "policy_version" not in _columns(url, "users")
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT COUNT(*) FROM users").scalar() == 2

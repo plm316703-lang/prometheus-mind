@@ -98,6 +98,7 @@ function Shell({ children }: { children: ReactNode }) {
           ? pending ? <p>계정 확인 중…</p> : <p className="reading">로그인이 필요합니다. 오른쪽 위의 로그인 버튼을 눌러 주세요.</p>
           : children}
       </main>
+      <footer className="shell__footer"><Link to="/privacy">개인정보처리방침</Link></footer>
     </div>
   );
 }

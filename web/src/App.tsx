@@ -5,6 +5,7 @@
 //   /review/:recordId/:day   복습하기 (기존 ReviewView)
 //   /study                   사례 학습 (기존 StudyView)
 //   /growth                  성장 (기록 목록 + 준비 중인 비교·지도 자리)
+//   /privacy                 개인정보처리방침 (로그인하지 않아도 볼 수 있다)
 //   /account                 내 계정 (프로필, 비밀번호 변경, 로그인한 기기)
 // 라우터(BrowserRouter / 테스트의 MemoryRouter)는 바깥(main.tsx, 테스트)에서 감싼다
 // 단원 화면은 코드 편집기(CodeMirror)가 커서 필요할 때만 내려받는다 (lazy)
@@ -17,6 +18,7 @@ import "./design/pm.css"; // 통합 시안 화면 구조 (홈·복습·성장)
 import { CoursePage, PythonPage } from "./pages/CoursePage";
 import { GrowthPage } from "./pages/GrowthPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { PrivacyPage } from "./pages/PrivacyPage";
 import { ReviewPage, ReviewHome } from "./pages/ReviewPage";
 import { StudyPage } from "./pages/StudyPage";
 import { AppShell } from "./shell/AppShell";
@@ -37,6 +39,7 @@ export function App() {
           <Route path="/study" element={<StudyPage />} />
           <Route path="/growth" element={<GrowthPage />} />
           <Route path="/account" element={<AccountPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>

@@ -140,6 +140,14 @@ describe("홈 화면", () => {
     }
   });
 
+  it("개인정보처리방침은 로그인하지 않아도 어느 화면에서나 볼 수 있다", async () => {
+    mockApi({ "/api/auth/me": [401, {}], "/api/records": [200, []], "/api/attempts": [200, []] });
+    renderAt("/learn", <App />);
+    fireEvent.click(await screen.findByRole("link", { name: "개인정보처리방침" }));
+    expect(await screen.findByRole("heading", { name: "개인정보처리방침" })).toBeTruthy();
+    expect(screen.getByText(/아직 확정하지 않은 초안/)).toBeTruthy();
+  });
+
   it("시연 그래프는 복습과 첫 풀이, 받은 도움을 구분한다", async () => {
     mockApi({ "/api/auth/me": [401, {}], "/api/records": [200, []], "/api/attempts": [200, []] });
     renderAt("/", <App />);

@@ -35,12 +35,18 @@ async function openDialog() {
   const input = (name: string, value: string) =>
     fireEvent.change(dialog.querySelector("input[name=" + name + "]")!, { target: { value } });
   const submit = () => fireEvent.submit(dialog.querySelector("form")!);
-  return { routes, fetch, dialog, input, submit };
+  // 회원가입을 열고 나이 확인과 처리방침 동의까지 마친다 (0026)
+  const signUp = () => {
+    fireEvent.click(screen.getByText("회원가입"));
+    fireEvent.click(screen.getByLabelText("만 14세 이상"));
+    fireEvent.click(screen.getByRole("checkbox", { hidden: true }));
+  };
+  return { routes, fetch, dialog, input, submit, signUp };
 }
 
 it("가입은 이메일 확인 뒤에만 비밀번호를 받고 가입 완료 응답에서 로그인한다", async () => {
-  const { fetch, dialog, input, submit } = await openDialog();
-  fireEvent.click(screen.getByText("회원가입"));
+  const { fetch, dialog, input, submit, signUp } = await openDialog();
+  signUp();
   expect(dialog.querySelector("[name=password]")).toBeNull();
   input("email", email);
   submit();
@@ -56,6 +62,8 @@ it("가입은 이메일 확인 뒤에만 비밀번호를 받고 가입 완료 �
   submit();
   await screen.findByText("true");
   expect(fetch.mock.calls.at(-1)?.[0]).toBe("/api/auth/register");
+  expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual(
+    { email, password: "dummy-only", age_14_or_older: true, policy_agreed: true });
 });
 
 it("기존 회원의 403 응답 뒤 주소를 수정하고 인증에 성공해야 로그인한다", async () => {
@@ -81,8 +89,8 @@ it("기존 회원의 403 응답 뒤 주소를 수정하고 인증에 성공해�
 });
 
 it("만료 후에는 새 번호를 요구하며 발송 제한을 로그인 성공으로 처리하지 않는다", async () => {
-  const { routes, input, submit } = await openDialog();
-  fireEvent.click(screen.getByText("회원가입"));
+  const { routes, input, submit, signUp } = await openDialog();
+  signUp();
   input("email", email);
   routes[send] = [200, { retry_after: 0 }];
   submit();
@@ -99,8 +107,8 @@ it("만료 후에는 새 번호를 요구하며 발송 제한을 로그인 성�
 });
 
 it("가입 권한이 만료되면 비밀번호를 지우고 이메일 단계로 돌아간다", async () => {
-  const { routes, dialog, input, submit } = await openDialog();
-  fireEvent.click(screen.getByText("회원가입"));
+  const { routes, dialog, input, submit, signUp } = await openDialog();
+  signUp();
   input("email", email);
   submit();
   await screen.findByText("인증번호 입력");
@@ -281,4 +289,25 @@ it("새 비밀번호가 거절되면 재설정 화면에서 수정하고 다시 
   await screen.findByText(/새 비밀번호로 다시 로그인/);
   expect(fetch.mock.calls.filter(([url]) => url === send)).toHaveLength(1);
   expect(fetch.mock.calls.filter(([url]) => url === verify)).toHaveLength(1);
+});
+
+it("만 14세 미만이거나 동의하지 않으면 이메일을 서버로 보내지 않는다", async () => {
+  const { fetch, input, submit } = await openDialog();
+  fireEvent.click(screen.getByText("회원가입"));
+  input("email", email);
+  const calls = fetch.mock.calls.length;
+  submit(); // 아무것도 고르지 않음
+  fireEvent.click(screen.getByLabelText("만 14세 이상"));
+  submit(); // 동의하지 않음
+  fireEvent.click(screen.getByRole("checkbox", { hidden: true }));
+  fireEvent.click(screen.getByLabelText("만 14세 미만"));
+  expect(screen.getByText(/보호자 동의 기능을 준비/)).toBeTruthy();
+  expect((screen.getByText("인증번호 보내기") as HTMLButtonElement).disabled).toBe(true);
+  submit(); // 만 14세 미만
+  expect(fetch.mock.calls.length).toBe(calls);
+  // 로그인으로 갔다 오면 앞에서 고른 답이 남지 않는다 (같은 컴퓨터를 다음 사람이 쓸 때)
+  fireEvent.click(screen.getByText("로그인으로 돌아가기"));
+  fireEvent.click(screen.getByText("회원가입"));
+  expect((screen.getByLabelText("만 14세 미만") as HTMLInputElement).checked).toBe(false);
+  expect((screen.getByRole("checkbox", { hidden: true }) as HTMLInputElement).checked).toBe(false);
 });
