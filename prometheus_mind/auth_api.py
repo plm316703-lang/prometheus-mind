@@ -45,7 +45,7 @@ from prometheus_mind.auth_sessions import (
 from sqlalchemy import select
 from prometheus_mind.tables import AuthIdentity, LessonAttempt, User, UserSession
 from prometheus_mind.record_store import load_records
-from prometheus_mind.security import RateLimit
+from prometheus_mind.security import RateLimit, ip_key
 from prometheus_mind.store import RecordFileError
 
 EXPORT_FORMAT_VERSION = 2  # 2: 학습 기록과 단원 시도가 들어감 (0024). 내보내기 파일 모양이 바뀌면 올린다 (다른 프로그램이 이 숫자를 보고 읽는 법을 정한다)
@@ -54,6 +54,7 @@ router = APIRouter(prefix="/api/auth")
 
 COOKIE_NAME = "prometheus_session"
 SAVE_LIMIT = RateLimit(60, 3600)  # 계정마다 기록·복습·단원 시도 저장을 합쳐 1시간 60번 (0025)
+LOGIN_LIMIT = RateLimit(50, 600)  # 운영 환경에서 IP마다 로그인 실패 10분 50번. 교실처럼 IP를 함께 쓰는 곳을 생각해 넉넉히 둔다 (0025)
 TUTOR_LIMIT = RateLimit(60, 600)  # 계정마다 튜터 질문과 단원 찾기를 합쳐 10분 60번 (0025)
 LOGIN_FAILED_DETAIL = "이메일 또는 비밀번호가 맞지 않습니다."  # 어느 쪽이 틀렸는지 말하지 않는다 (0019 2항)
 NOT_LOGGED_IN_DETAIL = "로그인이 필요합니다."
@@ -256,7 +257,8 @@ def send_email_change(body: ChangeEmailRequest, request: Request, response: Resp
     delivery = email_change.request_change(db, body, session_id, config, ip)
     set_challenge(response, config, delivery.token)
     if delivery.log_id:
-        tasks.add_task(verification.deliver, db.get_bind().engine, config, delivery.log_id, delivery.code)
+        tasks.add_task(verification.deliver_later, db.get_bind().engine, config, delivery.log_id, delivery.code)
+    leave_db(db)  # 메일은 응답 뒤에 보낸다. 그동안 DB 자리를 쥐고 있지 않는다 (0025)
     return {"retry_after": config.limits.resend_seconds}
 
 
@@ -270,7 +272,8 @@ def confirm_email_change(body: ConfirmEmailRequest, request: Request, response: 
         db, body, session_id, request.cookies.get(CHALLENGE_COOKIE, ""), config, ip,
     )
     response.delete_cookie(CHALLENGE_COOKIE, path="/api/auth")
-    tasks.add_task(verification.deliver, db.get_bind().engine, config, notice_id, None)
+    tasks.add_task(verification.deliver_later, db.get_bind().engine, config, notice_id, None)
+    leave_db(db)
     return {"email": body.email, "email_verified": True}
 
 
@@ -282,7 +285,8 @@ def send_code(body: SendRequest, request: Request, response: Response,
     delivery = verification.reserve_send(db, body, request.cookies.get(CHALLENGE_COOKIE, ""), config, ip)
     set_challenge(response, config, delivery.token)
     if delivery.log_id:
-        tasks.add_task(verification.deliver, db.get_bind().engine, config, delivery.log_id, delivery.code)
+        tasks.add_task(verification.deliver_later, db.get_bind().engine, config, delivery.log_id, delivery.code)
+    leave_db(db)  # 메일은 응답 뒤에 보낸다. 그동안 DB 자리를 쥐고 있지 않는다 (0025)
     return {"retry_after": config.limits.resend_seconds}
 
 
@@ -358,6 +362,12 @@ def register(body: RegisterRequest, request: Request, response: Response, db=Dep
 
 @router.post("/login")
 def login(body: LoginRequest, request: Request, response: Response, db=Depends(get_db)) -> LoginOut:
+    # 계정별 잠금은 한 계정만 지킨다. 이메일을 바꿔 가며 흔한 비밀번호를 넣어 보는 것은 IP로 막는다 (0025)
+    ip = None
+    if request.app.state.auth_config.limits.ip_enabled and request.client:
+        ip = ip_key(request.client.host)
+        if LOGIN_LIMIT.blocked(ip):  # 비밀번호를 확인하기 전에 거부한다
+            raise verification.VerificationError("RATE_LIMITED")
     try:
         verification.begin_write(db)
         user = authenticate(db, body.email, body.password, commit_success=False)
@@ -368,6 +378,8 @@ def login(body: LoginRequest, request: Request, response: Response, db=Depends(g
         blocked.headers["Retry-After"] = str(wait)
         return blocked
     if user is None:
+        if ip:
+            LOGIN_LIMIT.allow(ip)  # 실패만 센다. 제대로 로그인하는 사람은 횟수를 쓰지 않는다
         return auth_error(401, "INVALID_CREDENTIALS", LOGIN_FAILED_DETAIL)  # 401 = 신원 확인 실패
     if user.deletion_requested_at is not None:
         deadline = as_utc(user.deletion_requested_at) + DELETION_GRACE

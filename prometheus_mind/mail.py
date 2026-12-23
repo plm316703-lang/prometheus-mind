@@ -63,6 +63,17 @@ def send_existing_account_notice(config, recipient):
     _deliver(config, recipient, message)
 
 
+def send_test(config, recipient):
+    """메일 설정이 맞는지 운영자가 직접 확인한다 (maintenance test-mail)."""
+    validate_recipient(recipient)
+    message = EmailMessage()
+    message["From"] = config.gmail_address
+    message["To"] = recipient
+    message["Subject"] = "[PROMETHEUS] 메일 발송 확인"
+    message.set_content("PROMETHEUS가 메일을 보낼 수 있는지 확인하는 메일입니다. 이 메일을 받았다면 설정이 맞습니다.")
+    _deliver(config, recipient, message)
+
+
 def _deliver(config, recipient, message):
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10, context=ssl.create_default_context()) as smtp:

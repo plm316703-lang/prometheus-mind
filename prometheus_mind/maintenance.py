@@ -8,16 +8,22 @@
 #     → 관리자 지정·해제 (8단계, 0019 4항). API로는 할 수 없고 서버에서 이 명령으로만 한다. 감사 로그에 남는다
 #   uv run python -m prometheus_mind.maintenance import-records 이메일 폴더 [--apply]
 #     → 폴더의 records.json·attempts.json을 그 계정으로 옮긴다 (0024 4항). --apply가 없으면 미리 보기만 한다
+#   uv run python -m prometheus_mind.maintenance test-mail 이메일
+#     → Gmail 설정이 맞는지 확인 메일을 한 통 보낸다. DB는 쓰지 않는다
 #
 # 지금은 손으로 실행한다. 배포하면 서버가 하루 한 번 자동으로 실행하게 한다 (예: cron).
 # ============================================================
 
+import os
+import smtplib
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from dotenv import load_dotenv
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
+from prometheus_mind import mail
+from prometheus_mind.auth_config import AuthConfigError, load_auth_config
 from prometheus_mind.db import make_engine
 from prometheus_mind.accounts import AccountError, normalize_email, purge_deleted_users
 from prometheus_mind.import_records import ImportRecordsError, import_folder
@@ -35,12 +41,15 @@ USAGE = "\n".join([
     '  uv run python -m prometheus_mind.maintenance make-admin 이메일 "이유"',
     '  uv run python -m prometheus_mind.maintenance remove-admin 이메일 "이유"',
     "  uv run python -m prometheus_mind.maintenance import-records 이메일 폴더 [--apply]",
+    "  uv run python -m prometheus_mind.maintenance test-mail 이메일",
 ])
 
 
 # engine을 받을 수 있게 한 이유: 테스트에서 임시 SQLite를 넘기려고 (평소에는 .env를 읽어 MySQL)
 def main(argv, engine=None):
     command = argv[0] if argv else None
+    if command == "test-mail" and len(argv) == 2:
+        return _test_mail(argv[1])
     if not ((command == "purge" and len(argv) == 1) or (command in ("make-admin", "remove-admin") and len(argv) == 3)
             or (command == "import-records" and (len(argv) == 3 or (len(argv) == 4 and argv[3] == "--apply")))):
         print(USAGE)
@@ -85,6 +94,25 @@ def delete_expired(session, now=None):
         count += session.execute(statement.execution_options(synchronize_session=False)).rowcount
     session.commit()
     return count
+
+
+def _test_mail(recipient):
+    load_dotenv(Path(__file__).parent.parent / ".env")
+    try:
+        # 개발 환경에서도 터미널이 아니라 진짜 Gmail로 보낸다
+        config = load_auth_config({**os.environ, "PROMETHEUS_ENV": "development", "PROMETHEUS_MAIL_DELIVERY": "gmail"})
+        mail.send_test(config, recipient)
+    except (AuthConfigError, ValueError) as error:
+        print(f"실패: {error}")
+        return 1
+    except mail.MailDeliveryError as error:
+        # 원인의 종류만 알려 준다. 주소나 비밀번호가 들어 있을 수 있는 자세한 내용은 내보내지 않는다
+        wrong = isinstance(error.__context__, smtplib.SMTPAuthenticationError)
+        print("실패: Gmail 주소나 앱 비밀번호가 맞지 않습니다." if wrong
+              else f"실패: Gmail에 보내지 못했습니다 ({type(error.__context__).__name__}).")
+        return 1
+    print("확인 메일을 보냈습니다. 메일함과 스팸함을 확인하세요.")
+    return 0
 
 
 def _import(session, email, folder, apply):

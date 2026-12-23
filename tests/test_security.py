@@ -1,18 +1,20 @@
 # 외부 공개 전 보호 장치의 거부 테스트 (0025, AI 작성: Claude)
 from datetime import datetime, timedelta, timezone
 
+import smtplib
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from prometheus_mind import auth_api
-from prometheus_mind.accounts import purge_deleted_users
+from prometheus_mind import auth_api, mail
+from prometheus_mind.accounts import purge_deleted_users, register_user
 from prometheus_mind.api import app
 from prometheus_mind.auth_config import load_auth_config
-from prometheus_mind.maintenance import delete_expired
-from prometheus_mind.security import MAX_BODY, RateLimit
+from prometheus_mind.maintenance import delete_expired, main
+from prometheus_mind.security import MAX_BODY, RateLimit, ip_key
 from prometheus_mind.tables import (
     AuthChallenge, EmailSendLog, EmailVerificationCode, EmailVerificationFailure, LoginFailure, User, UserSession,
 )
@@ -118,3 +120,66 @@ def test_purge_leaves_no_email_of_departed_account(client, account_db):
         assert purge_deleted_users(db) == 1
         for table in (EmailSendLog, EmailVerificationFailure):
             assert [row.email for row in db.query(table)] == ["other@example.com"]
+
+
+# ---- IP별 로그인 제한 ----
+@pytest.mark.parametrize("env, last", [(PRODUCTION, 429), ({"PROMETHEUS_ENV": "development"}, 401)])
+def test_password_guessing_across_emails_is_stopped(account_db, monkeypatch, env, last):
+    monkeypatch.setattr(app.state, "auth_config", load_auth_config(env), raising=False)
+    monkeypatch.setattr(auth_api, "LOGIN_LIMIT", RateLimit(3, 60))
+    client = TestClient(app, client=("192.0.2.1", 1))
+    codes = [client.post("/api/auth/login", json={"email": f"u{i}@example.com", "password": "password1"}).status_code for i in range(4)]
+    assert codes == [401, 401, 401, last]
+    other = TestClient(app, client=("192.0.2.2", 1))  # 다른 IP는 영향을 받지 않는다
+    assert other.post("/api/auth/login", json={"email": "u9@example.com", "password": "password1"}).status_code == 401
+
+
+def test_successful_logins_do_not_use_up_the_limit(account_db, monkeypatch):
+    monkeypatch.setattr(app.state, "auth_config", load_auth_config(PRODUCTION), raising=False)
+    monkeypatch.setattr(auth_api, "LOGIN_LIMIT", RateLimit(1, 60))
+    with Session(account_db) as db:
+        register_user(db, "ok@example.com", "right-password", verified_at=NOW)
+    client = TestClient(app)
+    login = lambda password: client.post("/api/auth/login", json={"email": "ok@example.com", "password": password}).status_code
+    assert [login("right-password"), login("right-password"), login("wrong-password")] == [200, 200, 401]
+    assert login("right-password") == 429  # 막힌 IP에는 비밀번호가 맞는지도 알려 주지 않는다
+
+
+def test_ipv6_neighbours_count_together_and_old_keys_are_forgotten(monkeypatch):
+    assert ip_key("2001:db8::1") == ip_key("2001:db8::ffff") != ip_key("2001:db8:0:1::1")
+    assert ip_key("192.0.2.1") != ip_key("192.0.2.2")
+    monkeypatch.setattr("prometheus_mind.security.MAX_KEYS", 3)
+    limit = RateLimit(5, 10)
+    for key in "abc":
+        limit.allow(key, 0)
+    limit.allow("d", 20)
+    assert list(limit._times) == ["d"]
+    for i in range(50):  # 모두 최근 것이어도 상한을 넘지 않는다
+        limit.allow(i, 21)
+        assert len(limit._times) <= 3
+
+
+# ---- 메일 확인 명령: 가짜 SMTP만 쓴다 ----
+@pytest.mark.parametrize("error, code, shown", [
+    (None, 0, "보냈습니다"), (smtplib.SMTPAuthenticationError(535, b"secret-detail"), 1, "앱 비밀번호가 맞지 않습니다"),
+    (TimeoutError("secret-detail"), 1, "TimeoutError"),
+])
+def test_test_mail_command(monkeypatch, capsys, error, code, shown):
+    sent = []
+
+    class FakeSmtp:
+        def __init__(self, *args, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def send_message(self, message, **kwargs): sent.append(kwargs["to_addrs"])
+
+        def login(self, *args):
+            if error:
+                raise error
+    monkeypatch.setattr(mail.smtplib, "SMTP_SSL", FakeSmtp)
+    monkeypatch.setenv("PROMETHEUS_GMAIL_ADDRESS", "sender@example.com")
+    monkeypatch.setenv("PROMETHEUS_GMAIL_APP_PASSWORD", "app-password")
+    assert main(["test-mail", "me@example.com"]) == code
+    output = capsys.readouterr().out
+    assert shown in output and "app-password" not in output and "secret-detail" not in output
+    assert sent == ([["me@example.com"]] if code == 0 else [])

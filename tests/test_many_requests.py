@@ -1,17 +1,20 @@
 # 여러 명이 한꺼번에 써도 서버가 멈추지 않는지 확인한다 (0025, AI 작성: Claude)
 # 실제 멈춤을 재현한 테스트다: 요청이 DB 연결 수보다 많으면 서로를 기다리다 모두 멈췄다
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from prometheus_mind import db as db_module, local_ai
+from prometheus_mind import db as db_module, local_ai, mail
 from prometheus_mind.api import app
 from prometheus_mind.auth_api import COOKIE_NAME
 from prometheus_mind.auth_sessions import create_session
-from prometheus_mind.tables import Base, User
+from prometheus_mind.tables import Base, EmailSendLog, User
 
 
 @pytest.fixture
@@ -59,3 +62,46 @@ def test_waiting_for_ai_does_not_block_records(crowd, monkeypatch):
         assert crowd.get("/api/records").status_code == 200
         assert not any(w.done() for w in waiting)  # AI를 기다리는 사람 40명이 있어도 기록은 바로 읽힌다
         assert {w.result().status_code for w in waiting} == {200}
+
+
+def test_failed_setup_gives_the_place_back(crowd, monkeypatch):
+    working = db_module.get_engine
+
+    def broken():
+        raise RuntimeError("DB 설정 오류")
+    monkeypatch.setattr(db_module, "get_engine", broken)
+    for _ in range(db_module.DB_REQUESTS + 1):
+        assert crowd.get("/api/records").status_code == 500
+    monkeypatch.setattr(db_module, "get_engine", working)
+    with ThreadPoolExecutor(1) as pool:  # 자리가 새면 여기서 영원히 기다리므로 시간을 정해 둔다
+        assert pool.submit(crowd.get, "/api/records").result(timeout=5).status_code == 200
+
+
+def test_slow_mail_does_not_block_anyone(crowd, monkeypatch):
+    """메일 서버가 느려도 요청 자리, DB 연결, 스레드를 쥐고 기다리지 않는다."""
+    release, started = Event(), []
+
+    def slow_mail(*args):
+        started.append(1)
+        release.wait(20)
+    monkeypatch.setattr(mail, "send_verification_code", slow_mail)
+    engine = db_module.get_engine()
+    people = 45  # 서버 스레드(40개)보다 많이
+    with ThreadPoolExecutor(people + 1) as pool:
+        sending = [pool.submit(TestClient.post, crowd, "/api/auth/verification/send",
+                               json={"email": f"m{i}@example.com", "purpose": "register"}) for i in range(people)]
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                with Session(engine) as db:
+                    if db.scalar(select(func.count()).select_from(EmailSendLog)) == people and started:
+                        break
+                time.sleep(0.05)
+            time.sleep(0.3)
+            assert engine.pool.checkedout() == 0
+            assert pool.submit(crowd.get, "/api/records").result(timeout=3).status_code == 200
+        finally:
+            release.set()
+        assert {s.result().status_code for s in sending} == {200}
+    with Session(engine) as db:
+        assert set(db.scalars(select(EmailSendLog.status))) == {"sent"}

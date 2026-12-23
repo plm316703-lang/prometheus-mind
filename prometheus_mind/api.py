@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager  # "열고 → 멈춤 → 닫기" 모
 from pathlib import Path  # 파일 위치를 다루는 도구
 from dotenv import load_dotenv  # .env 파일을 읽어 환경 변수(os.environ)에 넣어 주는 도구
 from fastapi import Depends, FastAPI, Header, HTTPException, Path as ApiPath  # API를 만드는 도구
+from sqlalchemy import text
 from prometheus_mind.auth_config import load_auth_config
 from prometheus_mind.db import get_db
 from prometheus_mind.record_store import load_record, load_records, save_record, update_record, RecordNotFoundError
@@ -56,6 +57,12 @@ app.include_router(admin_router)  # /api/admin/... 주소 등록 (관리자만)
 @app.get("/api/health")  # GET /api/health 요청이 오면 아래 함수를 부른다
 def health():  # 서버가 살아 있는지 확인하는 주소
     return {"status": "ok"}  # 딕셔너리를 돌려주면 FastAPI가 JSON으로 바꿔 준다
+
+# DB까지 쓸 수 있는지 확인한다. 배포한 서버 안에서만 부르고 밖에서는 Caddy가 막는다 (0025)
+@app.get("/api/health/db")
+def health_db(db=Depends(get_db)):
+    db.execute(text("SELECT 1"))
+    return {"status": "ok"}
 
 @app.get("/api/records")        # GET /api/records 요청이 오면 아래 함수를 부른다
 def list_records(user=Depends(current_user), db=Depends(get_db)):     # 테스트가 prometheus_mind.api.list_records라는 이름으로 찾는다

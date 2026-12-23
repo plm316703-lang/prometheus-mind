@@ -14,6 +14,9 @@
 	header @public Strict-Transport-Security "max-age=31536000"
 
 	# 밖에서 보낸 가짜 X-Forwarded-For는 Caddy가 버리고 실제 IP로 바꾼다
+	handle /api/health/db {
+		respond 404
+	}
 	handle /api/* {
 		reverse_proxy api:8000
 	}

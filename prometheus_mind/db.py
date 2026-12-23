@@ -103,18 +103,18 @@ async def get_db():
     def leave():
         if waiting:
             waiting.pop().release()
-    session = Session(get_engine())
-    session.info["leave"] = lambda: loop.call_soon_threadsafe(leave)
-    try:
-        yield session  # yield 앞: 요청 시작 / yield 뒤: 응답이 끝난 다음
-    finally:
+    try:  # 자리를 받은 직후부터 감싼다. 설정 오류로 창구를 못 만들어도 자리는 돌려줘야 한다
+        session = Session(get_engine())
+        session.info["leave"] = lambda: loop.call_soon_threadsafe(leave)
         try:
-            await run_in_threadpool(session.close)  # DB를 기다리는 일이라 스레드에서 한다
+            yield session  # yield 앞: 요청 시작 / yield 뒤: 응답이 끝난 다음
         finally:
-            leave()
+            await run_in_threadpool(session.close)  # DB를 기다리는 일이라 스레드에서 한다
+    finally:
+        leave()
 
 
-# DB를 다 쓴 요청이 응답 전에 자리를 비운다. AI의 답을 오래 기다리는 튜터가 쓴다
+# DB를 다 쓴 요청이 응답 전에 자리를 비운다. AI의 답을 기다리는 튜터와 메일을 보내는 요청이 쓴다
 def leave_db(session):
     session.close()
     if leave := session.info.pop("leave", None):  # 테스트가 바꿔치기한 창구에는 없다

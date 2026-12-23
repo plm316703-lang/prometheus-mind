@@ -3,6 +3,7 @@
 1. SecurityMiddleware: 너무 큰 요청을 거부하고, 개인 데이터 응답을 브라우저나 중간 서버가 보관하지 않게 한다
 2. RateLimit: 계정 하나가 짧은 시간에 너무 많이 요청하면 거부한다
 """
+import ipaddress
 import time
 from collections import defaultdict, deque
 from threading import Lock
@@ -11,6 +12,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 
 MAX_BODY = 512 * 1024  # 요청 하나의 최대 크기 (512KB). 긴 코드와 설명을 담은 단원 시도도 충분히 들어간다
+MAX_KEYS = 10_000  # 횟수를 기억하는 계정·IP 수가 이만큼 되면 지난 것을 비운다
 DOC_PATHS = ("/docs", "/redoc", "/openapi.json")
 
 
@@ -64,12 +66,38 @@ class RateLimit:
         self._lock = Lock()
 
     def allow(self, key, now=None):
+        """아직 한도 안이면 한 번 세고 True."""
         now = time.monotonic() if now is None else now
         with self._lock:
-            times = self._times[key]
-            while times and now - times[0] >= self.seconds:  # 기간이 지난 요청은 잊는다
-                times.popleft()
-            if len(times) >= self.count:
+            if self._full(key, now):
                 return False
-            times.append(now)
+            if len(self._times) >= MAX_KEYS:  # IP를 바꿔 가며 보내도 메모리가 끝없이 늘지 않게 지난 것을 비운다
+                for old in [k for k, times in self._times.items() if now - times[-1] >= self.seconds]:
+                    del self._times[old]
+                if len(self._times) >= MAX_KEYS:  # 모두 최근 것이면 먼저 들어온 것부터 비워 상한을 지킨다
+                    for old in list(self._times)[:max(1, MAX_KEYS // 10)]:
+                        del self._times[old]
+            self._times[key].append(now)
             return True
+
+    def blocked(self, key, now=None):
+        """세지 않고 한도를 채웠는지만 본다."""
+        with self._lock:
+            return self._full(key, time.monotonic() if now is None else now)
+
+    def _full(self, key, now):
+        times = self._times.get(key)
+        while times and now - times[0] >= self.seconds:  # 기간이 지난 요청은 잊는다
+            times.popleft()
+        if times is not None and not times:
+            del self._times[key]
+        return bool(times) and len(times) >= self.count
+
+
+def ip_key(address):
+    """IPv6는 한 사람이 주소를 아주 많이 바꿔 쓸 수 있어 앞 64비트가 같으면 같은 곳으로 센다."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    return str(ipaddress.ip_network((ip, 64), strict=False)) if ip.version == 6 else address
