@@ -11,15 +11,20 @@
 
 Take the [first Python exercise](cases/review-today.json). Yesterday you missed a review. Should it still appear on today's list? Explain your choice, open a hint if you need one, then turn your rule into Python and run it. Try again **1, 3 and 7 days later** without AI. Compare what you did on your own with the help you needed the first time.
 
-The Python engine records which hints you opened, saves your results locally and calculates when to review. The first case uses prepared hints. You can run the tests today. The local API and web interface are still ahead.
+In the web interface you can now:
+
+- **Learn Python basics in 11 units.** Read, predict, write, teach it back, revise your explanation, then do it alone. Your code runs as real Python inside the browser.
+- **Ask an AI tutor on your own computer.** It looks up the lesson text and helps with questions and hints instead of answers. Without a local AI, prepared hints are used.
+- **Review and see growth.** Find what is due today, and compare your first try, the help you used and what you did alone.
+- **Keep records per account.** Sign up with email verification, download your data or delete your account.
 
 ## Where this can lead
 
 | Stage | Goal |
 | --- | --- |
-| In place | A first public coding exercise, local learning records and spaced review |
-| Next for v0.1 | Connect the Python engine to a React and TypeScript interface through a local FastAPI server. Try the full learning cycle for a week. |
-| Future experiments | Explore AI feedback, research paper search and an installer with an option to run AI locally. |
+| In place | One public coding exercise, 11 Python units, a local AI tutor, spaced review and learning records per account |
+| Next for v0.1 | Use it daily for a week, and deploy it so learners can continue on any device. |
+| Future experiments | Explore research paper search, more exercises and ways to share the attempts and failures people choose to publish. |
 | Long-term vision | Build a shared library of attempts, evidence and open questions. People choose what to publish so others can repeat an experiment or take it further. |
 
 The project serves the public interest. You own your learning records and they stay on your computer. See the [charter](CHARTER.md) and [the reasoning behind the first step](docs/decisions/0006-web-ui-and-case-based-learning.md) (in Korean).
