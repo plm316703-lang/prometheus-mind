@@ -19,7 +19,7 @@
 import uuid  # 겹치지 않는 ID를 만드는 도구 (0001: 기록 ID는 UUID)
 from datetime import datetime, timezone
 from typing import Optional
-from sqlalchemy import String, DateTime, Boolean, Integer, ForeignKey, UniqueConstraint, CheckConstraint, Index, true
+from sqlalchemy import JSON, String, DateTime, Boolean, Integer, ForeignKey, UniqueConstraint, CheckConstraint, Index, true
 from sqlalchemy.dialects import mysql
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -270,3 +270,34 @@ class EmailSendLog(Base):
     created_at: Mapped[datetime] = mapped_column(_AUTH_TIME, default=_utc_now, index=True)
     sent_at: Mapped[Optional[datetime]] = mapped_column(_AUTH_TIME)
     error_code: Mapped[Optional[str]] = mapped_column(String(50))
+
+
+# ------------------------------------------------------------
+# learning_records: 사례로 공부한 기록 한 건 (0024, AI 작성: Claude)
+#   내용은 원래 모양 그대로 body에 넣는다. 옛 형식(schema_version 1~3)도 바꾸지 않고 담기 위해서다
+#   id만이 아니라 "주인 + id"로 중복을 막는다. 남의 id를 넣어도 그 기록이 있는지 알 수 없게 한다
+# ------------------------------------------------------------
+class LearningRecord(Base):
+    __tablename__ = "learning_records"
+    __table_args__ = (UniqueConstraint("user_id", "record_id", name="uq_learning_records_user_record"),)
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)  # 저장한 순서. DB가 자동으로 1씩 늘린다
+    user_id: Mapped[str] = mapped_column(  # 주인. 계정 행을 지우면 이 줄도 지워진다
+        String(36), ForeignKey("users.id", name="fk_learning_records_user", ondelete="CASCADE")
+    )
+    record_id: Mapped[str] = mapped_column(String(36))  # 기록의 UUID (body의 id와 같은 값)
+    revision: Mapped[int] = mapped_column(Integer)      # 수정 번호의 유일한 기준 (0011). body에는 넣지 않는다
+    body: Mapped[dict] = mapped_column(JSON)            # 기록 내용. created_at도 시간대가 붙은 글자 그대로 둔다
+
+
+# lesson_attempts: 단원 학습 시도 한 건 (0024). 저장한 뒤 고치지 않으므로 수정 번호가 없다
+class LessonAttempt(Base):
+    __tablename__ = "lesson_attempts"
+    __table_args__ = (UniqueConstraint("user_id", "attempt_id", name="uq_lesson_attempts_user_attempt"),)
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", name="fk_lesson_attempts_user", ondelete="CASCADE")
+    )
+    attempt_id: Mapped[str] = mapped_column(String(36))  # 브라우저가 만든 UUID (body의 id와 같은 값)
+    body: Mapped[dict] = mapped_column(JSON)

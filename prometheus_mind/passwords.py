@@ -12,23 +12,29 @@
 #   또 해시마다 무작위 소금(salt)을 섞어서, 같은 비밀번호라도 해시가 매번 다르게 나온다.
 # ============================================================
 
+from threading import BoundedSemaphore
+
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError, VerificationError
 
 # 섞는 강도(시간·메모리) 설정이 들어 있는 도구. 기본값은 argon2-cffi가 권장하는 값이다
 _hasher = PasswordHasher()
+# 한 번 계산할 때 메모리를 64MB 쓴다. 여러 명이 한꺼번에 로그인해도 서버 메모리가 모자라지 않게 4개씩만 한다 (0025)
+_turns = BoundedSemaphore(4)
 
 
 # 비밀번호 원문 → 저장할 해시 문자열
 def hash_password(password):
-    return _hasher.hash(password)
+    with _turns:
+        return _hasher.hash(password)
 
 
 # 입력한 비밀번호가 저장된 해시와 맞으면 True, 아니면 False
 # 해시가 깨졌거나 이상한 모양이어도 오류를 내지 않고 False (로그인 실패로 처리)
 def verify_password(stored_hash, password):
     try:
-        return _hasher.verify(stored_hash, password)  # 맞으면 True를 돌려준다
+        with _turns:
+            return _hasher.verify(stored_hash, password)  # 맞으면 True를 돌려준다
     except VerifyMismatchError:    # 비밀번호가 틀림
         return False
     except InvalidHashError:       # 저장된 값이 Argon2 해시 모양이 아님 (데이터 손상 등)

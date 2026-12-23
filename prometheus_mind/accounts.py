@@ -14,7 +14,7 @@
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, delete, update
 from sqlalchemy.exc import IntegrityError
-from prometheus_mind.tables import AuthChallenge, User, AuthIdentity, UserSession, LoginFailure
+from prometheus_mind.tables import AuthChallenge, User, AuthIdentity, UserSession, LoginFailure, LearningRecord, LessonAttempt, EmailSendLog, EmailVerificationCode, EmailVerificationFailure
 from prometheus_mind.account_rules import evaluate_account_recovery
 from prometheus_mind.passwords import hash_password, verify_password, needs_rehash
 
@@ -244,6 +244,10 @@ def authenticate(session, email, password, now=None, *, commit_success=True):
 # 현재 비밀번호를 다시 확인하는 이유: 잠깐 자리를 비운 사이 남이 내 컴퓨터로 비밀번호를 바꾸는 것을 막는다
 # 다른 기기 로그아웃은 API가 auth_sessions.delete_all_sessions()로 한다 (이 파일은 세션을 모른다)
 def revoke_challenges(session, user_id):
+    # MySQL은 연결된 인증번호도 함께 지우지만 SQLite는 지우지 않는다. 그래서 인증번호를 먼저 직접 지운다 (0025)
+    mine = select(AuthChallenge.id).where(AuthChallenge.user_id == user_id)
+    session.execute(delete(EmailVerificationCode).where(EmailVerificationCode.challenge_id.in_(mine))
+                    .execution_options(synchronize_session=False))
     session.execute(delete(AuthChallenge).where(AuthChallenge.user_id == user_id))
 
 
@@ -315,7 +319,7 @@ def cancel_deletion(session, user, *, now=None, commit=True):
 # 서버를 배포하면 하루 한 번 자동 실행하게 한다. 지금은 손으로: uv run python -m prometheus_mind.maintenance purge
 # 열쇠·세션을 먼저 지우고 사람을 지운다: DB의 CASCADE에만 맡기지 않는 이유는, SQLite(테스트)는 기본 설정에서
 # 외래 키 규칙을 검사하지 않아 CASCADE가 동작하지 않기 때문 (MySQL·SQLite 모두 같은 결과가 나오게)
-# 학습 기록을 DB로 옮기면(발표 뒤) 그 기록도 여기서 함께 지운다 (0019 3항: 기록까지 모두 삭제)
+# 학습 기록과 단원 시도도 함께 지운다 (0019 3항, 0024 5항)
 def purge_deleted_users(session, now=None):
     now = now or _utc_now()
     cutoff = now - DELETION_GRACE
@@ -327,8 +331,11 @@ def purge_deleted_users(session, now=None):
     for user in users:
         revoke_challenges(session, user.id)
         session.execute(delete(UserSession).where(UserSession.user_id == user.id))
+        session.execute(delete(LearningRecord).where(LearningRecord.user_id == user.id))
+        session.execute(delete(LessonAttempt).where(LessonAttempt.user_id == user.id))
         session.execute(delete(AuthIdentity).where(AuthIdentity.user_id == user.id))
-        session.execute(delete(LoginFailure).where(LoginFailure.email == user.email))
+        for table in (LoginFailure, EmailSendLog, EmailVerificationFailure, EmailVerificationCode, AuthChallenge):  # 회원 번호 없이 이메일로만 남은 줄 (0025)
+            session.execute(delete(table).where(table.email == user.email))
         session.delete(user)
     session.commit()
     return len(users)

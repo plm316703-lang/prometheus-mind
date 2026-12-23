@@ -19,8 +19,8 @@ question = dict(role="tutor", lesson_id="variables", independent=False, input="�
 
 
 @pytest.fixture(autouse=True)
-def isolated(tmp_path, monkeypatch):
-    monkeypatch.setenv("PROMETHEUS_DATA_DIR", str(tmp_path / "normal"))
+def isolated(sign_in, monkeypatch):
+    sign_in(client)  # 임시 DB의 임시 계정으로 로그인한다 (0024)
     monkeypatch.setattr(ollama.httpx2.AsyncClient, "post", forbidden)
     monkeypatch.setattr(ollama.httpx2.AsyncClient, "get", forbidden)  # LM Studio 모델 확인도 막는다
 
@@ -53,7 +53,7 @@ def test_lesson(fake_unit, tmp_path):
         assert client.get(path).status_code == 500
 
 
-def test_save(fake_unit, tmp_path, monkeypatch):
+def test_save(fake_unit):
     body = attempt()
     with ThreadPoolExecutor(4) as pool:
         results = list(pool.map(lambda _: client.post(url, json=body).json(), range(8)))
@@ -63,27 +63,16 @@ def test_save(fake_unit, tmp_path, monkeypatch):
     assert client.post(url, json=body | {"code": "다른 내용"}).status_code == 409
     assert client.post(url, json=attempt() | {"lesson_version": 2}).status_code == 409
     assert client.get("/api/records").json() == []
-    monkeypatch.setenv("PROMETHEUS_DATA_DIR", str(tmp_path / "demo"))
-    assert client.get(url).json() == []
-    monkeypatch.setenv("PROMETHEUS_DATA_DIR", str(tmp_path / "normal"))
-    assert TestClient(app).get(url).json() == [row]
+    assert client.get(url).json() == [row]
     assert {k: row[k] for k in body} == body
 
 
-def test_corrupt_and_replace_failure(fake_unit, tmp_path, monkeypatch):
-    assert client.post(url, json=attempt()).is_success
-    path = tmp_path / "normal/attempts.json"
-    original = path.read_bytes()
-
-    def fail(*args):
-        raise OSError
-
-    monkeypatch.setattr(practice.os, "replace", fail)
-    assert client.post(url, json=attempt()).status_code == 500
-    assert path.read_bytes() == original
-    path.write_bytes(b"[")
-    assert client.get(url).status_code == client.post(url, json=attempt()).status_code == 500
-    assert path.read_bytes() == b"["
+def test_corrupt_attempt_is_not_hidden(fake_unit, account_db):
+    body = attempt()
+    assert client.post(url, json=body).is_success
+    with account_db.begin() as conn:
+        conn.exec_driver_sql("UPDATE lesson_attempts SET body = '{}'")
+    assert client.get(url).status_code == client.post(url, json=body).status_code == 500
 
 
 def ask(**kwargs):
@@ -177,7 +166,7 @@ def test_repository_lesson_and_attempt():
     assert client.get(url).json() == [row]
 
 
-def test_legacy_attempt_omits_first_code(fake_unit, tmp_path):
+def test_legacy_attempt_omits_first_code(fake_unit, account_db):
     body = attempt()
     row = client.post(url, json=body).json()
     assert "first_code" not in row
@@ -186,7 +175,8 @@ def test_legacy_attempt_omits_first_code(fake_unit, tmp_path):
     assert client.post(url, json=attempt() | {"first_code": None}).status_code == 422
     assert client.post(url, json=attempt() | {"first_code": ""}).json()["first_code"] == ""
     assert client.get(url).json()[0] == row
-    assert json.loads((tmp_path / "normal/attempts.json").read_bytes())[0] == row
+    with account_db.connect() as conn:
+        assert json.loads(conn.exec_driver_sql("SELECT body FROM lesson_attempts ORDER BY seq").scalars().first()) == row
 
 
 def test_missing_required_unit(fake_unit, tmp_path):
@@ -196,7 +186,7 @@ def test_missing_required_unit(fake_unit, tmp_path):
         assert response.json() == {"detail": "단원 파일을 확인해 주세요."}
     response = client.post(url, json=attempt())
     assert response.status_code == 500
-    assert response.json() == {"detail": "단원 또는 학습 시도 파일을 확인해 주세요."}
+    assert response.json() == {"detail": "단원 파일 또는 저장된 학습 시도를 확인해 주세요."}
     assert client.post(url, json=attempt() | {"lesson_id": "unknown"}).status_code == 404
     assert client.get(url).json() == []
 

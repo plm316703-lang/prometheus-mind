@@ -11,10 +11,12 @@ from fastapi.testclient import TestClient  # 서버를 띄우지 않고 app에 �
 
 import prometheus_mind.api  # api 파일을 통째로 가져온다 (ENV_PATH를 바꿔치기하려고)
 import prometheus_mind.cases  # cases 파일을 통째로 가져온다 (CASES_DIR을 바꿔치기하려고)
-import prometheus_mind.store  # 다른 요청이 먼저 저장한 상황을 만든다 (update_record)
+from sqlalchemy import text  # 손상된 줄을 DB에 직접 만든다
+from sqlalchemy.orm import Session
 from prometheus_mind.api import app, load_env  # 시험할 API와 .env 읽기 함수
 from prometheus_mind.learn import new_record  # 정상 기록을 만든다
-from prometheus_mind.store import save_record  # 정상 기록을 저장한다
+from prometheus_mind.record_store import save_record, update_record  # 정상 기록을 저장하고, 다른 요청의 저장을 흉내 낸다
+from prometheus_mind.tables import LearningRecord
 
 
 client = TestClient(app)  # 문을 열지 않는 시험용 클라이언트 (lifespan이 실행되지 않아 진짜 .env를 읽지 않는다)
@@ -60,78 +62,89 @@ def test_lifespan_loads_env_file_on_startup(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------
 # GET /api/records: 저장된 학습 기록 목록 (0013, 0014)
-# 모든 테스트는 PROMETHEUS_DATA_DIR를 임시 폴더로 바꿔서 진짜 my_data를 건드리지 않는다.
+# 모든 테스트는 임시 SQLite와 로그인한 임시 계정을 쓴다 (0024). 진짜 DB와 my_data를 건드리지 않는다.
 # client는 lifespan을 열지 않으므로 진짜 .env도 읽지 않는다.
 # ---------------------------------------------------------------
-DAMAGED_DETAIL = "기록 파일이 손상되어 읽을 수 없습니다. 원본 파일은 바꾸지 않았습니다."  # 500 응답의 정해 둔 문구
+DAMAGED_DETAIL = "저장된 기록이 손상되어 읽을 수 없습니다. 원본은 바꾸지 않았습니다."  # 500 응답의 정해 둔 문구
+
+
+class Records:  # 로그인한 임시 계정의 기록을 준비하고 들여다본다
+    def __init__(self, engine, user_id):
+        self.engine, self.user_id = engine, user_id
+
+    def save(self, record):
+        with Session(self.engine) as db:
+            save_record(db, self.user_id, record)
+
+    def put(self, body, revision=0):  # 옛 기록처럼 저장 함수를 거치지 않은 줄
+        with Session(self.engine) as db:
+            db.add(LearningRecord(user_id=self.user_id, record_id=body["id"], revision=revision, body=body))
+            db.commit()
+
+    def damage(self, data):  # 정상 기록 한 건의 내용을 망가뜨린다
+        record = new_record("손상", "")
+        self.save(record)
+        with self.engine.begin() as conn:
+            conn.execute(text("UPDATE learning_records SET body = :data"), {"data": data})
+        return record
+
+    def rows(self):  # 저장된 그대로 (바뀌지 않았는지 비교할 때 쓴다)
+        with self.engine.connect() as conn:
+            return conn.exec_driver_sql("SELECT * FROM learning_records ORDER BY seq").all()
 
 
 @pytest.fixture
-def records_path(tmp_path, monkeypatch):  # 테스트 전용 기록 위치를 돌려준다
-    monkeypatch.setenv("PROMETHEUS_DATA_DIR", str(tmp_path))  # store.default_path()가 임시 폴더를 보게 한다
-    return tmp_path / "records.json"
+def records(account_db, sign_in):
+    return Records(account_db, sign_in(client))
 
 
-# 기록 파일이 없으면 빈 목록
-def test_get_records_returns_empty_list_when_file_missing(records_path):
+# 기록이 없으면 빈 목록
+def test_get_records_returns_empty_list_without_records(records):
     response = client.get("/api/records")
     assert response.status_code == 200
     assert response.json() == []
 
 
 # 저장한 기록을 저장된 순서 그대로 돌려준다
-def test_get_records_returns_saved_records_in_order(records_path):
+def test_get_records_returns_saved_records_in_order(records):
     first = new_record("리스트", "점프 투 파이썬")  # 먼저 저장할 기록
     second = new_record("반복문", "점프 투 파이썬")  # 나중에 저장할 기록
-    save_record(first, records_path)
-    save_record(second, records_path)
+    records.save(first)
+    records.save(second)
     response = client.get("/api/records")
     assert response.status_code == 200
     assert response.json() == [first, second]  # 내용과 순서가 모두 같다
 
 
 # 옛 기록은 빈 칸을 채우지 않고 그대로 돌려주고, 파일도 바꾸지 않는다 (0007 4항)
-def test_get_records_returns_legacy_record_unchanged(records_path):
+def test_get_records_returns_legacy_record_unchanged(records):
     legacy = {"id": "old-1", "schema_version": 1, "topic": "옛 기록", "questions": [], "reviews": []}  # opened_helps·revision 없음
-    records_path.write_text(json.dumps([legacy], ensure_ascii=False), encoding="utf-8")
-    before = records_path.read_bytes()  # 요청 전 원본
+    records.put(legacy)
+    before = records.rows()  # 요청 전 원본
     response = client.get("/api/records")
     assert response.status_code == 200
     assert response.json() == [legacy]  # opened_helps, revision 칸이 생기지 않았다
-    assert records_path.read_bytes() == before  # 파일도 그대로다
+    assert records.rows() == before  # 파일도 그대로다
 
 
-# 기록 한 건의 구조가 이상해도 걸러내지 않고 저장된 전체를 돌려준다 (일부만 골라 내보내지 않음, 0014)
-def test_get_records_does_not_filter_odd_records(records_path):
-    odd = [{"topic": "필수 칸 없음"}, "글자 기록"]  # 기록 한 건의 구조 이상은 손상이 아니다
-    records_path.write_text(json.dumps(odd, ensure_ascii=False), encoding="utf-8")
-    response = client.get("/api/records")
-    assert response.status_code == 200
-    assert response.json() == odd
+# 칸이 빠진 기록도 걸러내지 않고 저장된 그대로 돌려준다 (0014)
+def test_get_records_does_not_filter_odd_records(records):
+    odd = {"id": "odd", "topic": "필수 칸 없음"}
+    records.put(odd)
+    assert client.get("/api/records").json() == [odd]
 
 
-# 기록 파일이 손상되면 500과 정해 둔 문구. 경로·예외 메시지·기록 내용은 응답에 없고, 원본은 그대로 (0014)
-@pytest.mark.parametrize(
-    "data",
-    [
-        pytest.param(b'[{"answer": "secret-note",}]', id="syntax-error"),
-        pytest.param('[{"answer": "secret-note"}]'.encode("cp949") + b"\xff", id="not-utf8"),
-        pytest.param(b'{"answer": "secret-note"}', id="dict"),
-        pytest.param(b"null", id="null"),
-        pytest.param(b"true", id="true"),
-        pytest.param(b"", id="empty-file"),                          # 빈 파일
-        pytest.param(b'\xef\xbb\xbf[{"answer": "secret-note"}]', id="utf8-bom"),   # BOM 뒤에 기록 내용을 넣어 노출 검사까지 받게 한다
-    ],
-)
-def test_get_records_returns_500_when_file_damaged(records_path, data):
-    records_path.write_bytes(data)  # 손상된 파일을 만든다
-    response = client.get("/api/records")
+# 한 건이라도 읽을 수 없으면 500과 정해 둔 문구. 정상 기록만 골라 주지 않고, 원본은 그대로 (0014)
+@pytest.mark.parametrize("path", ["/api/records", "/api/reviews/today"])
+@pytest.mark.parametrize("data", ['{"answer": "secret-note",}', '["secret-note"]', "null", "true", ""])
+def test_damaged_record_returns_500(records, path, data):
+    records.damage(data)
+    records.save(new_record("정상", ""))
+    before = records.rows()
+    response = client.get(path)
     assert response.status_code == 500
-    assert response.json() == {"detail": DAMAGED_DETAIL}  # 빈 목록이나 일부 기록이 아니라 정해 둔 문구만
-    assert str(records_path.parent) not in response.text  # 파일 경로가 없다
-    assert "secret-note" not in response.text  # 기록 내용이 없다
-    assert "JSONDecodeError" not in response.text and "codec" not in response.text  # 내부 예외 메시지가 없다
-    assert records_path.read_bytes() == data  # 원본은 그대로다
+    assert response.json() == {"detail": DAMAGED_DETAIL}
+    assert records.rows() == before
 
 
 # 엔드포인트는 async def가 아니라 def다 (store.py가 파일을 기다리는 함수라서, 0013)
@@ -164,58 +177,41 @@ def test_today_returns_server_date():
     assert prometheus_mind.api._today() == date.today()
 
 
-# 기록 파일이 없으면 빈 목록
-def test_get_reviews_today_returns_empty_list_when_file_missing(records_path, fixed_today):
+# 기록이 없으면 빈 목록
+def test_get_reviews_today_returns_empty_list_without_records(records, fixed_today):
     response = client.get("/api/reviews/today")
     assert response.status_code == 200
     assert response.json() == []
 
 
 # 복습할 차수가 있는 기록만, 저장된 순서대로, 기록 전체와 차수를 묶어 돌려준다. 파일은 바꾸지 않는다
-def test_get_reviews_today_returns_due_records_with_days(records_path, fixed_today):
+def test_get_reviews_today_returns_due_records_with_days(records, fixed_today):
     a = _record_created_at("for반복문", "2026-12-07T23:30:00+09:00")  # 12-11 기준 1·3일 차 남음
     b = _record_created_at("while문", "2026-12-11T09:00:00+09:00")  # 오늘 만듦 → 복습할 것 없음
     c = _record_created_at("리스트", "2026-12-04T09:00:00+09:00")  # 1·3·7일 차 모두 남음 (밀린 복습)
     for record in (a, b, c):
-        save_record(record, records_path)
-    before = records_path.read_bytes()  # 요청 전 파일
+        records.save(record)
+    before = records.rows()  # 요청 전 파일
     response = client.get("/api/reviews/today")
     assert response.status_code == 200
     assert response.json() == [
         {"record": a, "days": [1, 3]},
         {"record": c, "days": [1, 3, 7]},
     ]  # b는 빠지고, 기록은 지난 답까지 전체 그대로
-    assert records_path.read_bytes() == before  # 읽기만 했다
+    assert records.rows() == before  # 읽기만 했다
 
 
 # 완료한 차수는 빠지고, skip한 차수는 남는다 (0008)
-def test_get_reviews_today_keeps_skipped_day(records_path, fixed_today):
+def test_get_reviews_today_keeps_skipped_day(records, fixed_today):
     record = _record_created_at("딕셔너리", "2026-12-07T23:30:00+09:00")  # 1·3일 차가 예정
     record["reviews"] = [
         {"day": 1, "done_at": "2026-12-08T20:00:00+09:00", "result": "pass"},  # 1일 차 완료
         {"day": 3, "done_at": "2026-12-10T20:00:00+09:00", "result": "skip"},  # 3일 차는 건너뜀
     ]
-    save_record(record, records_path)
+    records.save(record)
     response = client.get("/api/reviews/today")
     assert response.status_code == 200
     assert response.json() == [{"record": record, "days": [3]}]
-
-
-# 기록 파일이 손상되면 /api/records와 같은 500과 정해 둔 문구 (0014)
-@pytest.mark.parametrize(
-    "data",
-    [
-        pytest.param(b'[{"answer": "secret-note",}]', id="syntax-error"),
-        pytest.param(b'{"answer": "secret-note"}', id="dict"),
-    ],
-)
-def test_get_reviews_today_returns_500_when_file_damaged(records_path, fixed_today, data):
-    records_path.write_bytes(data)
-    response = client.get("/api/reviews/today")
-    assert response.status_code == 500
-    assert response.json() == {"detail": DAMAGED_DETAIL}
-    assert "secret-note" not in response.text  # 기록 내용이 없다
-    assert records_path.read_bytes() == data  # 원본은 그대로다
 
 
 # 엔드포인트는 def다 (0013)
@@ -267,7 +263,7 @@ def test_get_case_is_not_async():
 
 # ---------------------------------------------------------------
 # POST /api/records: 첫 학습 기록 저장 (0017 발표 준비)
-# 모든 테스트는 records_path로 PROMETHEUS_DATA_DIR를 임시 폴더로 바꾼다 (진짜 my_data를 건드리지 않음).
+# 모든 테스트는 임시 DB(records)만 쓴다.
 # 사례는 실제 cases/review-today.json을 읽기만 한다.
 # ---------------------------------------------------------------
 def _valid_body():  # 사례·도움·작성자까지 모두 들어간 정상 요청 본문
@@ -291,7 +287,7 @@ def _valid_body():  # 사례·도움·작성자까지 모두 들어간 정상 �
 
 
 # 정상 요청이면 201과 저장된 기록 전체를 돌려주고, GET /api/records로 같은 기록을 읽을 수 있다
-def test_post_record_returns_201_and_saved_record(records_path):
+def test_post_record_returns_201_and_saved_record(records):
     response = client.post("/api/records", json=_valid_body())
     assert response.status_code == 201
     saved = response.json()
@@ -323,7 +319,7 @@ def test_post_record_returns_201_and_saved_record(records_path):
 
 
 # 사례 없이 공부한 기록도 저장된다 (case, opened_helps, open_questions 생략)
-def test_post_record_without_case(records_path):
+def test_post_record_without_case(records):
     body = _valid_body()
     del body["case"], body["opened_helps"], body["open_questions"]
     response = client.post("/api/records", json=body)
@@ -334,7 +330,7 @@ def test_post_record_without_case(records_path):
 
 
 # 같은 요청을 두 번 보내면 id가 다른 기록 두 건이 저장된다 (POST는 새로 만들기. 중복을 막지 않는다는 것을 분명히 한다)
-def test_post_same_body_twice_creates_two_records(records_path):
+def test_post_same_body_twice_creates_two_records(records):
     first = client.post("/api/records", json=_valid_body())
     second = client.post("/api/records", json=_valid_body())
     assert first.status_code == 201 and second.status_code == 201
@@ -375,10 +371,10 @@ def _with(path, value):  # 칸 하나의 값만 바꾼 본문. path는 ["exercis
     pytest.param(_with(["case", "version"], True), id="bool-version"),
     pytest.param(_with(["case", "id"], "../my_data/records"), id="path-in-case-id"),  # 경로 문자 차단
 ])
-def test_post_record_returns_422_for_bad_body(records_path, body):
+def test_post_record_returns_422_for_bad_body(records, body):
     response = client.post("/api/records", json=body)
     assert response.status_code == 422
-    assert not records_path.exists()  # 저장하지 않았다
+    assert not records.rows()  # 저장하지 않았다
 
 
 # 사례 파일이 없으면 404, 버전이 다르면 400, 사례에 없는 도움이면 400. 정해 둔 문구만 보내고 저장하지 않는다
@@ -389,26 +385,15 @@ def test_post_record_returns_422_for_bad_body(records_path, body):
     pytest.param(_with(["case"], None), 400, "기록에 연결된 사례가 없습니다.", id="help-without-case"),
     pytest.param(_with(["questions", 0, "written_by", 0, "did"], " "), 400, "작성자의 did 칸에 내용을 입력하세요.", id="blank-writer-did"),
 ])
-def test_post_record_returns_4xx_for_rule_violation(records_path, body, status, detail):
+def test_post_record_returns_4xx_for_rule_violation(records, body, status, detail):
     response = client.post("/api/records", json=body)
     assert response.status_code == status
     assert response.json() == {"detail": detail}
-    assert not records_path.exists()
-
-
-# 기록 파일이 손상되어 있으면 500과 정해 둔 문구. 새 기록을 쓰지 않고 원본은 그대로 (0014)
-def test_post_record_returns_500_when_records_file_damaged(records_path):
-    data = b'[{"answer": "secret-note",}]'
-    records_path.write_bytes(data)
-    response = client.post("/api/records", json=_valid_body())
-    assert response.status_code == 500
-    assert response.json() == {"detail": DAMAGED_DETAIL}
-    assert str(records_path.parent) not in response.text and "secret-note" not in response.text
-    assert records_path.read_bytes() == data
+    assert not records.rows()
 
 
 # 사례 파일이 깨졌으면 500과 사례 문구. 경로를 내보내지 않고 저장하지 않는다
-def test_post_record_returns_500_when_case_file_damaged(records_path, tmp_path, monkeypatch):
+def test_post_record_returns_500_when_case_file_damaged(records, tmp_path, monkeypatch):
     cases_dir = tmp_path / "cases"
     cases_dir.mkdir()
     (cases_dir / "review-today.json").write_text("{깨진", encoding="utf-8")
@@ -416,7 +401,7 @@ def test_post_record_returns_500_when_case_file_damaged(records_path, tmp_path, 
     response = client.post("/api/records", json=_valid_body())
     assert response.status_code == 500
     assert response.json() == {"detail": "사례 파일을 읽을 수 없습니다."}
-    assert not records_path.exists()
+    assert not records.rows()
 
 
 # 엔드포인트는 def다 (0013)
@@ -426,12 +411,12 @@ def test_create_record_is_not_async():
 
 # ---------------------------------------------------------------
 # POST /api/records/{record_id}/reviews: 복습 결과 덧붙이기 (0017 발표 준비)
-# 모든 테스트는 records_path로 PROMETHEUS_DATA_DIR를 임시 폴더로 바꾼다 (진짜 my_data를 건드리지 않음).
+# 모든 테스트는 임시 DB(records)만 쓴다.
 # 기록은 12-07에 만든 것으로 고정하고, 오늘은 TODAY(12-11)로 고정한다 → 1·3일 차가 "오늘의 복습"에 보인다.
 # ---------------------------------------------------------------
-def _saved_record(records_path):  # 12-07에 만든 정상 기록 한 건을 저장하고 돌려준다 (revision 1)
+def _saved_record(records):  # 12-07에 만든 정상 기록 한 건을 저장하고 돌려준다 (revision 1)
     record = _record_created_at("for반복문", "2026-12-07T23:30:00+09:00")
-    save_record(record, records_path)
+    records.save(record)
     return record
 
 
@@ -440,8 +425,8 @@ def _reviews_url(record):  # 기록 한 건의 복습 결과 주소
 
 
 # 정상 요청이면 201과 바뀐 기록 전체. GET /api/records에 그대로 보이고, 오늘의 복습에서 그 차수가 빠진다
-def test_post_review_returns_201_and_updated_record(records_path, fixed_today):
-    record = _saved_record(records_path)
+def test_post_review_returns_201_and_updated_record(records, fixed_today):
+    record = _saved_record(records)
     assert client.get("/api/reviews/today").json()[0]["days"] == [1, 3]  # 요청 전: 1·3일 차가 남아 있다
     response = client.post(_reviews_url(record), json={"day": 1, "result": "pass"})
     assert response.status_code == 201
@@ -456,19 +441,19 @@ def test_post_review_returns_201_and_updated_record(records_path, fixed_today):
 # 같은 차수에 완료 결과를 두 번 내면 400이고, 첫 결과와 파일이 그대로다 (중복 요청 포함, MVP 복습 결과 규칙)
 @pytest.mark.parametrize("first", ["pass", "fail"])  # fail도 완료다
 @pytest.mark.parametrize("second", ["pass", "fail", "skip"])  # 완료 뒤에는 skip도 낼 수 없다
-def test_post_review_rejects_day_already_completed(records_path, first, second):
-    record = _saved_record(records_path)
+def test_post_review_rejects_day_already_completed(records, first, second):
+    record = _saved_record(records)
     assert client.post(_reviews_url(record), json={"day": 1, "result": first}).status_code == 201
-    before = records_path.read_bytes()  # 첫 결과가 저장된 파일
+    before = records.rows()  # 첫 결과가 저장된 파일
     response = client.post(_reviews_url(record), json={"day": 1, "result": second})
     assert response.status_code == 400
     assert response.json() == {"detail": "이미 기록된 복습 차수입니다."}
-    assert records_path.read_bytes() == before  # 첫 결과가 그대로 남았다
+    assert records.rows() == before  # 첫 결과가 그대로 남았다
 
 
 # skip은 완료가 아니라서 skip → skip → pass 순서로 모두 받는다. pass 전까지 그 차수는 오늘의 복습에 남는다 (0008)
-def test_post_review_allows_skip_then_pass(records_path, fixed_today):
-    record = _saved_record(records_path)
+def test_post_review_allows_skip_then_pass(records, fixed_today):
+    record = _saved_record(records)
     for _ in range(2):
         response = client.post(_reviews_url(record), json={"day": 1, "result": "skip"})
         assert response.status_code == 201
@@ -481,25 +466,25 @@ def test_post_review_allows_skip_then_pass(records_path, fixed_today):
     assert client.get("/api/reviews/today").json()[0]["days"] == [3]
 
 
-# 파일에 없는 기록이면 404. 파일이 없을 때도 404이고 새로 만들지 않는다
-def test_post_review_returns_404_for_unknown_record(records_path):
+# 없는 기록이면 404이고 새로 만들지 않는다
+def test_post_review_returns_404_for_unknown_record(records):
     url = f"/api/records/{uuid.uuid4()}/reviews"
     response = client.post(url, json={"day": 1, "result": "pass"})
     assert response.status_code == 404
     assert response.json() == {"detail": "요청한 기록이 없습니다."}
-    assert not records_path.exists()  # 파일이 없을 때 새로 만들지 않았다
-    _saved_record(records_path)  # 다른 기록이 있어도
-    before = records_path.read_bytes()
+    assert not records.rows()
+    _saved_record(records)  # 다른 기록이 있어도
+    before = records.rows()
     assert client.post(url, json={"day": 1, "result": "pass"}).status_code == 404
-    assert records_path.read_bytes() == before
+    assert records.rows() == before
 
 
 # 주소의 기록 ID가 UUID가 아니면 422 (경로 문자도 여기서 막힌다)
 @pytest.mark.parametrize("bad_id", ["not-a-uuid", "old-1", "123e4567-e89b-12d3-a456-42661417400z", "1234"])
-def test_post_review_returns_422_for_bad_record_id(records_path, bad_id):
+def test_post_review_returns_422_for_bad_record_id(records, bad_id):
     response = client.post(f"/api/records/{bad_id}/reviews", json={"day": 1, "result": "pass"})
     assert response.status_code == 422
-    assert not records_path.exists()
+    assert not records.rows()
 
 
 # 본문 모양이 틀리면 422이고 파일은 그대로다. done_at·revision은 서버가 정하므로 보낼 수 없다
@@ -520,62 +505,49 @@ def test_post_review_returns_422_for_bad_record_id(records_path, bad_id):
     pytest.param({"day": 1, "result": "pass", "revision": 1}, id="client-sends-revision"),
     pytest.param({"day": 1, "result": "pass", "reviews": []}, id="client-sends-reviews"),  # 지난 복습을 바꿀 길이 없다
 ])
-def test_post_review_returns_422_for_bad_body(records_path, body):
-    record = _saved_record(records_path)
-    before = records_path.read_bytes()
+def test_post_review_returns_422_for_bad_body(records, body):
+    record = _saved_record(records)
+    before = records.rows()
     response = client.post(_reviews_url(record), json=body)
     assert response.status_code == 422
-    assert records_path.read_bytes() == before
+    assert records.rows() == before
 
 
-# 기록 파일이 손상되면 500과 정해 둔 문구. 경로·기록 내용을 내보내지 않고 원본은 그대로 (0014)
-def test_post_review_returns_500_when_file_damaged(records_path):
-    data = b'[{"answer": "secret-note",}]'
-    records_path.write_bytes(data)
-    response = client.post(f"/api/records/{uuid.uuid4()}/reviews", json={"day": 1, "result": "pass"})
+# 기록이 손상되면 500과 정해 둔 문구. 원본은 그대로 (0014)
+def test_post_review_returns_500_when_record_damaged(records):
+    record = records.damage('["secret-note"]')
+    before = records.rows()
+    response = client.post(_reviews_url(record), json={"day": 1, "result": "pass"})
     assert response.status_code == 500
     assert response.json() == {"detail": DAMAGED_DETAIL}
-    assert str(records_path.parent) not in response.text and "secret-note" not in response.text
-    assert records_path.read_bytes() == data
-
-
-# 같은 ID의 기록이 여러 건이면 하나를 임의로 고르지 않고 409. 파일은 그대로 (0012)
-def test_post_review_returns_409_for_duplicate_ids(records_path):
-    record = new_record("복습", "원본")
-    copies = [{**record, "revision": 1}, {**record, "topic": "다른 사본", "revision": 1}]
-    records_path.write_text(json.dumps(copies, ensure_ascii=False), encoding="utf-8")
-    before = records_path.read_bytes()
-    response = client.post(_reviews_url(record), json={"day": 1, "result": "pass"})
-    assert response.status_code == 409
-    assert response.json() == {"detail": prometheus_mind.api.RECORD_DUPLICATE_DETAIL}
-    assert records_path.read_bytes() == before
+    assert records.rows() == before
 
 
 # 읽은 뒤 저장하기 전에 다른 요청이 먼저 저장하면 409. 먼저 저장된 결과를 덮어쓰지 않는다 (0011)
-def test_post_review_returns_409_when_record_changed_meanwhile(records_path, monkeypatch):
-    record = _saved_record(records_path)
-    real_load = prometheus_mind.api.load_records
+def test_post_review_returns_409_when_record_changed_meanwhile(records, monkeypatch):
+    record = _saved_record(records)
+    real_load = prometheus_mind.api.load_record
 
-    def load_then_other_request_saves():  # 이 요청이 읽은 직후, 다른 요청이 3일 차 fail을 먼저 저장한 상황
-        records = real_load()
-        other = json.loads(records_path.read_text(encoding="utf-8"))[0]
-        other["reviews"].append({"day": 3, "done_at": "2026-12-10T20:00:00+09:00", "result": "fail"})
-        prometheus_mind.store.update_record(other, records_path)  # revision 1 → 2
-        return records  # 이 요청은 revision 1인 옛 사본을 들고 있다
+    def load_then_other_request_saves(*args):  # 이 요청이 읽은 직후, 다른 요청이 3일 차 fail을 먼저 저장한 상황
+        mine = real_load(*args)
+        with Session(records.engine) as other_db:
+            other = real_load(other_db, records.user_id, record["id"])
+            other["reviews"].append({"day": 3, "done_at": "2026-12-10T20:00:00+09:00", "result": "fail"})
+            update_record(other_db, records.user_id, other)  # revision 1 → 2
+        return mine  # 이 요청은 revision 1인 옛 사본을 들고 있다
 
-    monkeypatch.setattr(prometheus_mind.api, "load_records", load_then_other_request_saves)
+    monkeypatch.setattr(prometheus_mind.api, "load_record", load_then_other_request_saves)
     response = client.post(_reviews_url(record), json={"day": 1, "result": "pass"})
     assert response.status_code == 409
     assert response.json() == {"detail": prometheus_mind.api.RECORD_CONFLICT_DETAIL}
-    assert response.json()["detail"] != prometheus_mind.api.RECORD_DUPLICATE_DETAIL  # 화면이 두 409를 구분할 수 있다 (0013)
-    saved = json.loads(records_path.read_text(encoding="utf-8"))[0]
+    saved = client.get("/api/records").json()[0]
     assert saved["revision"] == 2 and [r["day"] for r in saved["reviews"]] == [3]  # 먼저 저장된 결과만 있다
 
 
 # 수정 번호가 없는 옛 기록도 복습 결과를 붙일 수 있다. 번호는 1이 되고 형식 버전은 그대로 (0011, MVP 4.4)
-def test_post_review_on_legacy_record(records_path):
+def test_post_review_on_legacy_record(records):
     legacy = {"id": str(uuid.uuid4()), "schema_version": 1, "created_at": "2026-12-01T09:00:00+09:00", "topic": "옛 기록", "questions": [], "reviews": []}
-    records_path.write_text(json.dumps([legacy], ensure_ascii=False), encoding="utf-8")
+    records.put(legacy)
     response = client.post(_reviews_url(legacy), json={"day": 1, "result": "fail"})
     assert response.status_code == 201
     saved = response.json()
@@ -584,14 +556,14 @@ def test_post_review_on_legacy_record(records_path):
 
 
 # reviews 칸이 없는 이상한 기록에는 칸을 새로 만들지 않고 400. 파일은 그대로
-def test_post_review_returns_400_when_record_has_no_reviews(records_path):
+def test_post_review_returns_400_when_record_has_no_reviews(records):
     odd = {"id": str(uuid.uuid4()), "topic": "복습 칸 없음"}
-    records_path.write_text(json.dumps([odd], ensure_ascii=False), encoding="utf-8")
-    before = records_path.read_bytes()
+    records.put(odd)
+    before = records.rows()
     response = client.post(_reviews_url(odd), json={"day": 1, "result": "pass"})
     assert response.status_code == 400
     assert response.json() == {"detail": prometheus_mind.api.REVIEWS_MISSING_DETAIL}
-    assert records_path.read_bytes() == before
+    assert records.rows() == before
 
 
 # 엔드포인트는 def다 (0013)

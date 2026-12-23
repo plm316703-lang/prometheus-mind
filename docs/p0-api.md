@@ -115,9 +115,9 @@ run 결과는 Promise<{stdout:string,stderr:string,error:{type:string,message:st
 모델을 자동 설치하지 않는다. 현재 입력은 로컬 모델 정보 확인 후 전송한다.
 Ollama 자체의 구성과 로깅은 이 앱이 제어하지 않는다. 신뢰하는 로컬 서버를 사용한다.
 
-일반 실행은 local_data, --demo는 demo_data에 attempts.json을 보존한다.
---demo-reset은 시연 시도를 지우고 기존 복습 기록을 시연 원본으로 복원한다.
-저장 잠금은 기존 기록처럼 단일 서버 프로세스 기준이다. 같은 폴더를 여러 서버에서 동시에 쓰지 않는다.
+일반 실행은 MySQL의 로그인한 계정에 저장한다 (0024). 켜기 전에 `docker compose up -d`와 `uv run alembic upgrade head`가 필요하다.
+--demo는 demo_data/demo.db(SQLite)와 시연 계정을 쓴다. 계정은 실행할 때 터미널에 나온다.
+--demo-reset은 시연 DB를 지우고 시연 원본으로 다시 만든다.
 독립 수행 여부와 도움 내역은 화면이 전달한 자기보고이며 서버에서 따로 채점하지 않는다.
 
 설치된 모델이 있다면 별도 터미널에서 아래처럼 실행한다. 두 경로는 설치 위치에 맞게 바꾼다.
@@ -130,3 +130,38 @@ OLLAMA_BIN=/path/to/bin/ollama OLLAMA_MODELS=/path/to/models ./serve-local.sh
 이 경우 기존 서버의 신원을 확인하기 전까지 도움 요청과 예열을 하지 않는다.
 종료는 해당 터미널에서 Ctrl+C를 누른다. 질문 형식 검사에 실패하면 사전 작성 문구로 바꾼다.
 형식 검사로 의미상 정답 노출이나 사실 오류를 완전히 걸러낼 수는 없다.
+
+## 로그인이 필요한 API (0024, 화면이 맞춰야 할 것)
+
+| 주소 | 로그인하지 않으면 |
+|---|---|
+| `GET·POST /api/records`, `POST /api/records/{id}/reviews`, `GET /api/reviews/today` | 401 |
+| `GET·POST /api/attempts` | 401 |
+| `POST /api/tutor`, `POST /api/tutor/passages` | 401 |
+| `GET /api/lessons/{id}`, `GET /api/cases/{id}`, `GET /api/health` | 그대로 공개 |
+
+- 401 본문은 다른 로그인 API와 같다: `{"detail": "로그인이 필요합니다.", "code": "NOT_AUTHENTICATED"}`
+- 주소, 요청 본문, 성공 응답의 모양은 바뀌지 않는다. 화면은 `user_id`를 보내지 않는다.
+- 없는 기록과 남의 기록은 똑같이 404다. 단원 시도의 id가 남의 것과 겹쳐도 내 기록으로 저장된다.
+- 기록이 손상됐을 때의 500 문구가 "저장된 기록이 손상되어 읽을 수 없습니다. 원본은 바꾸지 않았습니다."로 바뀐다.
+- 같은 id가 여러 건일 때의 409는 없어진다. DB가 중복을 막는다.
+- 내 데이터 내려받기는 `format_version` 2다. `learning_records`와 `lesson_attempts`가 목록으로 들어간다.
+- 학습 중에 401을 받아도 쓰던 내용을 지우지 않는다. 다시 로그인한 뒤 같은 id로 저장할 수 있다.
+- 한 브라우저에서 계정을 바꾸면 앞 사람의 기록이나 쓰던 내용이 화면과 브라우저 저장소에 남지 않아야 한다.
+
+## 화면이 알던 상태와 다를 때 (0025)
+
+| 화면이 보내는 헤더 | 어디에 | 다르면 |
+|---|---|---|
+| `X-Prometheus-User: <로그인한 사람의 id>` | 기록·복습·시도·튜터의 모든 요청(GET 포함) | 409, `code`는 `ACCOUNT_CHANGED`. 아무것도 읽거나 저장하지 않는다 |
+| `If-Match: "<기록의 revision>"` (없으면 `"0"`) | `POST /api/records/{id}/reviews` | 409. 다른 탭에서 먼저 바꾼 기록이다 |
+
+- id는 `GET /api/auth/me`가 준 값이다. 이 헤더는 로그인을 대신하지 않는다. 로그인하지 않았으면 그대로 401이다.
+- 헤더가 없으면 서버가 비교할 수 없어 예전처럼 처리한다. 그래서 화면은 늘 보내야 한다.
+
+## 요청 제한 (0025)
+
+| 상태 | code | 언제 | 화면이 할 일 |
+|---|---|---|---|
+| 413 | `REQUEST_TOO_LARGE` | 요청 하나가 512KB를 넘음 | 쓰던 내용을 지우지 않고 줄여 달라고 안내 |
+| 429 | `RATE_LIMITED` | 계정마다 저장 1시간 60번, 튜터·단원 찾기 10분 60번 초과 | 쓰던 내용을 지우지 않고 잠시 뒤 다시 하도록 안내 |

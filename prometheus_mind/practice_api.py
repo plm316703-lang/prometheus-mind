@@ -1,8 +1,10 @@
 import asyncio
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
-from prometheus_mind import lesson_scope, lesson_search, local_ai, practice
+from prometheus_mind import attempt_store, lesson_scope, lesson_search, local_ai, practice
+from prometheus_mind.auth_api import current_user, saving_user, tutor_login
+from prometheus_mind.db import get_db
 from prometheus_mind.lesson_scope import OutsideNotice
 from prometheus_mind.lesson_search import PassageRequest, PassageResponse
 from prometheus_mind.practice import Attempt, AttemptRequest, Lesson, TutorRequest, TutorResponse
@@ -43,7 +45,7 @@ async def ask(body: TutorRequest) -> TutorResponse | OutsideNotice | None:
     return await local_ai.query(body, related)
 
 
-@router.post("/tutor")
+@router.post("/tutor", dependencies=[Depends(tutor_login)])
 async def tutor(body: TutorRequest, request: Request) -> TutorResponse | OutsideNotice:
     if body.independent:
         raise HTTPException(403, "독립 수행 중에는 도움을 받을 수 없습니다.")
@@ -62,7 +64,7 @@ async def tutor(body: TutorRequest, request: Request) -> TutorResponse | Outside
 
 
 # 「더 도움받기」: 질문과 관련 있는 단원 원문을 출처와 함께 돌려준다
-@router.post("/tutor/passages")
+@router.post("/tutor/passages", dependencies=[Depends(tutor_login)])
 async def passages(body: PassageRequest) -> PassageResponse:
     if body.independent:
         raise HTTPException(403, "독립 수행 중에는 도움을 받을 수 없습니다.")
@@ -74,20 +76,20 @@ async def passages(body: PassageRequest) -> PassageResponse:
 
 
 @router.get("/attempts")
-def attempts() -> list[Attempt]:
+def attempts(user=Depends(current_user), db=Depends(get_db)) -> list[Attempt]:
     try:
-        return practice.list_attempts()
-    except (ValueError, OSError):
-        raise HTTPException(500, "학습 시도 파일을 읽을 수 없습니다.")
+        return attempt_store.list_attempts(db, user.id)
+    except ValueError:
+        raise HTTPException(500, "저장된 학습 시도를 읽을 수 없습니다.")
 
 
 @router.post("/attempts")
-def save(body: AttemptRequest) -> Attempt:
+def save(body: AttemptRequest, user=Depends(saving_user), db=Depends(get_db)) -> Attempt:
     try:
-        return practice.save_attempt(body)
+        return attempt_store.save_attempt(db, user.id, body)
     except practice.Conflict as exc:
         raise HTTPException(409, str(exc))
     except practice.UnknownLesson:
         raise HTTPException(404, "단원을 찾을 수 없습니다.")
     except (ValueError, OSError):
-        raise HTTPException(500, "단원 또는 학습 시도 파일을 확인해 주세요.")
+        raise HTTPException(500, "단원 파일 또는 저장된 학습 시도를 확인해 주세요.")

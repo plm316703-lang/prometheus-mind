@@ -31,7 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from fastapi import BackgroundTasks, APIRouter, Depends, HTTPException, Request, Response, Path as ApiPath
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from prometheus_mind.db import get_db
+from prometheus_mind.db import get_db, leave_db
 from datetime import datetime, timezone
 from prometheus_mind.accounts import (
     DELETION_GRACE, as_utc, normalize_email, register_user, authenticate, change_password, reset_password, request_deletion, cancel_deletion,
@@ -43,13 +43,18 @@ from prometheus_mind.auth_sessions import (
     session_id_for_token, list_sessions, revoke_session, lock_session, record_password_failure,
 )
 from sqlalchemy import select
-from prometheus_mind.tables import AuthIdentity, User, UserSession
+from prometheus_mind.tables import AuthIdentity, LessonAttempt, User, UserSession
+from prometheus_mind.record_store import load_records
+from prometheus_mind.security import RateLimit
+from prometheus_mind.store import RecordFileError
 
-EXPORT_FORMAT_VERSION = 1  # 내보내기 파일 모양이 바뀌면 올린다 (다른 프로그램이 이 숫자를 보고 읽는 법을 정한다)
+EXPORT_FORMAT_VERSION = 2  # 2: 학습 기록과 단원 시도가 들어감 (0024). 내보내기 파일 모양이 바뀌면 올린다 (다른 프로그램이 이 숫자를 보고 읽는 법을 정한다)
 
 router = APIRouter(prefix="/api/auth")
 
 COOKIE_NAME = "prometheus_session"
+SAVE_LIMIT = RateLimit(60, 3600)  # 계정마다 기록·복습·단원 시도 저장을 합쳐 1시간 60번 (0025)
+TUTOR_LIMIT = RateLimit(60, 600)  # 계정마다 튜터 질문과 단원 찾기를 합쳐 10분 60번 (0025)
 LOGIN_FAILED_DETAIL = "이메일 또는 비밀번호가 맞지 않습니다."  # 어느 쪽이 틀렸는지 말하지 않는다 (0019 2항)
 NOT_LOGGED_IN_DETAIL = "로그인이 필요합니다."
 
@@ -184,6 +189,7 @@ async def verification_error(request, exc):
         "INVALID_VERIFICATION_CODE": (400, "인증번호가 다릅니다."),
         "NEW_VERIFICATION_CODE_REQUIRED": (400, "새 번호를 요청하세요."),
         "NOT_AUTHENTICATED": (401, NOT_LOGGED_IN_DETAIL),
+        "ACCOUNT_CHANGED": (409, "로그인한 계정이 바뀌어 요청을 처리하지 않았습니다."),
         "EMAIL_VERIFICATION_REQUIRED": (403, "기존 이메일을 먼저 인증해 주세요."),
         "SAME_EMAIL": (422, "현재 주소와 다른 이메일을 입력하세요."),
         "WRONG_PASSWORD": (403, "현재 비밀번호가 맞지 않습니다."),
@@ -214,7 +220,30 @@ def current_user(request: Request, db=Depends(get_db)):
     user = user_for_token(db, request.cookies.get(COOKIE_NAME))
     if user is None:
         raise verification.VerificationError("NOT_AUTHENTICATED")
+    # 화면이 알고 있는 사람과 쿠키의 사람이 다르면 거절한다 (0025)
+    # 다른 탭에서 계정을 바꾼 직후, 앞 사람이 쓰던 내용이 새 계정에 저장되는 것을 막는다
+    expected = request.headers.get("X-Prometheus-User")
+    if expected is not None and expected != user.id:
+        raise verification.VerificationError("ACCOUNT_CHANGED")
     return user
+
+
+# 로그인만 확인하고 DB 연결을 곧바로 돌려준다 (0024 2항). AI의 답을 오래 기다리는 튜터 API가 쓴다
+# 연결을 쥔 채 기다리면, 튜터를 쓰는 사람이 몰릴 때 다른 사람의 기록 저장까지 막힌다
+def tutor_login(user=Depends(current_user), db=Depends(get_db)):
+    _limit(TUTOR_LIMIT, user)
+    leave_db(db)
+
+
+# 기록을 저장하는 API가 쓴다. 한 계정이 저장 공간을 모두 채우지 못하게 횟수를 센다 (0025)
+def saving_user(user=Depends(current_user)):
+    _limit(SAVE_LIMIT, user)
+    return user
+
+
+def _limit(limit, user):
+    if not limit.allow(user.id):
+        raise verification.VerificationError("RATE_LIMITED")
 
 
 # DB 함수가 기다리는(블로킹) 일이라 async 없이 def (0013과 같은 이유)
@@ -500,6 +529,10 @@ def revoke(response: Response, public_id: str = ApiPath(pattern=r"^[0-9a-f-]{36}
 def export(user=Depends(current_user), db=Depends(get_db)):
     now = datetime.now(timezone.utc)
     identities = db.scalars(select(AuthIdentity).where(AuthIdentity.user_id == user.id)).all()
+    try:
+        records = load_records(db, user.id)
+    except RecordFileError:  # 일부가 빠진 파일을 전체인 것처럼 주지 않는다 (0014)
+        raise HTTPException(500, "저장된 학습 기록을 읽을 수 없어 내려받지 못했습니다.")
     data = {
         "format": "prometheus-export",
         "format_version": EXPORT_FORMAT_VERSION,
@@ -517,9 +550,10 @@ def export(user=Depends(current_user), db=Depends(get_db)):
             {"user_agent": r.user_agent, "created_at": _iso(r.created_at), "last_seen_at": _iso(r.last_seen_at)}
             for r in list_sessions(db, user.id)
         ],
-        # 학습 기록은 아직 DB가 아니라 각 컴퓨터의 my_data(JSON)에 있다. DB로 옮기면 여기에 담는다 (0019 이후 단계)
-        "learning_records": None,
-        "notes": ["학습 기록은 아직 이 계정이 아니라 각 컴퓨터의 my_data 폴더(JSON 파일)에 저장되어 있습니다."],
+        "learning_records": records,
+        "lesson_attempts": list(db.scalars(
+            select(LessonAttempt.body).where(LessonAttempt.user_id == user.id).order_by(LessonAttempt.seq))),
+        "notes": [],
     }
     filename = f"prometheus-export-{now:%Y%m%d}.json"
     # Content-Disposition: attachment → 브라우저가 화면에 띄우지 않고 파일로 내려받는다

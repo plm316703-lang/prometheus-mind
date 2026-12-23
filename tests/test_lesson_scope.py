@@ -11,6 +11,11 @@ from prometheus_mind import lesson_scope, lesson_search, lmstudio, local_ai, pra
 from prometheus_mind.api import app
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def signed_in(sign_in):
+    sign_in(client)  # 튜터는 로그인해야 쓸 수 있다 (0024)
 FAR, CLOSE = [0.0, 1.0], [1.0, 0.0]  # 단원 글은 모두 [1, 0]이다. FAR은 점수 0, CLOSE는 점수 1
 
 

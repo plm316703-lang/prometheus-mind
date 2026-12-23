@@ -10,6 +10,11 @@ client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
+def signed_in(sign_in):
+    sign_in(client)  # 튜터는 로그인해야 쓸 수 있다 (0024)
+
+
+@pytest.fixture(autouse=True)
 def isolated(monkeypatch):
     async def off(texts):
         return None

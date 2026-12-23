@@ -39,8 +39,15 @@ uv run pytest
 
 [uv](https://docs.astral.sh/uv/)와 [Node.js](https://nodejs.org/) 22가 설치된 컴퓨터(Mac, Linux)에서 저장소 폴더로 이동한 뒤 한 줄만 입력합니다.
 
+평소 실행에는 MySQL이 필요합니다. Docker Desktop을 켜고 `.env`를 만든 뒤(`.env.example` 참고) 먼저 실행합니다. 시연(`--demo`)에는 필요 없습니다.
+
 ```bash
-./run.sh          # 내 기록으로 실행 (local_data/ 폴더에 저장)
+docker compose up -d --wait db   # MySQL 켜기
+uv run alembic upgrade head      # 표를 최신 모양으로 맞추기
+```
+
+```bash
+./run.sh          # 로그인한 내 계정에 기록 저장 (MySQL)
 ./run.sh --demo         # 시연용 가짜 기록으로 실행 (demo_data/ 폴더)
 ./run.sh --demo-reset   # 시연용 기록을 처음 상태로 되돌리고 실행
 ```
@@ -49,7 +56,7 @@ uv run pytest
 2. **✅ 준비 완료**가 나오면 그 아래 주소 **http://localhost:5173** 을 브라우저에서 엽니다.
 3. 다 쓰면 터미널에서 **Ctrl+C**를 누릅니다. API와 화면 서버가 함께 꺼집니다.
 
-- 기록이 저장되는 폴더는 실행할 때 화면에 표시됩니다. 두 폴더 모두 Git에 올라가지 않습니다.
+- 시연 기록과 시연용 DB는 `demo_data/`에 있고 Git에 올라가지 않습니다. 로그인할 시연 계정은 실행할 때 터미널에 나옵니다.
 - `--demo`는 처음 한 번만 `demo/records.json`을 `demo_data/`로 복사하고, 그다음부터는 시연 중에 저장한 기록을 그대로 이어 씁니다. 처음 상태로 되돌리려면 `--demo-reset`을 씁니다. 데모 날짜는 2026-12-24 발표에 맞춰 두었습니다.
 - 8000번이나 5173번 포트를 이미 다른 프로그램(예: 다른 창에서 켠 `run.sh`)이 쓰고 있으면, 아무것도 바꾸지 않고 안내 문구와 함께 멈춥니다. 그 창에서 먼저 Ctrl+C로 끄고 다시 실행하세요. `run.sh`는 자기가 켠 서버만 끕니다.
 - 다른 폴더를 쓰려면 `PROMETHEUS_DATA_DIR=/원하는/폴더 ./run.sh` 처럼 실행합니다.
@@ -60,7 +67,7 @@ uv run pytest
 
 uv, Node.js, Docker Desktop을 설치하고 Docker Desktop을 켠 뒤, 저장소 폴더에서 파일을 더블클릭합니다. 준비되면 브라우저가 저절로 열립니다.
 
-- `start.cmd`: 내 기록으로 실행 (`.env`의 `PROMETHEUS_DATA_DIR`, 없으면 `my_data/`)
+- `start.cmd`: 내 계정으로 실행 (MySQL. 처음과 업데이트 뒤에는 `uv run alembic upgrade head`가 필요합니다)
 - `start-demo.cmd`: 시연용 가짜 기록으로 실행 (`demo_data/`). 처음 상태로 되돌릴지 물어봅니다. 되돌리면 이전 기록은 `demo_data/previous/`로 옮깁니다.
 - 끄려면 검은 창에서 Ctrl+C를 누르거나 창을 닫습니다. MySQL은 켜진 채로 둡니다.
 
@@ -68,7 +75,7 @@ uv, Node.js, Docker Desktop을 설치하고 Docker Desktop을 켠 뒤, 저장소
 
 uv, Node.js, Docker Desktop을 설치하고 Docker Desktop을 켠 뒤, Finder에서 파일을 더블클릭합니다.
 
-- `start.command`: 내 기록으로 실행 (`./run.sh`와 같이 `local_data/`에 저장)
+- `start.command`: 내 계정으로 실행 (`./run.sh`와 같음)
 - `start-demo.command`: 시연용 가짜 기록으로 실행 (`demo_data/`). 되돌릴지 물어보고, 되돌리면 이전 기록을 `demo_data/previous/`에 남깁니다.
 - 끄려면 터미널 창에서 Ctrl+C를 누릅니다. MySQL은 켜진 채로 둡니다.
 
@@ -92,14 +99,14 @@ uv, Node.js, Docker Desktop을 설치하고 Docker Desktop을 켠 뒤, Finder에
 
 ```bash
 # 터미널 1: 로컬 API (127.0.0.1:8000)
-PROMETHEUS_DATA_DIR=/tmp/prometheus-demo uv run uvicorn prometheus_mind.api:app --host 127.0.0.1 --port 8000
+uv run uvicorn prometheus_mind.api:app --host 127.0.0.1 --port 8000
 
 # 터미널 2: 화면 (http://localhost:5173)
 cd web && npm install && npm run dev
 ```
 
 - 화면의 `/api` 요청은 Vite 개발 서버가 API로 넘겨 줍니다(프록시). 그래서 API에 CORS 설정이 없습니다.
-- 시연이나 시험에는 `PROMETHEUS_DATA_DIR`로 **데모 전용 폴더**를 지정하세요. 폴더에 `records.json`이 없으면 빈 목록으로 시작합니다. `my_data/`(개인 기록)는 시연에 쓰지 않습니다.
+- 이렇게 켜면 `.env`의 MySQL을 씁니다. 시연에는 `./run.sh --demo`를 쓰세요.
 - 화면 테스트: `cd web && npm test`, 타입 검사와 빌드: `npm run build`
 
 ## 함께하기

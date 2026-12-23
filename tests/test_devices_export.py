@@ -160,7 +160,7 @@ def test_api_export_downloads_my_data_without_secrets(client, verified_register)
     assert res.status_code == 200
     assert res.headers["content-disposition"].startswith("attachment;")  # 파일로 내려받기
     data = res.json()
-    assert data["format"] == "prometheus-export" and data["format_version"] == 1
+    assert data["format"] == "prometheus-export" and data["format_version"] == 2
     assert data["account"]["email"] == "a@example.com"
     assert data["account"]["display_name"] == "민혁"
     assert data["login_methods"] == [{"provider": "password", "created_at": data["login_methods"][0]["created_at"]}]

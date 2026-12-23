@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from prometheus_mind.db import make_engine
 from prometheus_mind.tables import (
     Base, User, AuthIdentity, AuthChallenge, EmailVerificationCode, EmailVerificationFailure, EmailSendLog,
+    LearningRecord, LessonAttempt,
 )
 
 ALEMBIC_INI = Path(__file__).parent.parent / "alembic.ini"  # 실행 위치와 관계없이 저장소의 설정 파일
@@ -257,3 +258,76 @@ def test_0008_keeps_sessions_and_starts_from_zero(db):
     assert "password_failures" not in _columns(url, "user_sessions")
     with engine.connect() as conn:
         assert conn.exec_driver_sql("SELECT id FROM user_sessions").one() == ("s1",)
+
+
+# ---- 0009: 계정별 학습 기록 (0024) ----
+def _add_users(conn):
+    for user in ("u1", "u2"):
+        conn.exec_driver_sql(
+            "INSERT INTO users (id, email, created_at, updated_at) VALUES (?, ?, '2026-12-23', '2026-12-23')",
+            (user, f"{user}@example.com"),
+        )
+
+
+def test_0009_round_trip_keeps_existing_user(db):
+    url, config = db
+    command.upgrade(config, "0008")
+    engine = make_engine(url)
+    before = set(inspect(engine).get_table_names())
+    with engine.begin() as conn:
+        _add_users(conn)
+    command.upgrade(config, "0009")
+    assert set(inspect(engine).get_table_names()) - before == {"learning_records", "lesson_attempts"}
+    command.downgrade(config, "0008")
+    assert set(inspect(engine).get_table_names()) == before
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT COUNT(*) FROM users").scalar() == 2
+
+
+@pytest.mark.parametrize("make", [
+    lambda user: LearningRecord(user_id=user, record_id="same", revision=1, body={}),
+    lambda user: LessonAttempt(user_id=user, attempt_id="same", body={}),
+])
+def test_0009_same_id_is_rejected_only_within_one_user(db, make):
+    url, config = db
+    command.upgrade(config, "head")
+    engine = make_engine(url)
+    with engine.begin() as conn:
+        _add_users(conn)
+    with Session(engine) as session:
+        session.add_all([make("u1"), make("u2")])  # 주인이 다르면 같은 id도 저장된다
+        session.commit()
+        session.add(make("u1"))                    # 같은 주인의 같은 id는 DB가 거부한다
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+
+def test_0009_deleting_user_removes_only_their_records(db):
+    url, config = db
+    command.upgrade(config, "head")
+    with make_engine(url).connect() as conn:
+        conn.exec_driver_sql("PRAGMA foreign_keys=ON")  # SQLite는 켜야 외래 키 규칙을 지킨다
+        _add_users(conn)
+        with Session(conn) as session:
+            for user in ("u1", "u2"):
+                session.add(LearningRecord(user_id=user, record_id="r", revision=1, body={}))
+                session.add(LessonAttempt(user_id=user, attempt_id="a", body={}))
+            session.flush()
+            conn.exec_driver_sql("DELETE FROM users WHERE id = 'u1'")
+            for table in ("learning_records", "lesson_attempts"):
+                assert conn.exec_driver_sql(f"SELECT user_id FROM {table}").all() == [("u2",)]
+
+
+def test_0009_keeps_old_record_body_as_it_was(db):
+    # 옛 기록: 없는 칸은 없는 채로, 시각은 시간대까지 그대로 돌아와야 한다
+    url, config = db
+    command.upgrade(config, "head")
+    engine = make_engine(url)
+    with engine.begin() as conn:
+        _add_users(conn)
+    old = {"id": "r", "schema_version": 1, "created_at": "2026-12-03T00:30:00+09:00", "topic": "한글", "exercise": None}
+    with Session(engine) as session:
+        session.add(LearningRecord(user_id="u1", record_id="r", revision=0, body=old))
+        session.commit()
+    with Session(engine) as session:
+        assert session.query(LearningRecord).one().body == old

@@ -10,8 +10,11 @@
 # 기존 JSON 저장(store.py)과 API는 아직 이 파일을 쓰지 않는다.
 # ============================================================
 
+import asyncio
 import os  # 환경 변수(os.environ)를 읽는 도구
 from functools import lru_cache  # 함수 결과를 기억해 두는 도구 (엔진을 한 번만 만들려고)
+from weakref import WeakKeyDictionary
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session  # create_engine: 엔진 만들기 / text: SQL 문장을 그대로 보내기
 from sqlalchemy.engine import URL  # 접속 주소를 안전하게 조립하는 도구
@@ -63,7 +66,8 @@ def make_engine(url=None):
         url = database_url()
     # pool_pre_ping=True: 오래 쉬던 연결을 쓰기 전에 "살아 있니?"를 먼저 물어본다
     # (MySQL은 오래 안 쓴 연결을 스스로 끊기 때문에, 이게 없으면 가끔 첫 요청이 실패한다)
-    return create_engine(url, pool_pre_ping=True)
+    # hide_parameters=True: DB 오류가 로그에 남을 때 학습 기록·이메일 같은 저장 값을 빼고 적는다 (0025)
+    return create_engine(url, pool_pre_ping=True, hide_parameters=True)
 
 
 # DB에 SELECT 1을 보내서 1이 돌아오면 True. 접속이 안 되면 SQLAlchemy 오류가 그대로 올라간다
@@ -81,9 +85,40 @@ def get_engine():
 
 # FastAPI 의존성: 요청 하나마다 DB 대화 창구(Session)를 빌려주고, 응답이 끝나면 닫는다 (6단계)
 # 테스트는 app.dependency_overrides로 이 함수를 임시 SQLite 창구로 바꿔치기한다
-def get_db():
-    with Session(get_engine()) as session:
-        yield session  # yield 앞: 요청 시작 / yield 뒤(with 끝): 응답이 끝나면 자동으로 닫힘
+#
+# 입구에서 줄을 세우는 이유 (0025, 30명이 한꺼번에 들어오자 서버가 완전히 멈췄던 문제):
+#   연결은 최대 15개인데 요청이 더 많으면, 연결을 쥔 요청은 일할 자리(스레드)를 기다리고
+#   자리를 차지한 요청은 연결을 기다려서 서로 영원히 양보하지 않는다.
+#   그래서 DB를 쓰는 요청을 연결 수보다 적게 들여보낸다. 기다리는 요청은 스레드도 연결도 쥐지 않는다.
+DB_REQUESTS = 10  # 연결 15개(SQLAlchemy 기본 5 + 추가 10) 가운데 5개는 메일 발송 같은 뒷일에 남겨 둔다
+_gates = WeakKeyDictionary()  # 서버(이벤트 루프)마다 줄 하나
+
+
+async def get_db():
+    loop = asyncio.get_running_loop()
+    gate = _gates.setdefault(loop, asyncio.Semaphore(DB_REQUESTS))
+    await gate.acquire()
+    waiting = [gate]  # 자리를 두 번 돌려주지 않게, 돌려줄 때 꺼낸다
+
+    def leave():
+        if waiting:
+            waiting.pop().release()
+    session = Session(get_engine())
+    session.info["leave"] = lambda: loop.call_soon_threadsafe(leave)
+    try:
+        yield session  # yield 앞: 요청 시작 / yield 뒤: 응답이 끝난 다음
+    finally:
+        try:
+            await run_in_threadpool(session.close)  # DB를 기다리는 일이라 스레드에서 한다
+        finally:
+            leave()
+
+
+# DB를 다 쓴 요청이 응답 전에 자리를 비운다. AI의 답을 오래 기다리는 튜터가 쓴다
+def leave_db(session):
+    session.close()
+    if leave := session.info.pop("leave", None):  # 테스트가 바꿔치기한 창구에는 없다
+        leave()
 
 
 # 터미널에서 직접 확인하는 용도: uv run python -m prometheus_mind.db
