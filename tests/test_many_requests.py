@@ -47,20 +47,27 @@ def test_more_requests_than_connections_all_finish(crowd):
 
 def test_waiting_for_ai_does_not_block_records(crowd, monkeypatch):
     import asyncio
-    started = []
+    release, started = Event(), []
 
-    async def slow(*args):
+    async def slow(*args):  # 정해 둔 시간이 아니라 놓아줄 때까지 기다린다 (느린 CI에서도 결과가 같게)
         started.append(1)
-        await asyncio.sleep(3)
+        while not release.is_set():
+            await asyncio.sleep(0.05)
     monkeypatch.setattr(local_ai, "query", slow)
     monkeypatch.setattr(local_ai, "embed", lambda texts: asyncio.sleep(0))
     body = {"role": "student", "lesson_id": "variables", "input": "질문", "independent": False}
     with ThreadPoolExecutor(41) as pool:
         waiting = [pool.submit(crowd.post, "/api/tutor", json=body) for _ in range(40)]
-        while len(started) < 40 and not any(w.done() for w in waiting):
-            pass
-        assert crowd.get("/api/records").status_code == 200
-        assert not any(w.done() for w in waiting)  # AI를 기다리는 사람 40명이 있어도 기록은 바로 읽힌다
+        try:
+            deadline = time.monotonic() + 30
+            while len(started) < 40 and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert len(started) == 40
+            # AI를 기다리는 사람 40명이 있어도 기록은 바로 읽힌다
+            assert pool.submit(crowd.get, "/api/records").result(timeout=5).status_code == 200
+            assert not any(w.done() for w in waiting)
+        finally:
+            release.set()
         assert {w.result().status_code for w in waiting} == {200}
 
 
