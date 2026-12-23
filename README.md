@@ -44,7 +44,7 @@ Normal runs store records per account in MySQL. Start Docker, create `.env` (see
 ```bash
 ./run.sh          # your own account (MySQL)
 ./run.sh --demo         # fake demo records (demo_data/, kept between runs)
-./run.sh --demo-reset   # reset demo_data/ to demo/records.json, then run
+./run.sh --demo-reset   # reset demo_data/ to the files in demo/, then run
 ```
 
 The first run installs dependencies. When **✅ 준비 완료** (ready) appears, open **http://localhost:5173**, and press **Ctrl+C** to stop both servers. If port 8000 or 5173 is already in use, the script stops without changing anything; it only ever stops servers it started itself. Demo data stays in the git-ignored `demo_data/`; the demo login is printed in the terminal.

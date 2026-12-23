@@ -8,6 +8,7 @@ from pathlib import Path
 from prometheus_mind.cases import load_case
 from prometheus_mind.learn import add_review, completed_days, due_reviews, new_record, review_due_dates
 from prometheus_mind.models import SavedRecord
+from prometheus_mind.practice import load_lesson, read_attempts
 from prometheus_mind.store import _revision, load_records
 
 DEMO_PATH = Path(__file__).parent.parent / "demo" / "records.json"  # 저장소 / demo / records.json
@@ -68,3 +69,13 @@ def test_demo_has_due_overdue_and_finished_on_presentation_day():
     ]
     assert overdue  # 예정일이 지난 복습이 하나 이상
     assert any(sorted(completed_days(record)) == [1, 3, 7] for record in records)  # 모두 끝낸 기록
+
+
+# 단원 시도 예시(demo/attempts.json)도 지금 규칙으로 읽히고, 있는 단원의 지금 판이어야 한다
+def test_demo_attempts_match_saved_shape():
+    attempts = read_attempts(DEMO_PATH.parent / "attempts.json")  # 시연 계정에 넣을 때 쓰는 함수 그대로
+    assert {attempt.independent_result for attempt in attempts} == {"pass", "fail"}
+    for attempt in attempts:
+        assert load_lesson(attempt.lesson_id).version == attempt.lesson_version
+        assert attempt.created_at.date() <= PRESENTATION_DAY
+        assert attempt.explanation_before.startswith("[시연용 예시]")  # 실제 학습자의 기록으로 보이지 않게

@@ -184,6 +184,15 @@ describe("홈 화면", () => {
     expect(screen.queryByRole("heading", { name: "함께 배우고, 스스로 해내는 힘." })).toBeNull();
   });
 
+  it("이어서 학습하기는 마지막에 시도한 단원으로 간다", async () => {
+    const last = { ...attempt, id: "t9", lesson_id: "conditionals", created_at: "2099-01-01T00:00:00Z" };
+    mockApi({ ...ME, "/api/records": [200, records], "/api/attempts": [200, [attempt, last]], "/api/reviews/today": [200, []] });
+    renderAt("/", <App />);
+    const link = await screen.findByRole("link", { name: "이어서 학습하기" });
+    expect(link.getAttribute("href")).toBe("/learn/conditionals");
+    expect(screen.getByRole("heading", { level: 2, name: "조건문" })).toBeTruthy();
+  });
+
   it("단원 시도에서 남긴 미해결 질문도 단원 이름과 함께 보여 준다 (빈 줄은 빼고)", async () => {
     mockApi({ ...ME, "/api/records": [200, records], "/api/attempts": [200, [attempt]], "/api/reviews/today": [200, []] });
     renderAt("/", <App />);
