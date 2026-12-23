@@ -1,7 +1,5 @@
-// 복습 화면 (/review/:recordId/:day): 기존 ReviewView를 그대로 쓴다
-// 홈에서 넘어오면 기록을 주소 상태(location.state)로 받아 바로 그리고,
-// 주소를 직접 열었거나 새로 고친 경우에는 기록 목록(GET /api/records)에서 id로 찾는다
-import { useLocation, useNavigate, useParams } from "react-router";
+// 브라우저 방문 기록에 학습 내용을 남기지 않고 현재 계정의 목록에서 다시 찾는다.
+import { useNavigate, useParams } from "react-router";
 import { useApi } from "../api";
 import { Loaded } from "../components/Loaded";
 import { ReviewView } from "../components/ReviewView";
@@ -18,8 +16,6 @@ const REVIEW_DAYS = [1, 3, 7]; // MVP 2장 복습 차수
 
 export function ReviewPage() {
   const { recordId = "", day: dayText = "" } = useParams();
-  const location = useLocation();
-  const passed = (location.state as { record?: LearningRecord } | null)?.record;
   const day = Number(dayText);
 
   if (!REVIEW_DAYS.includes(day)) {
@@ -29,8 +25,6 @@ export function ReviewPage() {
       </p>
     );
   }
-  if (passed && passed.id === recordId)
-    return <ReviewFor record={passed} day={day} />;
   return <ReviewById recordId={recordId} day={day} />;
 }
 

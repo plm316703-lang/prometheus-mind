@@ -11,7 +11,7 @@ import { LoginDialog } from "../auth/LoginDialog";
 import type { AccountUser } from "../auth/types";
 
 export function AccountMenu() {
-  const { user, signedIn, setUser, endedReason } = useAccount();
+  const { user, signedIn, endedReason, clearReason } = useAccount();
   // 두 창 중 하나만 그리므로 ref 하나를 같이 쓴다. 버튼은 그대로 남아서, 창이 닫히면 초점이 버튼으로 돌아온다
   const dialog = useRef<HTMLDialogElement>(null);
   return (
@@ -21,7 +21,7 @@ export function AccountMenu() {
         disabled={signedIn === null} // 로그인 확인 중에는 누를 수 없다
         aria-label={user ? "내 계정" : "로그인"}
         onClick={() => {
-          if (!user) setUser(null); // 로그인 창을 열면 지난 로그아웃 이유는 지운다
+          clearReason();
           dialog.current?.showModal();
         }}
       >
@@ -50,6 +50,7 @@ function MyAccountDialog({ dialogRef, user }: { dialogRef: RefObject<HTMLDialogE
   const [changed, setChanged] = useState(false);
 
   async function logout() {
+    if (document.querySelector("[data-dirty]") && !window.confirm("로그아웃하면 저장하지 않은 학습 내용이 사라집니다. 계속할까요?")) return;
     setBusy(true);
     setError("");
     try {
@@ -99,7 +100,7 @@ function MyAccountDialog({ dialogRef, user }: { dialogRef: RefObject<HTMLDialogE
             <button className="ghost" type="button" disabled={busy}
               onClick={() => { setChanging(true); setError(""); }}>이메일 변경</button>
           )}
-          <p className="muted">이 서버의 학습 기록은 계정과 관계없이 공유됩니다.</p>
+          <p className="muted">학습 기록은 내 계정에만 저장됩니다.</p>
           {error && (
             <p className="error" role="alert">
               {error}

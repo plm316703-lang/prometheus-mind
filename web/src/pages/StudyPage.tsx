@@ -6,7 +6,7 @@ export function StudyPage() {
   const navigate = useNavigate();
   return (
     <div className="reading">
-      <StudyView onSaved={(record) => navigate("/", { state: { saved: record } })} onCancel={() => navigate("/")} />
+      <StudyView onSaved={(record) => navigate("/", { state: { savedId: record.id } })} onCancel={() => navigate("/")} />
     </div>
   );
 }

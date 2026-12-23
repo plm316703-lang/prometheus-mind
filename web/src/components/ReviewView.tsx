@@ -8,7 +8,7 @@
 //   둘 다 없으면 다시 풀 내용이 없으므로 결과 버튼을 막는다
 //   400 규칙 위반(이미 완료한 차수 등) · 404 기록 없음 · 409 충돌 · 500 파일 손상 → 서버 문구를 그대로 보여 준다
 import { lazy, Suspense, useState } from "react";
-import { postJson } from "../api";
+import { ApiError, postJson } from "../api";
 import type { LearningRecord, NewReviewRequest, Review } from "../types";
 
 import { useServices } from "../services";
@@ -46,10 +46,12 @@ export function ReviewView({ record, day, onHome }: Props) {
     setError("");
     try {
       const body: NewReviewRequest = { day, result };
-      const updated = await postJson<LearningRecord>(`/api/records/${record.id}/reviews`, body);
+      const updated = await postJson<LearningRecord>(`/api/records/${record.id}/reviews`, body, record.revision ?? 0);
       setSubmitted({ record: updated, result });
     } catch (e) {
-      setError((e as Error).message);
+      setError(e instanceof ApiError && e.status === 409
+        ? "다른 탭에서 기록이 바뀌었습니다. 작성한 코드를 복사한 뒤 복습 목록에서 최신 기록을 확인해 주세요."
+        : (e as Error).message);
     } finally {
       setSending(false);
     }

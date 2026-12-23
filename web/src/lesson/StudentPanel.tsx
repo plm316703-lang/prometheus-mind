@@ -32,7 +32,9 @@ export function StudentPanel({ graph, client, lessonId, studentQuestion, onExpla
       <MessageList messages={chat.messages} />
       {chat.thinking && <ThinkingRow thinking={chat.thinking} onCancel={chat.cancel} who="AI 학생" />}
       {graph.nodes.length > 0 && <p className="muted">설명을 보내면 로컬 AI 학생이 그림의 도형과 연결도 함께 읽어요.</p>}
+      {chat.rejected && <p role="alert">{chat.rejected.reason}</p>}
       <Composer
+        rejected={chat.rejected}
         label="AI 학생에게 할 설명"
         placeholder="선생님이 되어 내 말로 설명해 보세요"
         submitLabel={graph.nodes.length ? "그림과 설명 보내기" : "설명 보내기"}

@@ -145,12 +145,16 @@ describe("내 데이터 내려받기", () => {
     const saved = stubDownload();
     const fetchMock = open({});
     const button = await screen.findByRole("button", { name: "내 데이터 내려받기" });
-    fetchMock.mockResolvedValueOnce(
-      new Response('{"format":"prometheus-export"}', { headers: { "Content-Disposition": 'attachment; filename="prometheus-export-20261222.json"' } }),
-    );
+    const fallback = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url, init) => {
+      if (url !== "/api/auth/export") return fallback(url, init);
+      return new Response('{"format":"prometheus-export"}', {
+        headers: { "Content-Disposition": 'attachment; filename="prometheus-export-20261222.json"' },
+      });
+    });
     fireEvent.click(button);
     expect(await screen.findByText("prometheus-export-20261222.json 파일을 내려받았습니다.")).toBeTruthy();
-    expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/auth/export");
+    expect(fetchMock.mock.calls.some(([url]) => url === "/api/auth/export")).toBe(true);
     expect(saved.map(({ name }) => name)).toEqual(["prometheus-export-20261222.json"]);
     expect(await saved[0].blob.text()).toBe('{"format":"prometheus-export"}');
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test");

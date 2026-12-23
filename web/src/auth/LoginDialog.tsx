@@ -220,7 +220,7 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
               </button>
               {resetting
                 ? <p className="muted">8~128자로 입력하세요. 재설정하면 모든 기기에서 로그아웃됩니다.</p>
-                : <p className="muted">이 서버의 학습 기록은 계정과 관계없이 공유됩니다.</p>}
+                : <p className="muted">학습 기록은 내 계정에만 저장됩니다.</p>}
             </>
           )}
           {step === "login" && <p className="muted">탈퇴 신청 후 7일 안에 계정을 복구할 수 있습니다.</p>}

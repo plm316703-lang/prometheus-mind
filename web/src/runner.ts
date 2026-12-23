@@ -9,5 +9,6 @@ const runner = createPythonRunner();
 
 export const run = runner.run;
 export const stop = runner.stop;
+export const resetRunner = runner.reset;
 export const onStatus = runner.onStatus;
 export const preload = runner.preload; // 배우기 단계에서 미리 Python을 켜 둔다

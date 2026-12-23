@@ -36,7 +36,7 @@ export function ReviewDesk() {
   const recordsState = useApi<LearningRecord[]>("/api/records");
   const navigate = useNavigate();
   const today = localToday();
-  const start = ({ record, day }: Item) => navigate(`/review/${record.id}/${day}`, { state: { record } });
+  const start = ({ record, day }: Item) => navigate(`/review/${record.id}/${day}`);
 
   const due: Item[] = dueState.status === "ok" ? dueState.data.flatMap(({ record, days }) => days.map((day) => ({ record, day }))) : [];
   const records = recordsState.status === "ok" ? recordsState.data : [];
@@ -63,7 +63,7 @@ export function ReviewDesk() {
             {dueState.status === "ok" && !focus && (
               <>
                 <span className="pm-late">쉬어 가는 날</span>
-                <h2>오늘 할 복습이 없습니다.</h2>
+                <h2>{recordsState.status === "ok" && !records.length ? "아직 복습할 기록이 없습니다." : "오늘 할 복습이 없습니다."}</h2>
                 <p className="pm-desc">기록을 저장하면 1·3·7일 뒤에 복습이 잡혀요.</p>
               </>
             )}
@@ -96,11 +96,13 @@ export function ReviewDesk() {
         </div>
 
         {/* ② 이번 주 복습 일정 */}
-        <Week records={records} due={due} today={today} onStart={start} />
+        {recordsState.status === "error" && <p className="error" role="alert">{recordsState.message}</p>}
+        {recordsState.status === "ok" && dueState.status === "ok" &&
+          <Week records={records} due={due} today={today} onStart={start} />}
       </div>
 
       {/* ③ 최근 복습 기록 */}
-      <History records={records} />
+      {recordsState.status === "ok" && <History records={records} />}
     </div>
   );
 }

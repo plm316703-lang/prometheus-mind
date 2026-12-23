@@ -24,26 +24,25 @@ const SUMMARY_COUNT = 3; // 한 줄 요약에 바로 보여 줄 복습 수 (나�
 
 export function HomePage() {
   const { signedIn } = useAccount();
+  if (signedIn === null) return <p className="muted">계정 확인 중…</p>;
+  return signedIn ? <PersonalHome /> : <Hero />;
+}
+
+function PersonalHome() {
   const state = useApi<LearningRecord[]>("/api/records");
   const attemptsState = useApi<Attempt[]>("/api/attempts");
   const location = useLocation();
-  const saved = (location.state as { saved?: LearningRecord } | null)?.saved; // 새로 공부하기에서 막 저장한 기록
-
-  if (signedIn === null || state.status === "loading" || attemptsState.status === "loading")
+  const savedId = (location.state as { savedId?: string } | null)?.savedId;
+  if (state.status === "loading" || attemptsState.status === "loading")
     return <p className="muted">불러오는 중…</p>;
-  const attempts = attemptsState.status === "ok" ? attemptsState.data : [];
-  if (state.status === "error")
-    return (
-      <Hero
-        notice={
-          <p className="error hero__notice" role="alert">
-            {state.message}
-          </p>
-        }
-      />
-    );
-  if (!signedIn) return <Hero />;
-  return <ReturningHome records={state.data} attempts={attempts} saved={saved} />;
+  if (state.status === "error" || attemptsState.status === "error")
+    return <Hero notice={<div>
+      <p className="error hero__notice" role="alert">
+        {state.status === "error" ? state.message : attemptsState.status === "error" && attemptsState.message}
+      </p>
+      <button onClick={() => window.location.reload()}>다시 시도</button>
+    </div>} />;
+  return <ReturningHome records={state.data} attempts={attemptsState.data} saved={state.data.find(item => item.id === savedId)} />;
 }
 
 function ReturningHome({
@@ -90,7 +89,7 @@ function ReturningHome({
               : "값에 이름을 붙이고 화면에 출력해 보세요."}
           </p>
           <Link to={`/learn/${FIRST_OPEN_UNIT.lessonId}`} className="pm-start">
-            이어서 학습하기 <span aria-hidden="true">→</span>
+            {records.length || attempts.length ? "이어서 학습하기" : "첫 학습 시작하기"} <span aria-hidden="true">→</span>
           </Link>
         </div>
         <button
@@ -188,7 +187,7 @@ function TodaySummary() {
             key={record.id + day}
             type="button"
             className="pm-chip"
-            onClick={() => navigate(`/review/${record.id}/${day}`, { state: { record } })}
+            onClick={() => navigate(`/review/${record.id}/${day}`)}
           >
             {record.topic} · {day}일 차 복습하기
             {isOverdue(record.created_at, day, today) && <span className="tag late">밀림</span>}

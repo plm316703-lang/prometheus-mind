@@ -131,6 +131,7 @@ describe("복습하기", () => {
     expect(screen.getByText(/풀이-메모-숨김/)).toBeTruthy();
     const [, init] = fetchMock.mock.calls[0];
     expect(JSON.parse(init!.body as string)).toEqual({ day: 1, result: "pass" });
+    expect(new Headers(init!.headers).get("If-Match")).toBe('"1"');
   });
 
   it("400이면 서버 문구를 보여 주고 지난 설명은 계속 숨긴다", async () => {

@@ -1,6 +1,6 @@
 // 대화 화면 조각들: 출처 배지, 메시지 목록, 생각 중 표시, 입력칸
 // 모든 AI·사전 작성 메시지에는 출처 배지를 붙인다 ("로컬 AI · 제안" 또는 "사전 작성")
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SOURCE_LABELS, TUTOR_INPUT_MAX } from "../services/tutorClient";
 import type { ChatMessage, MessageSource } from "../services/tutorClient";
 import { InlineCode } from "./InlineCode";
@@ -53,6 +53,7 @@ export function ThinkingRow({ thinking, onCancel, who }: { thinking: Thinking; o
 }
 
 interface ComposerProps {
+  rejected?: { input: string };
   label: string;
   placeholder: string;
   submitLabel: string;
@@ -61,8 +62,11 @@ interface ComposerProps {
 }
 
 // 입력칸 + 보내기. 보내면 칸을 비운다. 최대 4000자 (계약)
-export function Composer({ label, placeholder, submitLabel, disabled, onSend }: ComposerProps) {
+export function Composer({ rejected, label, placeholder, submitLabel, disabled, onSend }: ComposerProps) {
   const [text, setText] = useState("");
+  useEffect(() => {
+    if (rejected) setText(current => current || rejected.input);
+  }, [rejected]);
   return (
     <form
       className="chat__composer"

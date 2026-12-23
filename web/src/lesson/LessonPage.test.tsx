@@ -1,6 +1,6 @@
 // 단원 학습 화면 테스트: 모의 실행기·가짜 튜터를 넣고, 실행/멈춤·출처 배지·15초 대체·요청 끊기·독립 수행·저장을 확인한다
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { NO_SERVER_DETAIL } from "../api";
 import { loadBundledLesson } from "../content/lesson";
@@ -443,5 +443,57 @@ describe("개념 지도", () => {
     expect(body.diagram_before?.nodes[1].label).toBe("변수");
     expect(body.diagram_after).toMatchObject({nodes: [{label: "변수 이름"}], edges: []});
     expect(body.ai_sources[0].source).toBe("hint");
+  });
+});
+
+describe("학습 요청을 거절해도 작성 내용 유지", () => {
+  it.each([401, 413, 429])("시도 저장 %i 이후 같은 코드와 ID로 재시도한다", async status => {
+    const { App } = await import("../App");
+    const { saveAttempt } = await import("../api");
+    const user = { id: "one", email: "one@example.org" };
+    const sent: AttemptRequest[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+      if (url === "/api/auth/me" || url === "/api/auth/login") return Response.json(user);
+      if (url !== "/api/attempts") throw new Error("예상 밖 요청");
+      sent.push(JSON.parse(String(options?.body)));
+      return Response.json({}, { status: sent.length === 1 ? status : 200 });
+    }));
+    const { container } = renderAt("/learn/variables", <App />, { getLesson: loadBundledLesson, saveAttempt });
+    await screen.findByRole("list", { name: "단계" });
+    goStep("직접 작성·실행");
+    setEditor("연습 코드 편집기", SOLUTION);
+    goStep("독립 수행");
+    fireEvent.click(screen.getByRole("button", { name: "마치기" }));
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "이번 시도 저장" }));
+    save();
+    if (status === 401) {
+      await screen.findByText("다시 로그인해 주세요");
+      expect(container.querySelector("main")!.hidden).toBe(true);
+      const dialog = container.querySelector("dialog")!;
+      fireEvent.change(dialog.querySelector("input[name=email]")!, { target: { value: user.email } });
+      fireEvent.change(dialog.querySelector("input[name=password]")!, { target: { value: crypto.randomUUID() } });
+      fireEvent.submit(dialog.querySelector("form")!);
+      await screen.findByRole("button", { name: "내 계정" });
+    } else {
+      await screen.findByText(status === 413 ? /내용을 줄여/ : /잠시 뒤 다시/);
+    }
+    await act(async () => { save(); });
+    expect(sent).toHaveLength(2);
+    expect(sent[0].code).toBe(SOLUTION);
+    expect(sent[0].id).toBeTruthy();
+    expect(sent[1]).toEqual(sent[0]);
+  });
+
+  it.each([413, 429])("튜터 %i 때 입력칸에 질문을 복원하고 이유를 알린다", async status => {
+    const { askTutor } = await import("../api");
+    vi.stubGlobal("fetch", async () => Response.json({}, { status }));
+    await renderLesson({ tutor: askTutor });
+    goStep("직접 작성·실행");
+    fireEvent.click(screen.getByRole("button", { name: "튜터에게 묻기" }));
+    const input = screen.getByLabelText("튜터에게 보낼 질문") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "변수란?" } });
+    fireEvent.click(screen.getByRole("button", { name: "보내기" }));
+    await screen.findByText(status === 413 ? /내용을 줄여/ : /잠시 뒤 다시/);
+    await waitFor(() => expect(input.value).toBe("변수란?"));
   });
 });

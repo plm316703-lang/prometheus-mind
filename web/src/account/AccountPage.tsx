@@ -28,7 +28,7 @@ export function AccountPage() {
       </div>
     );
   return (
-    <div className="reading account-page">
+    <div key={user.id} className="reading account-page">
       <h1 className="page-title">내 계정</h1>
       <Profile user={user} />
       <Security email={user.email} onChanged={() => setDevicesVersion((version) => version + 1)} />

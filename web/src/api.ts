@@ -1,5 +1,6 @@
 // 로컬 API를 부르는 곳. 화면 컴포넌트는 fetch를 직접 쓰지 않고 이 파일의 함수만 쓴다
 import type { Attempt, AttemptRequest, Lesson, OutsideNotice, PassageRequest, PassageResponse, TutorRequest, TutorResponse } from "./types";
+import { sessionRequest, sessionSignal } from "./auth/session";
 import { useEffect, useState } from "react";
 
 // 서버가 오류 detail을 주지 않았을 때(예: API 서버가 꺼져 있어 Vite 프록시가 502를 돌려줄 때) 보여 줄 문구
@@ -43,28 +44,65 @@ export class ApiError extends Error {
   }
 }
 
+// 튜터가 거절한 질문을 사전 작성 힌트로 대체하지 않는다.
+export function learningNotice(error: unknown) {
+  if (!(error instanceof ApiError)) return;
+  if (error.status === 401) return "로그인을 확인한 뒤 다시 보내 주세요.";
+  if (error.status === 413 || error.status === 429) return error.detail;
+}
+
 // 요청을 보내고 성공한 응답을 돌려준다. 실패하면 화면에 그대로 보여 줄 문장을 담은 Error를 던진다
 async function request(path: string, init?: RequestInit): Promise<Response> {
+  const session = sessionRequest(path, init);
+  // 다른 탭에서 쿠키가 바뀌었으면 이전 탭의 초안을 전송하지 않는다.
+  // 확인 직후의 변경까지 막으려면 서버에서도 세션 전환을 감지해야 한다.
+  if (session.learning && session.owner && init?.method === "POST") {
+    let current;
+    try {
+      current = await getJson<{ id: string }>("/api/auth/me");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401 && !session.signal.aborted)
+        window.dispatchEvent(new Event("pm-expired"));
+      throw error;
+    }
+    session.signal.throwIfAborted();
+    if (current.id !== session.owner) {
+      window.dispatchEvent(new Event("pm-account-changed"));
+      throw new Error("계정이 바뀌어 요청을 취소했습니다.");
+    }
+  }
   let response: Response;
   try {
-    response = await fetch(path, init); // /api/... → Vite 프록시 → FastAPI
+    response = await fetch(path, session.options);
+    session.signal.throwIfAborted();
   } catch (error) {
-    if (init?.signal?.aborted) throw error;
+    if (session.options.signal.aborted) throw error;
     throw new Error(NO_SERVER_DETAIL); // 네트워크 자체가 실패한 경우
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null); // 본문이 JSON이 아니면 null
+    session.signal.throwIfAborted();
+    if (session.learning && response.status === 401) window.dispatchEvent(new Event("pm-expired"));
+    if (session.learning && errorCode(body) === "ACCOUNT_CHANGED") window.dispatchEvent(new Event("pm-account-changed"));
     const deadline = typeof body?.delete_after === "string" ? body.delete_after : undefined;
-    throw new ApiError(errorDetail(body), response.status, errorCode(body), deadline);
+    const detail = session.learning && response.status === 413
+      ? "요청 크기가 512KB를 넘었습니다. 내용을 줄여 다시 시도해 주세요."
+      : session.learning && response.status === 429
+        ? "요청 횟수 제한에 도달했습니다. 잠시 뒤 다시 시도해 주세요."
+        : errorDetail(body);
+    throw new ApiError(detail, response.status, errorCode(body), deadline);
   }
   return response;
 }
 
 // 요청을 보내고 JSON을 돌려준다
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const signal = sessionSignal();
   const response = await request(path, init);
   if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  const data = await response.json();
+  signal.throwIfAborted();
+  return data as T;
 }
 
 // GET 요청 (읽기)
@@ -74,16 +112,22 @@ export function getJson<T>(path: string): Promise<T> {
 
 // GET 요청 (파일 내려받기): 파일 내용과, 서버가 Content-Disposition에 정해 준 파일 이름을 돌려준다
 export async function getFile(path: string, fallbackName: string): Promise<{ blob: Blob; name: string }> {
+  const signal = sessionSignal();
   const response = await request(path);
   const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1];
-  return { blob: await response.blob(), name: name ?? fallbackName };
+  const blob = await response.blob();
+  signal.throwIfAborted();
+  return { blob, name: name ?? fallbackName };
 }
 
 // POST 요청 (새로 만들기): body를 JSON 글자로 바꿔 보낸다
-export function postJson<T>(path: string, body: unknown): Promise<T> {
+export function postJson<T>(path: string, body: unknown, revision?: number): Promise<T> {
   return requestJson<T>(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" }, // FastAPI가 본문을 JSON으로 읽게 알려 준다
+    headers: {
+      "Content-Type": "application/json",
+      ...(revision !== undefined ? { "If-Match": `"${revision}"` } : {}),
+    },
     body: JSON.stringify(body),
   });
 }
