@@ -1,0 +1,20 @@
+# 필요한 것만 넣는다. 비밀값(.env)과 개인 기록이 서버 이미지에 들어가지 않게 한다
+*
+!alembic
+!alembic.ini
+!cases
+!content
+!prometheus_mind
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!deploy/Caddyfile
+!web
+web/node_modules
+web/public/pyodide
+web/dist
+web/e2e
+**/__pycache__
+**/.env*
+**/.DS_Store

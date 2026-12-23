@@ -1,0 +1,28 @@
+# HTTPS 인증서는 Caddy가 자동으로 받고 갱신한다. http로 들어오면 https로 보낸다
+{$PROMETHEUS_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# 실행기(iframe)가 이 규칙을 물려받으므로 script-src는 정하지 않는다. 정하면 Python 실행이 막힌다 (0020)
+		Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+	# 앞으로도 https로만 접속하게 한다. localhost에 걸면 개발용 http 주소까지 막혀서 뺀다
+	@public not host localhost
+	header @public Strict-Transport-Security "max-age=31536000"
+
+	# 밖에서 보낸 가짜 X-Forwarded-For는 Caddy가 버리고 실제 IP로 바꾼다
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	handle {
+		root * /srv
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		@page not path /assets/* /pyodide/*
+		header @page Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}
