@@ -45,7 +45,7 @@ v0.1은 처음 설계(사례 하나로 판단·설명·코드·복습)에서 **�
 - 학습 규칙·저장: Python. 화면과 Python 사이에 로컬 HTTP API (0006)
 - 저장: 개인 기록은 로컬 JSON(기본 위치는 Git에서 제외한 `my_data/`), 공개 사례는 저장소의 `cases/` (0007)
   ↪ 학습 기록과 단원 시도는 계정별로 DB에 저장한다 (0024). 옛 JSON은 `maintenance import-records`로 가져온다. 4.3의 파일 규칙은 옛 기록에만 해당한다
-  ↪ 계정 정보는 MySQL(0019). 단원 시도 기록(`attempts.json`)은 학습 기록처럼 JSON
+  ↪ 계정 정보는 MySQL(0019). 단원 시도도 처음에는 JSON(`attempts.json`)이었다
 - 단원: `content/python/units/*.json` 11개, 순서는 `content/python/course.json` 하나가 정한다 (0020)
 
 ## 2. 학습 순환 (6단계, 사례 기반)
