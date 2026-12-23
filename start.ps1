@@ -92,7 +92,10 @@ try {
                 if (Test-Path $old) { Move-Item -Force $old (Join-Path $previous $file) }
             }
         }
-        if (-not (Test-Path $records)) { Copy-Item "demo/records.json" $records }
+        if (-not (Test-Path $records)) {
+            Copy-Item "demo/records.json" $records
+            Copy-Item "demo/attempts.json" (Join-Path $data "attempts.json")  # 단원 시도 (성장 화면에 보인다)
+        }
         $env:PROMETHEUS_DATA_DIR = $data      # 이 창에서 켠 서버에만 적용된다. .env는 바뀌지 않는다
         # 시연은 실제 계정이 있는 MySQL 대신 시연 폴더의 SQLite 파일을 쓴다 (0024)
         $env:PROMETHEUS_DATABASE_URL = "sqlite:///" + ((Resolve-Path $data).Path -replace "\\", "/") + "/demo.db"

@@ -1,0 +1,89 @@
+[
+  {
+    "id": "8a95b0fc-5554-47e5-872c-4e5cac1e60a1",
+    "lesson_id": "variables",
+    "lesson_version": 1,
+    "first_code": "fruit = \"사과\"\ncount = 3\nprint(\"과일:\", fruit)\nprint(\"개수:\", count)\nprint(\"두 개를 더 사면:\", cont + 2)",
+    "code": "fruit = \"사과\"\ncount = 3\nprint(\"과일:\", fruit)\nprint(\"개수:\", count)\nprint(\"두 개를 더 사면:\", count + 2)",
+    "failures": [
+      "NameError (5번째 줄): name 'cont' is not defined. Did you mean: 'count'?"
+    ],
+    "output": "과일: 사과\n개수: 3\n두 개를 더 사면: 5\n",
+    "explanation_before": "[시연용 예시] =는 오른쪽 값을 왼쪽 이름에 넣으라는 뜻이야.",
+    "explanation_after": "[시연용 예시] 오른쪽 count + 2를 먼저 계산해서 5를 만들고, 그 5를 다시 count에 넣어. 그래서 '같다'가 아니라 '넣는다'야.",
+    "helps": [],
+    "ai_sources": [
+      {
+        "source": "lmstudio",
+        "text": "'넣으라는' 것이 무슨 뜻인가요?",
+        "model": "gemma-4-e4b-it-qat"
+      }
+    ],
+    "independent_code": "city = \"서울\"\ntemp = 2\nprint(\"도시:\", city)\nprint(\"아침 기온:\", temp)\ntemp = temp + 5\nprint(\"오후 기온:\", temp)",
+    "independent_output": "도시: 서울\n아침 기온: 2\n오후 기온: 7\n",
+    "independent_result": "pass",
+    "open_questions": [
+      "변수 이름을 잘못 쓰면 왜 바로 알려 주지 않고 그 줄에서야 멈출까?"
+    ],
+    "schema_version": 1,
+    "created_at": "2026-12-23T04:42:05.479486Z"
+  },
+  {
+    "id": "a3d10edd-94b2-47d1-b1fc-0680938039a5",
+    "lesson_id": "numbers-strings",
+    "lesson_version": 1,
+    "first_code": "price = \"1500\"\ncount = 3\nprint(\"가격: \" + price + \"원\")\nprint(\"개수: \" + count + \"개\")",
+    "code": "price = \"1500\"\ncount = 3\nprint(\"가격: \" + price + \"원\")\nprint(\"개수: \" + str(count) + \"개\")\nprint(\"총액: \" + str(int(price) * count) + \"원\")",
+    "failures": [
+      "TypeError (4번째 줄): can only concatenate str (not \"int\") to str"
+    ],
+    "output": "가격: 1500원\n개수: 3개\n총액: 4500원\n",
+    "explanation_before": "[시연용 예시] 따옴표가 있으면 글자라서 글자끼리만 붙일 수 있어.",
+    "explanation_after": "[시연용 예시] \"20\"은 글자, 20은 숫자야. +는 글자끼리 붙이거나 숫자끼리 더할 때만 돼서, 숫자는 str()로 글자로 바꾼 다음 붙여야 해.",
+    "helps": [
+      "hint:1"
+    ],
+    "ai_sources": [
+      {
+        "source": "lmstudio",
+        "text": "'글자'끼리만 붙일 수 있다는 게 무슨 뜻이에요?",
+        "model": "gemma-4-e4b-it-qat"
+      }
+    ],
+    "independent_code": "score = \"85\"\nbonus = 5\nprint(\"원래 점수: \" + score + \"점\")\nprint(\"보너스: \" + str(bonus) + \"점\")\nprint(\"최종 점수: \" + str(int(score) + bonus) + \"점\")",
+    "independent_output": "원래 점수: 85점\n보너스: 5점\n최종 점수: 90점\n",
+    "independent_result": "pass",
+    "open_questions": [],
+    "schema_version": 1,
+    "created_at": "2026-12-23T04:42:14.179114Z"
+  },
+  {
+    "id": "5e7a803b-e44a-41af-bdca-322cb9a1bdb9",
+    "lesson_id": "conditionals",
+    "lesson_version": 1,
+    "first_code": "temp = 28\nprint(\"현재 기온:\", temp)\nif temp >= 30:\nprint(\"에어컨을 켜요\")",
+    "code": "temp = 28\nprint(\"현재 기온:\", temp)\nif temp >= 30:\n    print(\"에어컨을 켜요\")\nelif temp >= 20:\n    print(\"창문을 열어요\")\nelse:\n    print(\"난방을 켜요\")",
+    "failures": [
+      "IndentationError (4번째 줄): expected an indented block after 'if' statement on line 3"
+    ],
+    "output": "현재 기온: 28\n창문을 열어요\n",
+    "explanation_before": "[시연용 예시] 띄어 쓴 줄은 if 안에 들어 있는 줄이야.",
+    "explanation_after": "[시연용 예시] 띄어 쓴 줄만 조건이 맞을 때 실행돼. 그리고 위에서부터 보다가 처음 맞는 곳 하나만 실행하고 나머지는 건너뛰어.",
+    "helps": [],
+    "ai_sources": [
+      {
+        "source": "hint",
+        "text": "선생님, if 다음 줄은 왜 칸을 띄어 써요? 그리고 점수가 95면 90 이상이기도 하고 70 이상이기도 한데, 왜 A랑 B가 둘 다 나오지 않아요?",
+        "model": null
+      }
+    ],
+    "independent_code": "age = 15\nprint(\"나이:\", age)\nif age < 8:\n    print(\"무료\")\nif age < 20:\n    print(\"청소년 1000원\")\nelse:\n    print(\"성인 1000원\")\nprint(\"끝\")",
+    "independent_output": "나이: 15\n청소년 1000원\n끝\n",
+    "independent_result": "fail",
+    "open_questions": [
+      "if를 두 번 쓰는 것과 elif를 쓰는 것은 언제 결과가 달라질까?"
+    ],
+    "schema_version": 1,
+    "created_at": "2026-12-23T04:42:25.796802Z"
+  }
+]

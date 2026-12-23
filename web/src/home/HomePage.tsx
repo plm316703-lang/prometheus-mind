@@ -10,7 +10,7 @@
 import { Link, useLocation, useNavigate } from "react-router";
 import { useApi } from "../api";
 import { useAccount } from "../auth/AccountProvider";
-import { FIRST_OPEN_UNIT } from "../content/course";
+import { FIRST_OPEN_UNIT, PYTHON_COURSE } from "../content/course";
 import { Artwork, usePause } from "../design/Artwork";
 import { RESULT_LABELS, attemptOpenQuestions, newestFirst } from "../pages/AttemptViews";
 import { dateOnly, isOverdue, localToday } from "../schedule";
@@ -56,6 +56,8 @@ function ReturningHome({
 }) {
   const [paused, pause] = usePause();
   const lastAttempt = newestFirst(attempts)[0];
+  // 이어서 할 단원: 마지막에 시도한 단원. 시도가 없으면 첫 단원
+  const unit = PYTHON_COURSE.find((item) => item.lessonId === lastAttempt?.lesson_id) ?? FIRST_OPEN_UNIT;
   // 최근 기록: 만든 시각이 늦은 순서
   const recent = [...records].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, RECENT_COUNT);
   // 미해결 질문: 단원 시도(최근 것부터)와 기록의 open_questions를 주제와 함께 모은다 (옛 기록에 칸이 없으면 건너뛴다)
@@ -81,14 +83,14 @@ function ReturningHome({
       <section className="pm-universe" aria-label="이어서 학습하기">
         <Artwork kind="sky" paused={paused} />
         <div className="pm-copy">
-          <small>PYTHON 기초　·　{FIRST_OPEN_UNIT.numbers}</small>
-          <h2>{FIRST_OPEN_UNIT.title}</h2>
+          <small>PYTHON 기초　·　{unit.numbers}</small>
+          <h2>{unit.title}</h2>
           <p>
             {lastAttempt
               ? `지난 시도: ${dateOnly(lastAttempt.created_at)} · ${RESULT_LABELS[lastAttempt.independent_result]}`
               : "값에 이름을 붙이고 화면에 출력해 보세요."}
           </p>
-          <Link to={`/learn/${FIRST_OPEN_UNIT.lessonId}`} className="pm-start">
+          <Link to={`/learn/${unit.lessonId}`} className="pm-start">
             {records.length || attempts.length ? "이어서 학습하기" : "첫 학습 시작하기"} <span aria-hidden="true">→</span>
           </Link>
         </div>

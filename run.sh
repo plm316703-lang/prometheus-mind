@@ -3,7 +3,7 @@
 # 한 줄 실행
 #   ./run.sh               내 계정으로 실행 (기록은 MySQL. 먼저 docker compose up -d, uv run alembic upgrade head)
 #   ./run.sh --demo        시연용 기록으로 실행 (demo_data/ 폴더, 이전 시연 기록을 그대로 이어 씀)
-#   ./run.sh --demo-reset  시연용 기록을 demo/records.json으로 처음 상태로 되돌리고 실행
+#   ./run.sh --demo-reset  시연용 기록을 demo/의 기록으로 처음 상태로 되돌리고 실행
 #
 # 큰 흐름
 #   1. 옵션·프로그램 확인 → 2. 포트(8000, 5173)가 비어 있는지 확인 → 3. 의존성 설치
@@ -38,8 +38,8 @@ case "${1:-}" in
   -h|--help)
     echo "사용법: ./run.sh [--demo | --demo-reset]"
     echo "  (옵션 없음)    MySQL에 계정별로 기록을 저장하며 실행"
-    echo "  --demo         demo_data/ 폴더로 시연. 처음이면 demo/records.json을 복사하고, 이미 있으면 그대로 이어 씀"
-    echo "  --demo-reset   시연 기록을 복원하고 시연 학습 시도를 지운 뒤 실행"
+    echo "  --demo         demo_data/ 폴더로 시연. 처음이면 demo/의 기록을 복사하고, 이미 있으면 그대로 이어 씀"
+    echo "  --demo-reset   시연 기록과 단원 시도를 처음 상태로 되돌린 뒤 실행"
     exit 0 ;;
   *) echo "❌ 모르는 옵션입니다: $1  (./run.sh --help 참고)"; exit 1 ;;
 esac
@@ -324,7 +324,8 @@ else
   fi
   if [ "$MODE" = demo-reset ] || [ ! -f "$PROMETHEUS_DATA_DIR/records.json" ]; then
     cp "$ROOT/demo/records.json" "$PROMETHEUS_DATA_DIR/records.json"
-    echo "🎬 시연 기록을 처음 상태(demo/records.json)로 준비했습니다"
+    cp "$ROOT/demo/attempts.json" "$PROMETHEUS_DATA_DIR/attempts.json"  # 단원 시도 (성장 화면에 보인다)
+    echo "🎬 시연 기록을 처음 상태(demo/)로 준비했습니다"
   else
     echo "🎬 이전 시연 기록을 그대로 이어 씁니다 (처음 상태로 되돌리려면 ./run.sh --demo-reset)"
   fi
