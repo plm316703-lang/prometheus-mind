@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================
 # 한 줄 실행
-#   ./run.sh               내 기록으로 실행 (local_data/ 폴더)
+#   ./run.sh               내 계정으로 실행 (기록은 MySQL. 먼저 docker compose up -d, uv run alembic upgrade head)
 #   ./run.sh --demo        시연용 기록으로 실행 (demo_data/ 폴더, 이전 시연 기록을 그대로 이어 씀)
 #   ./run.sh --demo-reset  시연용 기록을 demo/records.json으로 처음 상태로 되돌리고 실행
 #
@@ -37,7 +37,7 @@ case "${1:-}" in
   --demo-reset) MODE=demo-reset ;;    # 시연: demo_data/를 처음 상태로 되돌린 뒤 실행
   -h|--help)
     echo "사용법: ./run.sh [--demo | --demo-reset]"
-    echo "  (옵션 없음)    local_data/ 폴더에 기록을 저장하며 실행"
+    echo "  (옵션 없음)    MySQL에 계정별로 기록을 저장하며 실행"
     echo "  --demo         demo_data/ 폴더로 시연. 처음이면 demo/records.json을 복사하고, 이미 있으면 그대로 이어 씀"
     echo "  --demo-reset   시연 기록을 복원하고 시연 학습 시도를 지운 뒤 실행"
     exit 0 ;;
@@ -216,7 +216,7 @@ restore_demo_backup() {
   local f
   [ -n "$BACKUP_DIR" ] || return 0
   if [ "$READY" != 1 ]; then
-    for f in records.json attempts.json; do
+    for f in records.json attempts.json demo.db; do
       if [ -f "$BACKUP_DIR/$f" ]; then
         cp -p "$BACKUP_DIR/$f" "$DEMO_DIR/$f"
       else
@@ -307,7 +307,7 @@ else
   mkdir -p "$PROMETHEUS_DATA_DIR"
   if [[ "$DEMO_DIR" -ef "$ROOT/local_data" || "$DEMO_DIR" -ef "$ROOT/my_data" ||
         "$DEMO_DIR" -ef "$NORMAL_DIR" ||
-        -L "$DEMO_DIR/records.json" || -L "$DEMO_DIR/attempts.json" ]]; then
+        -L "$DEMO_DIR/records.json" || -L "$DEMO_DIR/attempts.json" || -L "$DEMO_DIR/demo.db" ]]; then
     echo "❌ 별도의 시연 폴더를 지정하세요."
     exit 1
   fi
@@ -315,12 +315,12 @@ else
   if [ "$MODE" = demo-reset ]; then
     # 초기화 전 기록을 사본으로 남긴다. 서버를 켜지 못하면 cleanup이 이 사본으로 되돌린다 (#59)
     BACKUP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/prometheus-demo-backup.XXXXXX")"
-    for f in records.json attempts.json; do
+    for f in records.json attempts.json demo.db; do
       if [ -f "$DEMO_DIR/$f" ]; then
         cp -p "$DEMO_DIR/$f" "$BACKUP_DIR/$f"
       fi
     done
-    rm -f "$DEMO_DIR/attempts.json"
+    rm -f "$DEMO_DIR/attempts.json" "$DEMO_DIR/demo.db"
   fi
   if [ "$MODE" = demo-reset ] || [ ! -f "$PROMETHEUS_DATA_DIR/records.json" ]; then
     cp "$ROOT/demo/records.json" "$PROMETHEUS_DATA_DIR/records.json"
@@ -331,6 +331,11 @@ else
 fi
 mkdir -p "$PROMETHEUS_DATA_DIR"
 export PROMETHEUS_DATA_DIR
+if [ "$MODE" != normal ]; then
+  # 시연은 실제 계정이 있는 MySQL 대신 시연 폴더의 SQLite 파일을 쓴다 (0024). Docker 없이도 켜진다
+  export PROMETHEUS_DATABASE_URL="sqlite:///$(cd "$DEMO_DIR" && pwd)/demo.db"
+  uv run --no-sync python -m prometheus_mind.demo "$DEMO_DIR"
+fi
 export PROMETHEUS_API_PORT="$API_PORT"  # web/vite.config.ts의 /api 프록시가 이 값을 읽는다
 
 # 그 포트에서 듣는 프로세스가 "모두" 이 스크립트가 켠 프로세스(또는 그 자식)인지 확인한다.
@@ -424,7 +429,7 @@ restore_demo_backup  # 준비가 끝났으니 초기화 전 사본은 지운다 
 echo ""
 echo "============================================================"
 echo "✅ 준비 완료"
-echo "📁 기록 저장 폴더: $PROMETHEUS_DATA_DIR"
+if [ "$MODE" = normal ]; then echo "📁 기록: MySQL의 내 계정"; else echo "📁 기록 저장 폴더: $PROMETHEUS_DATA_DIR"; fi
 if [ "${CODESPACES:-}" = "true" ]; then
   echo "🌐 아래 '포트(PORTS)' 탭에서 ${WEB_PORT}번(화면)의 지구본 아이콘을 눌러 여세요"
 else

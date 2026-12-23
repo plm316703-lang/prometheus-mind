@@ -1,11 +1,13 @@
 """가입·로그인·비밀번호 재설정 단계의 임시 권한과 이메일 인증 (0021)."""
+import asyncio
 import hashlib
 import hmac
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from prometheus_mind import mail
@@ -91,19 +93,31 @@ def deliver(engine, config, log_id, code):
     # SMTP를 기다리는 동안 DB 잠금을 유지하지 않는다. 가입 여부와 관계없이 응답은 동일하다.
     with Session(engine) as db:
         log = db.get(EmailSendLog, log_id)
-        try:
-            if log.purpose == "change_notice":
-                mail.send_email_change_notice(config, log.email)
-            elif code is None:
-                mail.send_existing_account_notice(config, log.email)
-            else:
-                mail.send_verification_code(config, log.email, log.purpose, code)
-            log.status = "sent"
-            log.sent_at = now_utc()
-        except mail.MailDeliveryError:
-            log.status = "failed"
-            log.error_code = "DELIVERY_FAILED"
+        if log is None:  # 줄에서 기다리는 사이 계정과 함께 지워졌다
+            return
+        email, purpose = log.email, log.purpose
+    # 여기서는 DB 연결도 쥐지 않는다. 메일 서버가 느려도 다른 사람의 저장을 막지 않는다 (0025)
+    try:
+        if purpose == "change_notice":
+            mail.send_email_change_notice(config, email)
+        elif code is None:
+            mail.send_existing_account_notice(config, email)
+        else:
+            mail.send_verification_code(config, email, purpose, code)
+        result = {"status": "sent", "sent_at": now_utc()}
+    except mail.MailDeliveryError:
+        result = {"status": "failed", "error_code": "DELIVERY_FAILED"}
+    with Session(engine) as db:
+        db.execute(update(EmailSendLog).where(EmailSendLog.id == log_id).values(**result))
         db.commit()
+
+
+# 메일만 보내는 스레드. 서버가 요청을 처리하는 스레드(40개)를 메일이 모두 차지하지 못하게 따로 둔다 (0025)
+_mailers = ThreadPoolExecutor(max_workers=8, thread_name_prefix="mail")
+
+
+async def deliver_later(*args):
+    await asyncio.get_running_loop().run_in_executor(_mailers, deliver, *args)
 
 
 def send(db, body, token, config, ip, *, user_id=None, session_id=None):

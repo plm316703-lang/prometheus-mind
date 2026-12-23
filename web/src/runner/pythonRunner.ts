@@ -182,5 +182,11 @@ export function createPythonRunner(makeSandbox: SandboxFactory = createIframeSan
     return () => { listeners.delete(listener); };
   }
 
-  return { run, stop, onStatus, preload };
+  function reset() {
+    stop();
+    discard();
+    publish("ready");
+  }
+
+  return { run, stop, onStatus, preload, reset };
 }

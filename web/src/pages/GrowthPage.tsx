@@ -1,7 +1,7 @@
 // 성장 (/growth) — Codex 통합 시안(prometheus-six.html)의 "나의 성장" 구조 (AI 작성: Claude)
 //   위: 지식 별자리 + 주제별 숫자(Atlas), 학습 활동·독립 수행 추이(Plots)
 //   아래 탭(?tab=): 최근 기록(단원 시도·기록 목록) · 코드 변화(코드·개념 지도) · 실패 기록 · 남은 질문
-// 데이터: 단원 시도(GET /api/attempts), 학습 기록(GET /api/records). 시도를 못 불러와도 기록으로 그릴 수 있는 것은 그린다
+// 데이터: 단원 시도(GET /api/attempts), 학습 기록(GET /api/records). 두 목록을 모두 확인한 뒤 통계를 그린다
 import { Atlas, Failures, Plots, Questions, tabs } from "./Insights";
 import { Link, useSearchParams } from "react-router";
 import { ConceptMap } from "../lesson/Diagram";
@@ -25,6 +25,8 @@ export function GrowthPage() {
   const today = localToday();
   return (
     <div className="pm-growth">
+      {records.status === "ok" && attempts.status === "ok" && !recordList.length && !attemptList.length &&
+        <p>첫 학습을 마치면 성장 기록이 나타납니다. <Link to="/learn/python">첫 단원 선택하기</Link></p>}
       <div className="pm-pair">
         <h1>나의 성장</h1>
         <span className="pm-meta">
@@ -33,7 +35,7 @@ export function GrowthPage() {
       </div>
       <p className="pm-lead">어떤 개념을 혼자서도 풀 수 있게 됐는지 확인해 보세요.</p>
 
-      {records.status === "ok" && attempts.status !== "loading" && (
+      {records.status === "ok" && attempts.status === "ok" && (
         <>
           <Atlas attempts={attemptList} records={recordList} />
           <Plots attempts={attemptList} records={recordList} />

@@ -1,7 +1,7 @@
 ﻿# ============================================================
 # Windows에서 API와 화면을 한 번에 켜는 파일 (Mac·Linux는 run.sh)
 # 보통은 직접 실행하지 않고 아래 두 파일을 더블클릭한다.
-#   start.cmd       내 기록으로 실행 (.env의 PROMETHEUS_DATA_DIR, 없으면 my_data)
+#   start.cmd       내 계정으로 실행 (기록은 MySQL)
 #   start-demo.cmd  시연용 기록으로 실행 (demo_data)
 #
 # 큰 흐름
@@ -65,7 +65,7 @@ try {
         Assert-Success "화면 의존성 설치(npm ci)"
     }
 
-    # --- 3. 로그인용 MySQL. 실패해도 로그인 말고는 쓸 수 있으므로 계속한다 ---
+    # --- 3. 로그인용 MySQL. 꺼져 있으면 로그인과 학습 기록을 쓸 수 없다 (시연은 SQLite라 괜찮다) ---
     Write-Host "[2/4] 로그인용 MySQL 켜기"
     $dbReady = $false
     if (Get-Command docker -ErrorAction SilentlyContinue) {
@@ -87,13 +87,17 @@ try {
             # 지우지 않고 previous 폴더로 옮긴다 (바로 전 시연 기록 한 벌만 남는다)
             $previous = Join-Path $data "previous"
             New-Item -ItemType Directory -Force $previous | Out-Null
-            foreach ($file in "records.json", "attempts.json") {
+            foreach ($file in "records.json", "attempts.json", "demo.db") {
                 $old = Join-Path $data $file
                 if (Test-Path $old) { Move-Item -Force $old (Join-Path $previous $file) }
             }
         }
         if (-not (Test-Path $records)) { Copy-Item "demo/records.json" $records }
         $env:PROMETHEUS_DATA_DIR = $data      # 이 창에서 켠 서버에만 적용된다. .env는 바뀌지 않는다
+        # 시연은 실제 계정이 있는 MySQL 대신 시연 폴더의 SQLite 파일을 쓴다 (0024)
+        $env:PROMETHEUS_DATABASE_URL = "sqlite:///" + ((Resolve-Path $data).Path -replace "\\", "/") + "/demo.db"
+        uv run --no-sync python -m prometheus_mind.demo $data
+        Assert-Success "시연 DB 준비"
     }
 
     # --- 5. 서버 켜기 (API가 준비된 뒤에 화면) ---
@@ -114,8 +118,8 @@ try {
     # --- 6. 안내와 브라우저 열기 ---
     Write-Host ""
     Write-Host "준비 완료: http://localhost:$webPort" -ForegroundColor Green
-    Write-Host $(if ($Demo) { "기록: 시연용 ($data)" } else { "기록: 내 기록 (.env 설정, 없으면 my_data)" })
-    if (-not $dbReady) { Write-Host "MySQL이 꺼져 있어 로그인은 안 됩니다. Docker Desktop을 켠 뒤 다시 실행하세요." -ForegroundColor Yellow }
+    Write-Host $(if ($Demo) { "기록: 시연용 ($data)" } else { "기록: MySQL의 내 계정" })
+    if (-not $dbReady -and -not $Demo) { Write-Host "MySQL이 꺼져 있어 로그인과 기록 저장이 안 됩니다. Docker Desktop을 켠 뒤 다시 실행하세요." -ForegroundColor Yellow }
     Write-Host "끄려면 Ctrl+C를 누르거나 이 창을 닫으세요."
     if (-not $NoBrowser) { Start-Process "http://localhost:$webPort" }
 

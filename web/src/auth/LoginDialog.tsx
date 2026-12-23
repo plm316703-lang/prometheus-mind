@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { RefObject } from "react";
 import { ApiError, postJson } from "../api";
 import { useAccount } from "./AccountProvider";
+import { Link } from "react-router";
 import { AccountRecovery } from "./AccountRecovery";
 import type { AccountUser } from "./types";
 
@@ -24,6 +25,10 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
   const [retryAt, setRetryAt] = useState(0);
   const [now, setNow] = useState(Date.now);
   const [needsNewCode, setNeedsNewCode] = useState(false);
+  // 가입할 때만 묻는다. 만 14세 미만의 이메일을 서버로 보내지 않도록 인증 메일보다 먼저 확인한다 (0026)
+  const [age, setAge] = useState<"" | "over" | "under">("");
+  const [agreed, setAgreed] = useState(false);
+  const signingUp = purpose === "register" && step === "email";
   const remaining = Math.max(0, Math.ceil((retryAt - now) / 1000));
 
   const waiting = remaining > 0 && sentTo === email.trim().toLowerCase();
@@ -49,6 +54,8 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
 
   function start(next: Purpose) {
     setPurpose(next);
+    setAge("");
+    setAgreed(false);
     if (next !== "reset") setEmail("");
     setRetryAt(0);
     move(next === "login" ? "login" : "email");
@@ -77,6 +84,7 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
 
   async function submit(form: HTMLFormElement, resend = false) {
     if (busy || ((resend || step === "email") && waiting)) return;
+    if (signingUp && (age !== "over" || !agreed)) return; // 버튼을 거치지 않은 제출도 막는다
     setBusy(true);
     setError("");
     setNotice("");
@@ -115,7 +123,9 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
         await login(form);
       } else {
         const password = new FormData(form).get("password");
-        finish(await postJson<AccountUser>("/api/auth/register", { email, password }));
+        finish(await postJson<AccountUser>("/api/auth/register", {
+          email, password, age_14_or_older: age === "over", policy_agreed: agreed,
+        }));
       }
     } catch (err) {
       if (err instanceof ApiError && step === "login" && err.code === "EMAIL_VERIFICATION_REQUIRED") {
@@ -196,7 +206,25 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
                 value={email} onChange={(event) => setEmail(event.target.value)} />
             </label>
           )}
-          {step === "email" && <p className="muted">인증번호를 받을 주소를 확인해 주세요. 주소가 틀렸다면 수정할 수 있어요.</p>}
+          {signingUp && (
+            <>
+              <fieldset className="access__age" disabled={busy}>
+                <legend>나이</legend>
+                <label><input type="radio" name="age" required checked={age === "over"} onChange={() => setAge("over")} /> 만 14세 이상</label>
+                <label><input type="radio" name="age" required checked={age === "under"} onChange={() => setAge("under")} /> 만 14세 미만</label>
+              </fieldset>
+              {age === "under" ? (
+                <p role="status">만 14세 미만은 보호자의 동의가 필요해요. 지금 보호자 동의 기능을 준비하고 있어서 아직 가입할 수 없어요. 입력한 이메일은 보내지 않았어요.</p>
+              ) : (
+                <label className="access__check">
+                  <input type="checkbox" name="policy" required disabled={busy} checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+                  {/* 새 탭으로 열어 쓰던 내용을 지킨다 */}
+                  <span><Link to="/privacy" target="_blank" rel="noopener">개인정보처리방침</Link>에 동의합니다</span>
+                </label>
+              )}
+            </>
+          )}
+          {step === "email" && age !== "under" && <p className="muted">인증번호를 받을 주소를 확인해 주세요. 주소가 틀렸다면 수정할 수 있어요.</p>}
           {step === "code" && (
             <>
               <label>
@@ -220,12 +248,12 @@ export function LoginDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElem
               </button>
               {resetting
                 ? <p className="muted">8~128자로 입력하세요. 재설정하면 모든 기기에서 로그아웃됩니다.</p>
-                : <p className="muted">이 서버의 학습 기록은 계정과 관계없이 공유됩니다.</p>}
+                : <p className="muted">학습 기록은 내 계정에만 저장됩니다.</p>}
             </>
           )}
           {step === "login" && <p className="muted">탈퇴 신청 후 7일 안에 계정을 복구할 수 있습니다.</p>}
           {error && <p className="error" role="alert">{error}</p>}
-          <button type="submit" className="primary" disabled={busy || (step === "code" && needsNewCode) || (step === "email" && waiting)}>
+          <button type="submit" className="primary" disabled={busy || (step === "code" && needsNewCode) || (step === "email" && waiting) || (signingUp && age === "under")}>
             {busy ? "처리 중…" : step === "email" && waiting ? remaining + "초 뒤 재전송" : action}
           </button>
           {step === "login" && (

@@ -10,6 +10,11 @@ from prometheus_mind import error_guide, lesson_search, local_ai, ollama, practi
 from prometheus_mind.api import app
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def signed_in(sign_in):
+    sign_in(client)  # 튜터는 로그인해야 쓸 수 있다 (0024)
 GUIDES = error_guide.load_guides()
 TYPE_ERROR = 'TypeError (2번째 줄): can only concatenate str (not "int") to str'
 

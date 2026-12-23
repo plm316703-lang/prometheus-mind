@@ -13,7 +13,7 @@ export function Withdrawal({ email, onRequested }: Props) {
       <h2 id="withdrawal-title">탈퇴</h2>
       <p className="muted">신청하면 모든 기기에서 바로 로그아웃되고, 계정은 7일 뒤 삭제될 예정이 됩니다.</p>
       <p className="muted">7일 안에 다시 로그인하면 계정을 복구할지 고를 수 있습니다.</p>
-      <p className="muted">학습 기록은 아직 계정과 따로 저장되어 함께 지워지지 않습니다.</p>
+      <p className="muted">복구하지 않으면 내 학습 기록과 실습 기록도 계정과 함께 삭제됩니다.</p>
       {!confirming && (
         <button type="button" onClick={open}>
           탈퇴하기

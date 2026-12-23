@@ -1,11 +1,7 @@
-"""단원과 학습 시도. 기존 복습용 records.json은 건드리지 않는다."""
+"""단원과 학습 시도의 모양. 시도를 저장하는 일은 attempt_store.py가 한다 (0024)."""
 
 import json
-import os
-from datetime import datetime, timezone
 from pathlib import Path
-from tempfile import NamedTemporaryFile
-from threading import Lock
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -14,13 +10,10 @@ from pydantic import (
     field_validator, model_validator,
 )
 
-from prometheus_mind.store import default_path
-
 UNITS = Path(__file__).resolve().parents[1] / "content/python/units"
 COURSE = Path(__file__).resolve().parents[1] / "content/python/course.json"  # 목차 (화면과 같은 파일, 0020)
 Text = Annotated[str, Field(pattern=r"\S")]
 LessonId = Annotated[str, Field(pattern=r"^[a-z0-9-]+$", max_length=64)]
-_lock = Lock()
 
 
 class Strict(BaseModel):
@@ -185,7 +178,8 @@ class Conflict(Exception):
     """재시도 본문 또는 단원 버전이 달라졌다."""
 
 
-def _read(path: Path) -> list[Attempt]:
+def read_attempts(path: Path) -> list[Attempt]:
+    """예전 attempts.json을 읽는다. DB로 옮길 때만 쓴다 (0024). 저장은 attempt_store.py가 한다."""
     try:
         raw = path.read_bytes()
     except FileNotFoundError:
@@ -194,33 +188,3 @@ def _read(path: Path) -> list[Attempt]:
     if len({row.id for row in rows}) != len(rows):
         raise ValueError
     return rows
-
-
-def list_attempts() -> list[Attempt]:
-    with _lock:
-        return _read(default_path().with_name("attempts.json"))
-
-
-def save_attempt(body: AttemptRequest) -> Attempt:
-    path = default_path().with_name("attempts.json")
-    with _lock:
-        rows = _read(path)
-        for row in rows:
-            if row.id == body.id:
-                if row.model_dump(exclude={"created_at", "schema_version"}) == body.model_dump():
-                    return row
-                raise Conflict("이미 다른 내용으로 저장한 시도입니다.")
-        if load_lesson(body.lesson_id).version != body.lesson_version:
-            raise Conflict("단원 버전이 달라졌습니다.")
-        row = Attempt(**body.model_dump(), schema_version=1, created_at=datetime.now(timezone.utc))
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = NamedTemporaryFile(dir=path.parent, delete=False)
-        try:
-            with tmp:
-                tmp.write(_attempts.dump_json([*rows, row], indent=2))
-                tmp.flush()
-                os.fsync(tmp.fileno())
-            os.replace(tmp.name, path)
-        finally:
-            Path(tmp.name).unlink(missing_ok=True)
-        return row

@@ -83,6 +83,8 @@ describe("계정 버튼과 로그인 창", () => {
     const fetchMock = mockApi({ "/api/auth/me": NOT_SIGNED_IN, [send]: [200, { retry_after: 60 }] });
     const container = show();
     fireEvent.click(screen.getByText("회원가입"));
+    fireEvent.click(screen.getByLabelText("만 14세 이상"));
+    fireEvent.click(container.querySelector("input[name=policy]")!);
     fireEvent.change(container.querySelector("input[name=email]")!, { target: { value: USER.email } });
     fireEvent.submit(container.querySelector("form")!);
     await screen.findByText("인증번호 입력");

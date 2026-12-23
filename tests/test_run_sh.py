@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from prometheus_mind.demo import DEMO_EMAIL, DEMO_PASSWORD
+
 # run.sh는 bash 스크립트(Mac·Linux·Codespaces용)다. Windows에는 bash 경로 규칙·sleep·pgrep이 없어서
 # 코드가 아니라 환경 때문에 실패한다 → 파일 전체를 건너뛴다 (Windows는 README의 "터미널 두 개" 방식으로 실행)
 # 아래 pgrep 호출보다 먼저 있어야 한다 (Windows에서 pgrep을 부르면 파일을 읽는 순간 오류)
@@ -187,7 +189,7 @@ def test_foreign_api_after_precheck_never_starts_web(tmp_path):
     marker = tmp_path / "uv-run.pid"
     npm_log = tmp_path / "npm.log"
     (bin_dir / "uv").write_text(
-        '#!/bin/sh\ncase "$1" in\n  sync) exit 0 ;;\n  run) echo $$ > "$FAKE_UV_MARKER"; exec sleep 300 ;;\nesac\nexit 1\n'
+        '#!/bin/sh\ncase "$1" in\n  sync) exit 0 ;;\n  run) case "$*" in *prometheus_mind.demo*) exit 0 ;; esac; echo $$ > "$FAKE_UV_MARKER"; exec sleep 300 ;;\nesac\nexit 1\n'
     )
     (bin_dir / "npm").write_text(
         '#!/bin/sh\necho "$*" >> "$FAKE_NPM_LOG"\n[ "$1" = ci ] && exit 0\nexit 1\n'  # ci는 성공한 척, 그 밖(run dev)은 기록만
@@ -275,9 +277,17 @@ class Running:  # 백그라운드로 켠 run.sh 하나. 출력을 모으고, Ctr
             self.proc.wait(timeout=30)
 
 
-def get_json(url):
-    with urllib.request.urlopen(url, timeout=5) as response:
+def get_json(url, cookie=None):
+    request = urllib.request.Request(url, headers={"Cookie": cookie} if cookie else {})
+    with urllib.request.urlopen(request, timeout=5) as response:
         return json.loads(response.read())
+
+
+def demo_login(port):  # 시연 계정으로 로그인하고 쿠키를 돌려준다 (0024 6항)
+    body = json.dumps({"email": DEMO_EMAIL, "password": DEMO_PASSWORD}).encode()
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/api/auth/login", body, {"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=5) as response:
+        return response.headers["Set-Cookie"].split(";")[0]
 
 
 @FULL_RUN_SKIP
@@ -292,7 +302,7 @@ def test_demo_start_duplicate_refused_and_ctrl_c_stops(tmp_path):
         assert f"http://localhost:{web_port}" in out  # 정해 준 포트 그대로 (--strictPort)
         assert "이전 시연 기록을 그대로 이어 씁니다" in out
         assert get_json(f"http://127.0.0.1:{api_port}/api/health") == {"status": "ok"}
-        records = get_json(f"http://localhost:{web_port}/api/records")  # 화면 프록시가 이 API로 간다
+        records = get_json(f"http://localhost:{web_port}/api/records", demo_login(api_port))  # 화면 프록시가 이 API로 간다
         assert len(records) == len(json.loads(before))  # 저장된 시연 기록 그대로 (초기화되지 않음)
 
         # 같은 포트로 한 번 더 실행하면(중복) 거부하고, 시연 기록도 첫 실행도 그대로다
@@ -321,7 +331,7 @@ def test_demo_reset_restores_original_records(tmp_path):
         run.wait_ready()
         assert demo_path.read_bytes() == DEMO_SOURCE.read_bytes()
         assert not attempts.exists()
-        assert len(get_json(f"http://127.0.0.1:{api_port}/api/records")) == len(
+        assert len(get_json(f"http://127.0.0.1:{api_port}/api/records", demo_login(api_port))) == len(
             json.loads(DEMO_SOURCE.read_text(encoding="utf-8"))
         )
         assert run.ctrl_c() == 130
@@ -348,6 +358,8 @@ def test_demo_reset_failure_restores_saved_demo(tmp_path):
     demo_path, before = saved_demo(tmp_path)
     attempts = demo_path.with_name("attempts.json")
     attempts.write_text('[{"id": "saved-attempt"}]')
+    demo_db = demo_path.with_name("demo.db")
+    demo_db.write_bytes(b"saved-db")
     env = make_env(tmp_path, api_port, web_port, path_prefix=failing_npm(tmp_path))
     backup_root = tmp_path / "tmp"
     backup_root.mkdir()
@@ -357,6 +369,7 @@ def test_demo_reset_failure_restores_saved_demo(tmp_path):
     assert "준비 완료" not in result.stdout
     assert demo_path.read_bytes() == before
     assert attempts.read_text() == '[{"id": "saved-attempt"}]'
+    assert demo_db.read_bytes() == b"saved-db"
     assert list(backup_root.glob("prometheus-demo-backup.*")) == []  # 사본은 남기지 않는다 (uv의 잠금 파일은 상관없다)
     assert not (demo_path.parent / ".run.lock").exists()  # 잠금도 풀었다
     assert not is_listening(api_port)

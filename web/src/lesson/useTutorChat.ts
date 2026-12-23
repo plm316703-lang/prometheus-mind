@@ -7,6 +7,7 @@
 // 늦게 도착한 답은 버린다: 요청마다 번호(token)를 주고, 지금 번호와 다르면 무시한다
 // api.ts의 requestJson은 끊긴 요청도 일반 Error(서버 응답 없음)로 바꿔 던지므로,
 //   오류 종류가 아니라 "이 요청을 우리가 끊었는가(signal.aborted)"로 판단해 오류를 보여 주지 않는다
+import { learningNotice } from "../api";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TUTOR_FALLBACK_MS, TUTOR_INPUT_MAX, messageSource } from "../services/tutorClient";
 import type { ChatMessage, TutorClient } from "../services/tutorClient";
@@ -29,7 +30,9 @@ export interface Thinking {
   elapsed: number; // 초
 }
 
+
 export function useTutorChat({ client, role, lessonId, code, error, speaker, fallback, initial = [], onResponse }: Options) {
+  const [rejected, setRejected] = useState<{ input: string; reason: string }>();
   const [messages, setMessages] = useState<ChatMessage[]>(initial);
   const [thinking, setThinking] = useState<Thinking | null>(null);
   const nextId = useRef(initial.length + 1);
@@ -69,6 +72,7 @@ export function useTutorChat({ client, role, lessonId, code, error, speaker, fal
     (rawInput: string) => {
       const input = rawInput.trim().slice(0, TUTOR_INPUT_MAX);
       if (!input) return;
+      setRejected(undefined);
       fallbackRef.current = fallback; // 보낸 시점의 그림을 기준으로 질문한다.
       abortCurrent(); // 이전 요청이 남아 있으면 끊는다
       push({ speaker: "learner", source: "learner", text: input, model: null });
@@ -108,9 +112,14 @@ export function useTutorChat({ client, role, lessonId, code, error, speaker, fal
           push({ speaker, source: messageSource(response), text: response.text, model: response.model });
           onResponseRef.current?.(response);
         })
-        .catch(() => {
+        .catch((error) => {
           if (token.current !== mine || abort.signal.aborted) return; // 우리가 끊은 요청 → 조용히 끝
           abortCurrent();
+          const reason = learningNotice(error);
+          if (reason) {
+            setRejected({ input: rawInput, reason });
+            return;
+          }
           pushPrepared("로컬 AI 요청이 실패해 사전 작성 내용을 보여 드립니다.");
         });
     },
@@ -129,5 +138,5 @@ export function useTutorChat({ client, role, lessonId, code, error, speaker, fal
   // 화면에서 사라지면(단계 이동, 독립 수행 시작) 기다리던 요청을 끊는다
   useEffect(() => abortCurrent, [abortCurrent]);
 
-  return { messages, thinking, send, cancel: abortCurrent };
+  return { messages, rejected, thinking, send, cancel: abortCurrent };
 }

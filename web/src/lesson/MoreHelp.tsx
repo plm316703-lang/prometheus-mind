@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PassageFinder } from "../services/tutorClient";
 import type { Passage } from "../types";
+import { learningNotice } from "../api";
 import { InlineCode } from "./InlineCode";
 
 interface Props {
@@ -15,7 +16,7 @@ interface Props {
   outside?: boolean; // 튜터가 "단원에 없는 질문"이라고 했는가. 잘못 가렸을 수도 있으므로 찾아볼 길은 남긴다
 }
 
-type State = { status: "idle" | "loading" | "error" } | { status: "ok"; passages: Passage[] };
+type State = { status: "idle" | "loading" } | { status: "error"; message?: string } | { status: "ok"; passages: Passage[] };
 
 const EXAMPLE = "예제 코드\n"; // 서버가 예제 조각 앞에 붙이는 제목 (lesson_search.py)
 
@@ -31,8 +32,8 @@ export function MoreHelp({ find, lessonId, question, error, outside }: Props) {
     try {
       const { passages } = await find({ lesson_id: lessonId, input: question, error, independent: false }, controller.signal);
       if (!controller.signal.aborted) setState({ status: "ok", passages });
-    } catch {
-      if (!controller.signal.aborted) setState({ status: "error" });
+    } catch (error) {
+      if (!controller.signal.aborted) setState({ status: "error", message: learningNotice(error) });
     }
   };
 
@@ -61,7 +62,7 @@ export function MoreHelp({ find, lessonId, question, error, outside }: Props) {
   }
   return (
     <div className="passages__ask">
-      {state.status === "error" && <p role="alert">단원 내용을 찾지 못했습니다. 다시 눌러 주세요.</p>}
+      {state.status === "error" && <p role="alert">{state.message ?? "단원 내용을 찾지 못했습니다. 다시 눌러 주세요."}</p>}
       <button type="button" className="small" onClick={open} disabled={state.status === "loading"}>
         {state.status === "loading" ? "단원에서 찾는 중…" : outside ? "그래도 가까운 단원 글 보기" : "더 도움받기"}
       </button>

@@ -1,0 +1,75 @@
+# 배포한 서버에서 켜는 방법 (AI 작성: Claude, 개발자 검토 전). 사용법은 deploy/README.md
+name: prometheus-prod
+
+x-api: &api  # 같은 이미지로 세 가지 일을 한다: 표 맞추기, 서버, 매일 정리
+  image: prometheus-api
+  build: {context: .., dockerfile: deploy/Dockerfile, target: api}
+  env_file: ["${ENV_FILE:-../.env.production}"]
+  environment: {PROMETHEUS_DB_ROOT_PASSWORD: ""}  # 앱은 DB 관리자 비밀번호를 알 필요가 없다
+  logging: {options: {max-size: 10m, max-file: "3"}}  # 로그가 디스크를 채우지 않게
+
+services:
+  migrate:  # 표를 최신 모양으로 맞추고 끝난다. 실패하면 서버를 켜지 않는다
+    <<: *api
+    command: alembic upgrade head
+    depends_on:
+      db: {condition: service_healthy, required: false}
+
+  api:
+    <<: *api
+    restart: unless-stopped
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/health/db', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  purge:  # 탈퇴 뒤 7일이 지난 계정과 기간이 끝난 기록을 하루 한 번 지운다 (0025)
+    <<: *api
+    restart: unless-stopped
+    # 실패하면 하루를 기다리지 않고 5분 뒤 다시 한다. 하루 넘게 성공하지 못하면 ps에 unhealthy로 보인다
+    command: sh -c "while true; do if python -m prometheus_mind.maintenance purge; then touch /tmp/purged; sleep 86400; else sleep 300; fi; done"
+    init: true
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp/purged -mmin -1500 | grep -q ."]
+      interval: 1m
+      start_period: 1m
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  web:
+    image: prometheus-web
+    build: {context: .., dockerfile: deploy/Dockerfile, target: web}
+    restart: unless-stopped
+    environment:
+      PROMETHEUS_DOMAIN: ${PROMETHEUS_DOMAIN:?.env.production에 주소를 적으세요}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes: [caddy:/data]  # 인증서를 보관한다. 지우면 다시 받아야 한다
+    depends_on:
+      api: {condition: service_healthy}
+
+  db:  # RDS를 쓰면 켜지 않는다. --profile local-db를 붙일 때만 켜진다. 밖으로 포트를 열지 않는다
+    image: mysql:8.4
+    profiles: [local-db]
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${PROMETHEUS_DB_NAME:-prometheus}
+      MYSQL_USER: ${PROMETHEUS_DB_USER:-prometheus}
+      MYSQL_PASSWORD: ${PROMETHEUS_DB_PASSWORD:?.env.production에 DB 비밀번호를 적으세요}
+      # 무작위로 만들게 하면 로그에 비밀번호가 남으므로 직접 정한다. 비어 있으면 MySQL이 켜지지 않는다
+      MYSQL_ROOT_PASSWORD: ${PROMETHEUS_DB_ROOT_PASSWORD:-}
+      MYSQL_ROOT_HOST: localhost  # 관리자는 이 컨테이너 안에서만 접속한다
+    volumes: [db:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  caddy:
+  db:

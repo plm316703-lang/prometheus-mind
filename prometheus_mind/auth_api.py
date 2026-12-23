@@ -31,7 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from fastapi import BackgroundTasks, APIRouter, Depends, HTTPException, Request, Response, Path as ApiPath
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from prometheus_mind.db import get_db
+from prometheus_mind.db import get_db, leave_db
 from datetime import datetime, timezone
 from prometheus_mind.accounts import (
     DELETION_GRACE, as_utc, normalize_email, register_user, authenticate, change_password, reset_password, request_deletion, cancel_deletion,
@@ -43,13 +43,20 @@ from prometheus_mind.auth_sessions import (
     session_id_for_token, list_sessions, revoke_session, lock_session, record_password_failure,
 )
 from sqlalchemy import select
-from prometheus_mind.tables import AuthIdentity, User, UserSession
+from prometheus_mind.tables import AuthIdentity, LessonAttempt, User, UserSession
+from prometheus_mind.record_store import load_records
+from prometheus_mind.security import RateLimit, ip_key
+from prometheus_mind.store import RecordFileError
 
-EXPORT_FORMAT_VERSION = 1  # 내보내기 파일 모양이 바뀌면 올린다 (다른 프로그램이 이 숫자를 보고 읽는 법을 정한다)
+EXPORT_FORMAT_VERSION = 2  # 2: 학습 기록과 단원 시도가 들어감 (0024). 내보내기 파일 모양이 바뀌면 올린다 (다른 프로그램이 이 숫자를 보고 읽는 법을 정한다)
 
 router = APIRouter(prefix="/api/auth")
 
 COOKIE_NAME = "prometheus_session"
+SAVE_LIMIT = RateLimit(60, 3600)  # 계정마다 기록·복습·단원 시도 저장을 합쳐 1시간 60번 (0025)
+POLICY_VERSION = "2026-12-23"  # 개인정보처리방침의 판. 방침을 고치면 함께 바꾼다 (0026)
+LOGIN_LIMIT = RateLimit(50, 600)  # 운영 환경에서 IP마다 로그인 실패 10분 50번. 교실처럼 IP를 함께 쓰는 곳을 생각해 넉넉히 둔다 (0025)
+TUTOR_LIMIT = RateLimit(60, 600)  # 계정마다 튜터 질문과 단원 찾기를 합쳐 10분 60번 (0025)
 LOGIN_FAILED_DETAIL = "이메일 또는 비밀번호가 맞지 않습니다."  # 어느 쪽이 틀렸는지 말하지 않는다 (0019 2항)
 NOT_LOGGED_IN_DETAIL = "로그인이 필요합니다."
 
@@ -105,6 +112,9 @@ class RegisterRequest(BaseModel):
     email: str
     password: str
     display_name: Optional[str] = None
+    # 생략하면 None. 운영 환경에서는 둘 다 True여야 가입된다 (0026)
+    age_14_or_older: Optional[bool] = None
+    policy_agreed: Optional[bool] = None
 
 
 class DisplayNameRequest(BaseModel):
@@ -184,6 +194,7 @@ async def verification_error(request, exc):
         "INVALID_VERIFICATION_CODE": (400, "인증번호가 다릅니다."),
         "NEW_VERIFICATION_CODE_REQUIRED": (400, "새 번호를 요청하세요."),
         "NOT_AUTHENTICATED": (401, NOT_LOGGED_IN_DETAIL),
+        "ACCOUNT_CHANGED": (409, "로그인한 계정이 바뀌어 요청을 처리하지 않았습니다."),
         "EMAIL_VERIFICATION_REQUIRED": (403, "기존 이메일을 먼저 인증해 주세요."),
         "SAME_EMAIL": (422, "현재 주소와 다른 이메일을 입력하세요."),
         "WRONG_PASSWORD": (403, "현재 비밀번호가 맞지 않습니다."),
@@ -214,7 +225,30 @@ def current_user(request: Request, db=Depends(get_db)):
     user = user_for_token(db, request.cookies.get(COOKIE_NAME))
     if user is None:
         raise verification.VerificationError("NOT_AUTHENTICATED")
+    # 화면이 알고 있는 사람과 쿠키의 사람이 다르면 거절한다 (0025)
+    # 다른 탭에서 계정을 바꾼 직후, 앞 사람이 쓰던 내용이 새 계정에 저장되는 것을 막는다
+    expected = request.headers.get("X-Prometheus-User")
+    if expected is not None and expected != user.id:
+        raise verification.VerificationError("ACCOUNT_CHANGED")
     return user
+
+
+# 로그인만 확인하고 DB 연결을 곧바로 돌려준다 (0024 2항). AI의 답을 오래 기다리는 튜터 API가 쓴다
+# 연결을 쥔 채 기다리면, 튜터를 쓰는 사람이 몰릴 때 다른 사람의 기록 저장까지 막힌다
+def tutor_login(user=Depends(current_user), db=Depends(get_db)):
+    _limit(TUTOR_LIMIT, user)
+    leave_db(db)
+
+
+# 기록을 저장하는 API가 쓴다. 한 계정이 저장 공간을 모두 채우지 못하게 횟수를 센다 (0025)
+def saving_user(user=Depends(current_user)):
+    _limit(SAVE_LIMIT, user)
+    return user
+
+
+def _limit(limit, user):
+    if not limit.allow(user.id):
+        raise verification.VerificationError("RATE_LIMITED")
 
 
 # DB 함수가 기다리는(블로킹) 일이라 async 없이 def (0013과 같은 이유)
@@ -227,7 +261,8 @@ def send_email_change(body: ChangeEmailRequest, request: Request, response: Resp
     delivery = email_change.request_change(db, body, session_id, config, ip)
     set_challenge(response, config, delivery.token)
     if delivery.log_id:
-        tasks.add_task(verification.deliver, db.get_bind().engine, config, delivery.log_id, delivery.code)
+        tasks.add_task(verification.deliver_later, db.get_bind().engine, config, delivery.log_id, delivery.code)
+    leave_db(db)  # 메일은 응답 뒤에 보낸다. 그동안 DB 자리를 쥐고 있지 않는다 (0025)
     return {"retry_after": config.limits.resend_seconds}
 
 
@@ -241,7 +276,8 @@ def confirm_email_change(body: ConfirmEmailRequest, request: Request, response: 
         db, body, session_id, request.cookies.get(CHALLENGE_COOKIE, ""), config, ip,
     )
     response.delete_cookie(CHALLENGE_COOKIE, path="/api/auth")
-    tasks.add_task(verification.deliver, db.get_bind().engine, config, notice_id, None)
+    tasks.add_task(verification.deliver_later, db.get_bind().engine, config, notice_id, None)
+    leave_db(db)
     return {"email": body.email, "email_verified": True}
 
 
@@ -253,7 +289,8 @@ def send_code(body: SendRequest, request: Request, response: Response,
     delivery = verification.reserve_send(db, body, request.cookies.get(CHALLENGE_COOKIE, ""), config, ip)
     set_challenge(response, config, delivery.token)
     if delivery.log_id:
-        tasks.add_task(verification.deliver, db.get_bind().engine, config, delivery.log_id, delivery.code)
+        tasks.add_task(verification.deliver_later, db.get_bind().engine, config, delivery.log_id, delivery.code)
+    leave_db(db)  # 메일은 응답 뒤에 보낸다. 그동안 DB 자리를 쥐고 있지 않는다 (0025)
     return {"retry_after": config.limits.resend_seconds}
 
 
@@ -309,6 +346,12 @@ def finish_reset(body: ResetRequest, request: Request, response: Response, db=De
 
 @router.post("/register", status_code=201)
 def register(body: RegisterRequest, request: Request, response: Response, db=Depends(get_db)) -> UserOut:
+    # 인증 권한을 쓰기 전에 확인한다. 그래야 화면에서 고쳐 다시 보낼 수 있다 (0026)
+    required = request.app.state.auth_config.environment == "production"
+    if body.age_14_or_older is False or (required and not body.age_14_or_older):
+        return auth_error(403, "GUARDIAN_CONSENT_REQUIRED", "만 14세 미만은 보호자의 동의가 필요합니다. 보호자 동의 기능을 준비하고 있습니다.")
+    if body.policy_agreed is False or (required and not body.policy_agreed):
+        return auth_error(403, "POLICY_AGREEMENT_REQUIRED", "가입하려면 개인정보처리방침에 동의해 주세요.")
     try:
         email = normalize_email(body.email)
         grant = verification.find_grant(db, request.cookies.get(CHALLENGE_COOKIE, ""), "register", "password")
@@ -318,6 +361,8 @@ def register(body: RegisterRequest, request: Request, response: Response, db=Dep
         user = register_user(
             db, email, body.password, body.display_name, verified_at=grant.created_at, commit=False,
         )
+        if body.policy_agreed:
+            user.policy_agreed_at, user.policy_version = verification.now_utc(), POLICY_VERSION
     except EmailTakenError:
         return restart()
     except AccountError as error:  # 이메일 모양·비밀번호 길이·이름 길이 → 요청 쪽 잘못
@@ -329,6 +374,12 @@ def register(body: RegisterRequest, request: Request, response: Response, db=Dep
 
 @router.post("/login")
 def login(body: LoginRequest, request: Request, response: Response, db=Depends(get_db)) -> LoginOut:
+    # 계정별 잠금은 한 계정만 지킨다. 이메일을 바꿔 가며 흔한 비밀번호를 넣어 보는 것은 IP로 막는다 (0025)
+    ip = None
+    if request.app.state.auth_config.limits.ip_enabled and request.client:
+        ip = ip_key(request.client.host)
+        if LOGIN_LIMIT.blocked(ip):  # 비밀번호를 확인하기 전에 거부한다
+            raise verification.VerificationError("RATE_LIMITED")
     try:
         verification.begin_write(db)
         user = authenticate(db, body.email, body.password, commit_success=False)
@@ -339,6 +390,8 @@ def login(body: LoginRequest, request: Request, response: Response, db=Depends(g
         blocked.headers["Retry-After"] = str(wait)
         return blocked
     if user is None:
+        if ip:
+            LOGIN_LIMIT.allow(ip)  # 실패만 센다. 제대로 로그인하는 사람은 횟수를 쓰지 않는다
         return auth_error(401, "INVALID_CREDENTIALS", LOGIN_FAILED_DETAIL)  # 401 = 신원 확인 실패
     if user.deletion_requested_at is not None:
         deadline = as_utc(user.deletion_requested_at) + DELETION_GRACE
@@ -500,6 +553,10 @@ def revoke(response: Response, public_id: str = ApiPath(pattern=r"^[0-9a-f-]{36}
 def export(user=Depends(current_user), db=Depends(get_db)):
     now = datetime.now(timezone.utc)
     identities = db.scalars(select(AuthIdentity).where(AuthIdentity.user_id == user.id)).all()
+    try:
+        records = load_records(db, user.id)
+    except RecordFileError:  # 일부가 빠진 파일을 전체인 것처럼 주지 않는다 (0014)
+        raise HTTPException(500, "저장된 학습 기록을 읽을 수 없어 내려받지 못했습니다.")
     data = {
         "format": "prometheus-export",
         "format_version": EXPORT_FORMAT_VERSION,
@@ -511,15 +568,18 @@ def export(user=Depends(current_user), db=Depends(get_db)):
             "created_at": _iso(user.created_at),
             "updated_at": _iso(user.updated_at),
             "deletion_requested_at": _iso(user.deletion_requested_at),
+            "policy_agreed_at": _iso(user.policy_agreed_at),
+            "policy_version": user.policy_version,
         },
         "login_methods": [{"provider": i.provider, "created_at": _iso(i.created_at)} for i in identities],
         "devices": [
             {"user_agent": r.user_agent, "created_at": _iso(r.created_at), "last_seen_at": _iso(r.last_seen_at)}
             for r in list_sessions(db, user.id)
         ],
-        # 학습 기록은 아직 DB가 아니라 각 컴퓨터의 my_data(JSON)에 있다. DB로 옮기면 여기에 담는다 (0019 이후 단계)
-        "learning_records": None,
-        "notes": ["학습 기록은 아직 이 계정이 아니라 각 컴퓨터의 my_data 폴더(JSON 파일)에 저장되어 있습니다."],
+        "learning_records": records,
+        "lesson_attempts": list(db.scalars(
+            select(LessonAttempt.body).where(LessonAttempt.user_id == user.id).order_by(LessonAttempt.seq))),
+        "notes": [],
     }
     filename = f"prometheus-export-{now:%Y%m%d}.json"
     # Content-Disposition: attachment → 브라우저가 화면에 띄우지 않고 파일로 내려받는다

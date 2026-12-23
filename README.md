@@ -39,13 +39,15 @@ uv run pytest
 
 On a Mac or Linux computer with [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 22, run this from the repository folder:
 
+Normal runs store records per account in MySQL. Start Docker, create `.env` (see `.env.example`), then run `docker compose up -d --wait db` and `uv run alembic upgrade head`. The demo does not need this.
+
 ```bash
-./run.sh          # your own records (saved in local_data/)
+./run.sh          # your own account (MySQL)
 ./run.sh --demo         # fake demo records (demo_data/, kept between runs)
 ./run.sh --demo-reset   # reset demo_data/ to demo/records.json, then run
 ```
 
-The first run installs dependencies. When **✅ 준비 완료** (ready) appears, open **http://localhost:5173**, and press **Ctrl+C** to stop both servers. If port 8000 or 5173 is already in use, the script stops without changing anything; it only ever stops servers it started itself. Both data folders are git-ignored. Set `PROMETHEUS_DATA_DIR` to use another folder.
+The first run installs dependencies. When **✅ 준비 완료** (ready) appears, open **http://localhost:5173**, and press **Ctrl+C** to stop both servers. If port 8000 or 5173 is already in use, the script stops without changing anything; it only ever stops servers it started itself. Demo data stays in the git-ignored `demo_data/`; the demo login is printed in the terminal.
 
 If [LM Studio](https://lmstudio.ai/) is installed, `./run.sh` also starts its local server and the two models used by the AI tutor (`gemma-4-e4b-it-qat` and `text-embedding-qwen3-embedding-0.6b`), and on **Ctrl+C** stops only what it started. It never downloads models. Without LM Studio the app still works with prepared hints. Set `PROMETHEUS_LOCAL_AI_START=0` in `.env` to turn this off.
 
@@ -59,13 +61,13 @@ To start the servers by hand instead of `./run.sh`, use two terminals and [Node.
 
 ```bash
 # Terminal 1: local API (127.0.0.1:8000)
-PROMETHEUS_DATA_DIR=/tmp/prometheus-demo uv run uvicorn prometheus_mind.api:app --host 127.0.0.1 --port 8000
+uv run uvicorn prometheus_mind.api:app --host 127.0.0.1 --port 8000
 
 # Terminal 2: screen (http://localhost:5173)
 cd web && npm install && npm run dev
 ```
 
-The Vite dev server forwards `/api` requests to the API. For demos, point `PROMETHEUS_DATA_DIR` at a separate demo folder, never at `my_data/`.
+The Vite dev server forwards `/api` requests to the API. For demos, use `./run.sh --demo`.
 
 ## Join in
 

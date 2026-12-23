@@ -1,21 +1,23 @@
-// 로그인 상태를 한곳에 모아 모든 화면이 함께 쓰게 하는 틀 (결정 0021 순서 1, AI 작성: Claude)
-// 큰 흐름: 처음 열 때 /api/auth/me로 확인 → 안쪽 화면은 useAccount()로 읽는다
-//          → 로그인 창·계정 메뉴가 setUser()로 바꾸면 모든 화면에 바로 반영된다
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { getJson } from "../api";
+import { ApiError, getJson } from "../api";
+import { resetRunner } from "../runner";
+import { changeSession } from "./session";
 import type { AccountUser } from "./types";
 
 interface AccountState {
-  user: AccountUser | null; // 로그인한 사람. 로그인하지 않았거나 확인 중이면 null
-  signedIn: boolean | null; // true = 로그인, false = 로그인 안 함, null = 확인 중 (첫 화면이 잠깐 잘못 보이지 않게)
-  setUser: (user: AccountUser | null) => void; // 로그인하면 사용자, 로그아웃하면 null. 지난 로그아웃 이유도 지운다
-  endedReason: string; // 원하지 않았는데 로그인이 끝난 이유 (서버가 401과 함께 보낸 문장). 없으면 빈 글자
-  endSession: (reason: string) => void; // 서버가 401로 답했을 때: 로그인하지 않은 상태로 바꾸고 이유를 남긴다
+  user: AccountUser | null;
+  signedIn: boolean | null;
+  setUser: (user: AccountUser | null) => void;
+  endedReason: string;
+  endSession: (reason: string) => void;
+  draftOwner?: string;
+  unavailable?: boolean;
+  clearReason: () => void;
+  retry: () => void;
 }
 
-// 틀(AccountProvider) 밖에서 읽으면 "로그인 안 함"으로 본다
-const AccountContext = createContext<AccountState>({ user: null, signedIn: false, setUser: () => {}, endedReason: "", endSession: () => {} });
+const AccountContext = createContext<AccountState>({ user: null, signedIn: false, setUser: () => {}, endedReason: "", endSession: () => {}, clearReason: () => {}, retry: () => {} });
 
 export function useAccount(): AccountState {
   return useContext(AccountContext);
@@ -25,36 +27,96 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [user, saveUser] = useState<AccountUser | null>(null);
   const [endedReason, setEndedReason] = useState("");
   const [checking, setChecking] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
+  const [draftOwner, keepDraft] = useState<string>();
+  const active = useRef<AccountUser | null>(null);
+  const generation = useRef(0);
+  const channel = useRef<BroadcastChannel | null>(null);
 
-  // useCallback: 다시 그려도 같은 함수를 써서, 이 함수를 지켜보는 화면이 괜히 다시 실행되지 않게 한다
-  const setUser = useCallback((next: AccountUser | null) => {
+  // 계정이 바뀐 뒤 돌아온 이전 응답이 새 화면을 덮지 않도록 번호를 올린다.
+  const apply = useCallback((next: AccountUser | null, reason = "") => {
+    generation.current++;
+    const previous = active.current;
+    if (!next || previous?.id !== next.id) {
+      changeSession(next?.id);
+      resetRunner();
+    }
+    // 명시적 로그아웃과 달리 세션 만료 때만 현재 탭의 학습 화면을 잠근다.
+    keepDraft(reason && document.querySelector("[data-draft]") ? previous?.id : undefined);
+    active.current = next;
     saveUser(next);
-    setEndedReason("");
-  }, []);
-  const endSession = useCallback((reason: string) => {
-    saveUser(null);
     setEndedReason(reason);
+    setChecking(false);
+    setUnavailable(false);
   }, []);
+
+  const setUser = useCallback((next: AccountUser | null) => {
+    apply(next);
+    channel.current?.postMessage(next ? "login" : "logout");
+  }, [apply]);
+  const endSession = useCallback((reason: string) => apply(null, reason), [apply]);
+
+  const check = useCallback(async () => {
+    const ticket = ++generation.current;
+    try {
+      const profile = await getJson<AccountUser>("/api/auth/me");
+      if (ticket !== generation.current) return;
+      if (!profile?.email) throw new Error();
+      apply(profile);
+    } catch (error) {
+      if (ticket !== generation.current) return;
+      if (error instanceof ApiError && error.status === 401) {
+        if (active.current) endSession("로그인이 만료되었습니다.");
+        else {
+          setChecking(false);
+          setUnavailable(false);
+        }
+      } else {
+        setUnavailable(true);
+      }
+    }
+  }, [apply, endSession]);
 
   useEffect(() => {
-    let active = true; // 화면이 사라진(false 상태) 뒤에 온 답은 무시한다.
-    getJson<AccountUser>("/api/auth/me")
-      .then((profile) => {
-        if (active && profile?.email) setUser(profile);
-      })
-      .catch(() => {}) // 401(로그인 안 함)이나 서버 꺼짐: 로그인하지 않은 화면을 보여 준다
-      .finally(() => {
-        if (active) setChecking(false);
-      });
-    return () => {
-      active = false;
+    const expire = () => endSession("로그인이 만료되었습니다.");
+    const refresh = () => {
+      setChecking(true);
+      void check();
     };
-  }, [setUser]);
+    const changed = () => {
+      apply(null);
+      refresh();
+    };
+    // 뒤로 가기로 보존된 문서가 다시 나타날 때도 계정을 확인한다.
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) refresh(); };
+    const visibility = () => {
+      if (document.hidden) setChecking(true);
+      else refresh();
+    };
+    if (typeof BroadcastChannel !== "undefined") {
+      channel.current = new BroadcastChannel("prometheus-account");
+      channel.current.onmessage = ({ data }) => data === "logout" ? apply(null) : refresh();
+    }
+    window.addEventListener("pm-expired", expire);
+    window.addEventListener("pm-account-changed", changed);
+    window.addEventListener("pageshow", restored);
+    document.addEventListener("visibilitychange", visibility);
+    void check();
+    return () => {
+      generation.current++;
+      channel.current?.close();
+      window.removeEventListener("pm-expired", expire);
+      window.removeEventListener("pm-account-changed", changed);
+      window.removeEventListener("pageshow", restored);
+      document.removeEventListener("visibilitychange", visibility);
+      changeSession();
+    };
+  }, [apply, check, endSession]);
 
-  // useMemo: 값이 그대로면 같은 묶음을 돌려줘서 안쪽 화면이 괜히 다시 그려지지 않게 한다
-  const value = useMemo(
-    () => ({ user, signedIn: checking ? null : user !== null, setUser, endedReason, endSession }),
-    [user, checking, setUser, endedReason, endSession],
+  return (
+    <AccountContext.Provider value={{ user, signedIn: checking ? null : !!user, setUser, endedReason,
+      endSession, draftOwner, unavailable, retry: check, clearReason: () => setEndedReason("") }}>
+      {children}
+    </AccountContext.Provider>
   );
-  return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

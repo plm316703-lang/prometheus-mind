@@ -28,7 +28,7 @@ jobs:
       - name: 전체 테스트 실행
         run: uv run --locked -m pytest -v   # -v: 테스트 이름과 결과를 하나씩 보여 준다
 
-      - name: 임시 MySQL에서 동시 발송과 인증 확인
+      - name: 임시 MySQL에서 동시 발송·인증·기록 저장 확인
         run: |
           password=$(openssl rand -hex 24)
           echo "::add-mask::$password"
@@ -41,4 +41,4 @@ jobs:
             sleep 2
           done
           export PROMETHEUS_TEST_MYSQL_URL="mysql+pymysql://root:$password@127.0.0.1:3308/prometheus_test"
-          uv run --locked --with cryptography -m pytest -v tests/test_verification_concurrency.py
+          uv run --locked --with cryptography -m pytest -v tests/test_verification_concurrency.py tests/test_account_records.py
