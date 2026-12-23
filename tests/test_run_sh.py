@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -318,6 +319,37 @@ def test_demo_start_duplicate_refused_and_ctrl_c_stops(tmp_path):
         assert not is_listening(web_port)
     finally:
         first.force_stop()
+
+
+@FULL_RUN_SKIP
+def test_remote_serves_only_built_screen(tmp_path):  # 원격 접속: Tailscale 주소는 되고, 저장소 파일은 안 보인다
+    api_port, web_port = free_port(), free_port()
+    app = Running(make_env(tmp_path, api_port, web_port), "--demo", "--remote")
+
+    def fetch(path, host):
+        request = urllib.request.Request(f"http://127.0.0.1:{web_port}{path}", headers={"Host": host})
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return response.status, response.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read()
+
+    try:
+        app.wait_ready()
+        assert f"tailscale serve {web_port}" in app.output()
+        host = "my-mac.example.ts.net"
+        assert fetch("/api/health", host) == (200, b'{"status":"ok"}')
+        assert fetch("/", host)[0] == 200
+        assert fetch("/", "evil.example.com")[0] == 403  # 모르는 주소로 온 요청은 거부한다
+        # 개발 서버라면 파일 내용이 나온다. 여기서는 파일 대신 404나 첫 화면만 나와야 한다
+        secret = tmp_path / "demo" / "demo.db"
+        for file in (secret, ROOT / "demo" / "records.json"):
+            assert file.exists()
+            assert fetch(f"/@fs{file}", host)[1] != file.read_bytes()
+        assert app.ctrl_c() == 130
+        assert not is_listening(web_port)
+    finally:
+        app.force_stop()
 
 
 @FULL_RUN_SKIP

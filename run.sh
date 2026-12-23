@@ -4,6 +4,7 @@
 #   ./run.sh               내 계정으로 실행 (기록은 MySQL. 먼저 docker compose up -d, uv run alembic upgrade head)
 #   ./run.sh --demo        시연용 기록으로 실행 (demo_data/ 폴더, 이전 시연 기록을 그대로 이어 씀)
 #   ./run.sh --demo-reset  시연용 기록을 demo/의 기록으로 처음 상태로 되돌리고 실행
+#   ./run.sh --remote      다른 네트워크의 내 기기에서 접속할 때 (--demo와 함께 쓸 수 있음, Tailscale 필요)
 #
 # 큰 흐름
 #   1. 옵션·프로그램 확인 → 2. 포트(8000, 5173)가 비어 있는지 확인 → 3. 의존성 설치
@@ -31,18 +32,22 @@ DEMO_DIR="${PROMETHEUS_DEMO_DATA_DIR:-$ROOT/demo_data}"
 
 # --- 1. 옵션 읽기 ---------------------------------------------
 MODE=normal
-case "${1:-}" in
-  "") ;;                              # 옵션 없음: 평소 실행
-  --demo) MODE=demo ;;                # 시연: demo_data/에 이미 기록이 있으면 그대로 쓴다
-  --demo-reset) MODE=demo-reset ;;    # 시연: demo_data/를 처음 상태로 되돌린 뒤 실행
-  -h|--help)
-    echo "사용법: ./run.sh [--demo | --demo-reset]"
-    echo "  (옵션 없음)    MySQL에 계정별로 기록을 저장하며 실행"
-    echo "  --demo         demo_data/ 폴더로 시연. 처음이면 demo/의 기록을 복사하고, 이미 있으면 그대로 이어 씀"
-    echo "  --demo-reset   시연 기록과 단원 시도를 처음 상태로 되돌린 뒤 실행"
-    exit 0 ;;
-  *) echo "❌ 모르는 옵션입니다: $1  (./run.sh --help 참고)"; exit 1 ;;
-esac
+REMOTE=0
+for option in "$@"; do
+  case "$option" in
+    --demo) MODE=demo ;;                # 시연: demo_data/에 이미 기록이 있으면 그대로 쓴다
+    --demo-reset) MODE=demo-reset ;;    # 시연: demo_data/를 처음 상태로 되돌린 뒤 실행
+    --remote) REMOTE=1 ;;               # 원격: 개발 서버 대신 완성된 화면만 보여 준다
+    -h|--help)
+      echo "사용법: ./run.sh [--demo | --demo-reset] [--remote]"
+      echo "  (옵션 없음)    MySQL에 계정별로 기록을 저장하며 실행"
+      echo "  --demo         demo_data/ 폴더로 시연. 처음이면 demo/의 기록을 복사하고, 이미 있으면 그대로 이어 씀"
+      echo "  --demo-reset   시연 기록과 단원 시도를 처음 상태로 되돌린 뒤 실행"
+      echo "  --remote       다른 네트워크의 내 기기에서 Tailscale로 접속할 수 있게 실행"
+      exit 0 ;;
+    *) echo "❌ 모르는 옵션입니다: $option  (./run.sh --help 참고)"; exit 1 ;;
+  esac
+done
 
 for port in "$API_PORT" "$WEB_PORT"; do
   case "$port" in
@@ -412,10 +417,22 @@ fi
 # --strictPort: 포트가 이미 쓰이고 있으면 다른 포트로 옮기지 않고 멈춘다 (엉뚱한 주소를 안내하지 않게)
 # Codespaces 안에서는 모든 주소(0.0.0.0)에서 받게 해서 포트 전달이 확실히 닿게 한다. 내 컴퓨터에서는 localhost만.
 VITE_ARGS=(--port "$WEB_PORT" --strictPort)
-if [ "${CODESPACES:-}" = "true" ]; then
+if [ "${CODESPACES:-}" = "true" ] && [ "$REMOTE" = 0 ]; then
   VITE_ARGS+=(--host 0.0.0.0)
 fi
-(cd web && exec npm run dev -- "${VITE_ARGS[@]}") &
+if [ "$REMOTE" = 1 ]; then
+  # 개발 서버(vite dev)는 저장소 파일(시연 DB 등)까지 읽어 줄 수 있어 다른 기기에 열면 안 된다.
+  # 그래서 화면을 먼저 완성(build)하고, 완성된 web/dist만 보여 주는 서버(vite preview)를 켠다.
+  # 주소는 여전히 이 컴퓨터(127.0.0.1)에만 연다. 밖에서 오는 연결은 Tailscale이 암호화해서 넘겨준다.
+  echo "🔨 원격 접속용 화면을 만드는 중입니다..."
+  if ! (cd web && npm run build); then
+    echo "❌ 화면을 만들지 못했습니다. 위의 오류 메시지를 확인하세요."
+    exit 1
+  fi
+  (cd web && exec npx --no-install vite preview --config vite.remote.config.ts --host 127.0.0.1 "${VITE_ARGS[@]}") &
+else
+  (cd web && exec npm run dev -- "${VITE_ARGS[@]}") &
+fi
 WEB_PID=$!
 
 # 두 서버가 모두 "이 스크립트가 켠 것"으로 준비됐을 때만 주소를 알려 준다. 하나라도 실패하면 둘 다 끄고 실패로 끝낸다.
@@ -425,6 +442,11 @@ fi
 
 READY=1
 remember_pids
+# 원격 접속 중에 Mac이 잠들면 연결이 끊긴다. 이 스크립트($$)가 끝날 때까지만 잠들지 않게 한다 (덮개를 닫으면 잠든다).
+# (... &)로 켜야 정리할 때의 wait가 이 프로그램을 기다리지 않는다
+if [ "$REMOTE" = 1 ] && command -v caffeinate >/dev/null 2>&1; then
+  (caffeinate -is -w $$ >/dev/null 2>&1 &)
+fi
 restore_demo_backup  # 준비가 끝났으니 초기화 전 사본은 지운다 (되돌리지 않는다)
 
 echo ""
@@ -435,6 +457,11 @@ if [ "${CODESPACES:-}" = "true" ]; then
   echo "🌐 아래 '포트(PORTS)' 탭에서 ${WEB_PORT}번(화면)의 지구본 아이콘을 눌러 여세요"
 else
   echo "🌐 브라우저에서 여세요: http://localhost:$WEB_PORT"
+fi
+if [ "$REMOTE" = 1 ]; then
+  echo "🔒 다른 기기에서 접속하려면 새 터미널에서 실행하세요: tailscale serve $WEB_PORT"
+  echo "   Mac은 실행 중에 잠들지 않습니다. 전원을 연결하고 덮개를 열어 두세요"
+  echo "   그때 나오는 https://...ts.net 주소를 Tailscale에 로그인한 내 기기에서 여세요 (funnel은 쓰지 않습니다)"
 fi
 echo "   (API: http://127.0.0.1:$API_PORT/api/health)"
 echo "⏹  끄려면 Ctrl+C"
