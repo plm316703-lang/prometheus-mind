@@ -56,6 +56,16 @@ The first run installs dependencies. When **✅ 준비 완료** (ready) appears,
 
 If [LM Studio](https://lmstudio.ai/) is installed, `./run.sh` also starts its local server and the two models used by the AI tutor (`gemma-4-e4b-it-qat` and `text-embedding-qwen3-embedding-0.6b`), and on **Ctrl+C** stops only what it started. It never downloads models. Without LM Studio the app still works with prepared hints. Set `PROMETHEUS_LOCAL_AI_START=0` in `.env` to turn this off.
 
+### Open it from another network
+
+To use the app on your own devices away from home, install [Tailscale](https://tailscale.com/) on this computer and the other device, and sign in to the same account on both. Keep this computer awake and online.
+
+```bash
+./run.sh --remote          # add --demo for the demo records
+```
+
+When it is ready, run `tailscale serve 5173` in a second terminal and open the `https://...ts.net` address it prints. Only devices allowed in your Tailscale network can connect. Use `--remote` for this: the normal development server can expose files in the repository. Do not use `tailscale funnel`, which makes the app public.
+
 ## Open in Codespaces
 
 On the repository page, click **Code** → **Codespaces** → **Create codespace on main**, then run `./run.sh` in the terminal. If the screen does not open by itself, open port 5173 from the **Ports** tab.
